@@ -10409,9 +10409,10 @@ export default function Dashboard({
                       onChange={(e) => setEditingProduct({ ...editingProduct, item: { ...editingProduct.item, csosn: e.target.value } as any })}
                       className="w-full bg-gray-50 border border-[#141414]/10 rounded-xl p-3 font-bold outline-none focus:border-[#141414] text-sm appearance-none cursor-pointer"
                     >
-                      <option value="400">400 - Tributada pelo Simples Nacional</option>
+                      <option value="400">400 - Não tributada pelo Simples Nacional</option>
                       <option value="102">102 - Tributada sem permissão de crédito</option>
-                      <option value="500">500 - Com crédito de ICMS</option>
+                      <option value="103">103 - Isenção do ICMS (Simples Nacional)</option>
+                      <option value="500">500 - ICMS cobrado por substituição tributária</option>
                       <option value="900">900 - Outros</option>
                     </select>
                   </div>
@@ -10673,9 +10674,10 @@ export default function Dashboard({
                       onChange={(e) => setNewProductData({ ...newProductData, csosn: e.target.value } as any)}
                       className="w-full bg-gray-50 border border-[#141414]/10 rounded-xl p-3 font-bold outline-none focus:border-[#141414] text-sm appearance-none cursor-pointer"
                     >
-                      <option value="400">400 - Tributada pelo Simples Nacional</option>
+                      <option value="400">400 - Não tributada pelo Simples Nacional</option>
                       <option value="102">102 - Tributada sem permissão de crédito</option>
-                      <option value="500">500 - Com crédito de ICMS</option>
+                      <option value="103">103 - Isenção do ICMS (Simples Nacional)</option>
+                      <option value="500">500 - ICMS cobrado por substituição tributária</option>
                       <option value="900">900 - Outros</option>
                     </select>
                   </div>
