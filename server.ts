@@ -3788,13 +3788,13 @@ async function startServer() {
       }
       stagedOrder.items = stagedOrder.items.filter((i: any) => !i._remove);
 
+
       // Return stock for all non-removed items and mark them for re-deduction on finalization
       const nonRemovedForStock = stagedOrder.items.filter((i: any) => !i.removed);
       if (nonRemovedForStock.length > 0) {
         applyStockReturn(st, tenantId, nonRemovedForStock);
         nonRemovedForStock.forEach((item: any) => { item.stockReturned = true; });
       }
-
 
       const stagedTable = { ...table, status: 'occupied', currentOrder: order.id, expectedCurrentOrder: null };
       await commitCriticalOrderState({ tenantId, order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
