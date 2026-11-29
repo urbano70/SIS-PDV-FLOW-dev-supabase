@@ -1278,6 +1278,41 @@ async function startServer() {
     }
   };
 
+  const applyStockReturn = (st: TenantState, tenantId: string, items: any[]) => {
+    const room = 'tenant:' + tenantId;
+    const newEntries: any[] = [];
+    const updatedStockEntries: any[] = [];
+    items.forEach(item => {
+      const qty = item.quantity || 1;
+      const entry = st.stock.find((s: any) =>
+        (item.menuItemId && s.menuItemId === item.menuItemId) || s.name === item.name
+      );
+      if (entry) {
+        st.stock = st.stock.map((s: any) => {
+          if (s.id === entry.id) {
+            const newQty = s.quantity + qty;
+            newEntries.push({ id: randomUUID(), itemName: s.name, change: +qty, reason: 'Estorno de pedido', timestamp: new Date().toISOString() });
+            const updated = { ...s, quantity: newQty };
+            updatedStockEntries.push(updated);
+            return updated;
+          }
+          return s;
+        });
+      }
+    });
+    if (newEntries.length > 0) {
+      st.stockLog = [...newEntries, ...st.stockLog].slice(0, 100);
+      io.to(room).emit("update_stock_log", st.stockLog);
+      saveToSupabase('config', { stockLog: st.stockLog }, 'stockLog', tenantId).catch(() => {});
+    }
+    if (updatedStockEntries.length > 0) {
+      io.to(room).emit("update_stock", st.stock);
+      for (const updated of updatedStockEntries) {
+        saveToSupabase('stock', updated, updated.menuItemId || updated.id, tenantId);
+      }
+    }
+  };
+
   const AGENT_SECRET = process.env.AGENT_SECRET || '';
   // DOTCOMPANY_API_KEY removida — integração direta SEFAZ-MT
   const DOTCOMPANY_API_KEY = ''; // mantido para evitar erros de compilação em código legado não removido ainda
@@ -3379,6 +3414,12 @@ async function startServer() {
           stagedOrder.status = 'finalizada';
           stageEntities(_st().tables, stagedTables, 'free', true);
           stageEntities(_st().comandas, stagedComandas, 'free', true);
+          // Re-deduct stock for items whose stock was returned during a prior estorno
+          const stockReturnedItems = stagedOrder.items.filter((i: any) => !i.removed && i.stockReturned);
+          if (stockReturnedItems.length > 0) {
+            applyStockReduction(_st(), tenantId, stockReturnedItems);
+            stockReturnedItems.forEach((item: any) => { delete item.stockReturned; });
+          }
         } else {
           stagedOrder.status = 'aguardando_baixa';
           stageEntities(_st().tables, stagedTables, 'aguardando_baixa', false);
@@ -3748,6 +3789,13 @@ async function startServer() {
       stagedOrder.items = stagedOrder.items.filter((i: any) => !i._remove);
 
 
+      // Return stock for all non-removed items and mark them for re-deduction on finalization
+      const nonRemovedForStock = stagedOrder.items.filter((i: any) => !i.removed);
+      if (nonRemovedForStock.length > 0) {
+        applyStockReturn(st, tenantId, nonRemovedForStock);
+        nonRemovedForStock.forEach((item: any) => { item.stockReturned = true; });
+      }
+
       const stagedTable = { ...table, status: 'occupied', currentOrder: order.id, expectedCurrentOrder: null };
       await commitCriticalOrderState({ tenantId, order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
       replaceStagedOrderState(st, { order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
@@ -3794,6 +3842,13 @@ async function startServer() {
           stagedComandas.push({ ...comanda, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: comanda.currentOrder });
         }
       });
+      // Re-deduct stock for items whose stock was returned during a prior estorno
+      const stockReturnedItems = stagedOrder.items.filter((i: any) => !i.removed && i.stockReturned);
+      if (stockReturnedItems.length > 0) {
+        applyStockReduction(_st(), tenantId, stockReturnedItems);
+        stockReturnedItems.forEach((item: any) => { delete item.stockReturned; });
+      }
+
       ensureCurrentCommandSession();
       await commitCriticalOrderState({ tenantId, order: stagedOrder, tables: stagedTables, comandas: stagedComandas });
       replaceStagedOrderState(_st(), { order: stagedOrder, tables: stagedTables, comandas: stagedComandas });
