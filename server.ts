@@ -3747,6 +3747,7 @@ async function startServer() {
       }
       stagedOrder.items = stagedOrder.items.filter((i: any) => !i._remove);
 
+
       const stagedTable = { ...table, status: 'occupied', currentOrder: order.id, expectedCurrentOrder: null };
       await commitCriticalOrderState({ tenantId, order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
       replaceStagedOrderState(st, { order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
