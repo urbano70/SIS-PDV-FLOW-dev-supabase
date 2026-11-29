@@ -3296,6 +3296,12 @@ async function startServer() {
             socket.emit('update_orders', _st().orders);
             socket.emit('update_tables', _st().tables);
             socket.emit('update_comandas', _st().comandas);
+            // If ALL non-removed items are already paid, the payment was processed but ACK was lost.
+            // Return success so the client can complete the flow instead of looping on the error.
+            const nonRemoved = stagedOrder.items.filter((i: any) => !i.removed);
+            if (nonRemoved.length > 0 && nonRemoved.every((i: any) => i.paid)) {
+              return makeAck(tenantId, { ok: true, orderId: String(order.id), status: order.status, alreadyApplied: true });
+            }
             return fail('PAYMENT_QUANTITY_INVALID', 'A quantidade selecionada já foi paga/removida ou não é válida.', { status: order.status });
           }
           const price = getEffectiveItemPrice(item);
