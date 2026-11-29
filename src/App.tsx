@@ -212,9 +212,6 @@ function AppContent({ ownerUser }: { ownerUser: any }) {
     };
     socket.on('waiter_approved', onWaiterApproved);
 
-    const onError = (msg: string) => toast.error(msg);
-    socket.on('error_message', onError);
-
     const onNotification = (notif: any) => {
       if (notif.type === 'NEW_WAITER') {
         toast.info(`Novo garçom aguardando aprovação: ${notif.data.name}`, {
@@ -232,7 +229,6 @@ function AppContent({ ownerUser }: { ownerUser: any }) {
       socket.off('update_printer_config', onPrinters);
       socket.off('waiter_approved', onWaiterApproved);
       socket.off('admin_notification', onNotification);
-      socket.off('error_message', onError);
       socket.off('update_pizza_flavors', setPizzaFlavors);
       socket.off('update_pizza_crusts', setPizzaCrusts);
       socket.off('update_pizza_sizes', setPizzaSizes);
