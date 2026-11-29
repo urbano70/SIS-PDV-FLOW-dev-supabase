@@ -9968,7 +9968,12 @@ export default function Dashboard({
                         <p className="text-xs font-black uppercase tracking-wider opacity-40">
                           Sabores <span className="normal-case font-medium opacity-60">({selectedFlavors.length}/{maxFlavors})</span>
                         </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {pizzaHasBorder && selectedCrusts.length === 0 && (
+                          <p className="text-xs text-amber-600 font-bold bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                            ⚠ Escolha a borda antes de selecionar os sabores
+                          </p>
+                        )}
+                        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${pizzaHasBorder && selectedCrusts.length === 0 ? 'pointer-events-none opacity-30 select-none' : ''}`}>
                           {[...pizzaFlavors].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map((flavor, idx) => {
                             const flavorCount = selectedFlavors.filter(f => f.name === flavor.name).length;
                             const isSel = flavorCount > 0;
