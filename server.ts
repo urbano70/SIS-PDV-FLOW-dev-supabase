@@ -3724,6 +3724,29 @@ async function startServer() {
       const st = _st();
       const stagedOrder = JSON.parse(JSON.stringify(order));
       stagedOrder.status = 'preparing';
+      stagedOrder.paymentLog = [];
+
+      // Reset paid items back to unpaid, merging split partial-payment copies into their originals
+      const paidNonRemoved = stagedOrder.items.filter((i: any) => i.paid && !i.removed);
+      for (const paidItem of paidNonRemoved) {
+        const matchingUnpaid = stagedOrder.items.find((i: any) =>
+          !i.paid && !i.removed && !i._remove &&
+          String(i.menuItemId) === String(paidItem.menuItemId) &&
+          JSON.stringify(i.flavors || []) === JSON.stringify(paidItem.flavors || []) &&
+          (i.observations || '') === (paidItem.observations || '')
+        );
+        if (matchingUnpaid) {
+          matchingUnpaid.quantity = (Number(matchingUnpaid.quantity) || 1) + (Number(paidItem.quantity) || 1);
+          matchingUnpaid.price = (Number(matchingUnpaid.price) || 0) + (Number(paidItem.price) || 0);
+          matchingUnpaid.estornado = true;
+          paidItem._remove = true;
+        } else {
+          delete paidItem.paid;
+          paidItem.estornado = true;
+        }
+      }
+      stagedOrder.items = stagedOrder.items.filter((i: any) => !i._remove);
+
       const stagedTable = { ...table, status: 'occupied', currentOrder: order.id, expectedCurrentOrder: null };
       await commitCriticalOrderState({ tenantId, order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
       replaceStagedOrderState(st, { order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });

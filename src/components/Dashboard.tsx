@@ -650,15 +650,18 @@ const OrderDetails = ({
           <div className="space-y-4">
             <div className="border-b pb-2 space-y-1 pr-1">
               {(activeOrder.items || []).map((item: any, idx: number) => (
-                <div key={item.id} className={`flex flex-col text-sm rounded-md ${item.removed ? 'opacity-30' : ''} ${item.paid ? 'bg-green-50/50 border border-green-100/50 mb-1' : idx % 2 === 0 ? 'bg-transparent' : 'bg-[#141414]/[0.04]'}`}>
+                <div key={item.id} className={`flex flex-col text-sm rounded-md ${item.removed ? 'opacity-30' : ''} ${item.paid ? 'bg-green-50/50 border border-green-100/50 mb-1' : item.estornado ? 'bg-orange-50/50 border border-orange-100/50 mb-1' : idx % 2 === 0 ? 'bg-transparent' : 'bg-[#141414]/[0.04]'}`}>
                   <div className={`flex justify-between items-start gap-3 px-2 py-1 ${item.removed ? 'line-through' : ''}`}>
                   <div className="flex flex-col flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className={`font-bold ${item.paid ? 'text-green-700' : ''}`}>
+                      <span className={`font-bold ${item.paid ? 'text-green-700' : item.estornado ? 'text-orange-600' : ''}`}>
                         {item.quantity && item.quantity > 1 ? `${item.quantity}x ` : ''}{item.name}
                       </span>
                       {item.paid && (
                         <span className="text-[8px] bg-green-600 text-white px-1.5 py-0.5 rounded uppercase font-bold shrink-0">pago</span>
+                      )}
+                      {item.estornado && !item.paid && (
+                        <span className="text-[8px] bg-orange-500 text-white px-1.5 py-0.5 rounded uppercase font-bold shrink-0">estornado</span>
                       )}
                       {!item.removed && !item.paid && (item.type === 'pizzas' || item.type === 'lanches' || item.type === 'porcoes' || item.type === 'lacarte') && !item.deliveredAt && (() => {
                         if (!item.timestamp) return null; // sem timestamp = sem contagem
