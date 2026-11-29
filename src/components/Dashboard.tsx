@@ -1481,9 +1481,11 @@ export default function Dashboard({
   const [nfceEmitting, setNfceEmitting] = useState(false);
   const [nfceResult, setNfceResult] = useState<any>(null);
   const [fiscalNotes, setFiscalNotes] = useState<any[]>([]);
-  const [cancelModal, setCancelModal] = useState<{ chaveAcesso: string; modelo: string; orderId: string | number; dhRecbto?: string } | null>(null);
+  const [cancelModal, setCancelModal] = useState<{ chaveAcesso: string; modelo: string; orderId: string | number; dhRecbto?: string; estornoOrderId?: string | number } | null>(null);
   const [cancelMotivo, setCancelMotivo] = useState('');
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [estornoLoading, setEstornoLoading] = useState<string | null>(null);
   const [inutilizarModal, setInutilizarModal] = useState(false);
   const [inutilizarForm, setInutilizarForm] = useState({ modelo: '65' as '55' | '65', serie: '', nNFIni: '', nNFFin: '', xJust: '' });
   const [inutilizarLoading, setInutilizarLoading] = useState(false);
@@ -4720,64 +4722,140 @@ export default function Dashboard({
                             const paid = (order.paymentLog || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
                             const pending = Math.max(0, total - paid);
                             const time = order.timestamp ? new Date(order.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+                            const isExpanded = expandedOrderId === String(order.id);
+                            const nota = fiscalNotes.find((n: any) => String(n.order_id) === String(order.id) && (n.status === 'AUTORIZADO' || n.status === 'AUTORIZADO_COM_ALERTA'));
+                            const targetList2 = order.isComanda ? comandas : tables;
+                            const tbl = targetList2.find((t: any) => String(t.id) === String(order.tableId));
+                            const tableIsFree = !tbl || tbl.status === 'free';
                             return (
-                              <button
-                                key={order.id}
-                                onClick={() => {
-                                  if (order.isComanda) {
-                                    setSelectedComandaId(order.tableId);
-                                    setIsComandaSelected(true);
-                                  } else {
-                                    setSelectedTableId(order.tableId);
-                                    setIsComandaSelected(false);
-                                  }
-                                  setShowingRecentOrders(false);
-                                }}
-                                className="w-full bg-white/60 hover:bg-white border border-[#141414]/8 hover:border-[#141414]/20 rounded-xl p-3 text-left transition-all group"
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-center space-x-2 min-w-0">
-                                    <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold bg-[#141414]/6 text-[#141414]">
-                                      {order.isComanda ? 'C' : 'M'}{order.tableId}
-                                    </span>
-                                    <div className="min-w-0">
-                                      <p className="text-[11px] font-bold truncate">{waiter?.name?.split(' ')[0] || '—'}</p>
-                                      <p className="text-[9px] opacity-40">{activeItems.length} iten{activeItems.length !== 1 ? 's' : ''} · {time}</p>
+                              <div key={order.id} className="bg-white/60 border border-[#141414]/8 rounded-xl overflow-hidden">
+                                <button
+                                  onClick={() => setExpandedOrderId(isExpanded ? null : String(order.id))}
+                                  className="w-full p-3 text-left hover:bg-white/80 transition-all"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="flex items-center space-x-2 min-w-0">
+                                      <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold bg-[#141414]/6 text-[#141414]">
+                                        {order.isComanda ? 'C' : 'M'}{order.tableId}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="text-[11px] font-bold truncate">{waiter?.name?.split(' ')[0] || '—'}</p>
+                                        <p className="text-[9px] opacity-40">{activeItems.length} iten{activeItems.length !== 1 ? 's' : ''} · {time}</p>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-start gap-2 shrink-0">
+                                      <div className="text-right">
+                                        <p className="text-xs font-bold font-mono">R$ {total.toFixed(2)}</p>
+                                        {pending > 0.01 && order.status !== 'finalizada' ? (
+                                          <p className="text-[9px] text-amber-600 font-bold">Pend. R$ {pending.toFixed(2)}</p>
+                                        ) : (
+                                          <span className={`text-[8px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                                            order.status === 'finalizada' ? 'bg-green-50 text-green-600' :
+                                            order.status === 'preparing' ? 'bg-blue-50 text-blue-600' :
+                                            'bg-orange-50 text-orange-600'
+                                          }`}>
+                                            {order.status === 'finalizada' ? 'Pago' : order.status === 'preparing' ? 'Preparo' : 'Aberto'}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <ChevronDown size={14} className={`opacity-30 mt-0.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                                     </div>
                                   </div>
-                                  <div className="text-right shrink-0">
-                                    <p className="text-xs font-bold font-mono">R$ {total.toFixed(2)}</p>
-                                    {pending > 0.01 && order.status !== 'finalizada' ? (
-                                      <p className="text-[9px] text-amber-600 font-bold">Pend. R$ {pending.toFixed(2)}</p>
-                                    ) : (
-                                      <span className={`text-[8px] font-bold uppercase px-1.5 py-0.5 rounded ${
-                                        order.status === 'finalizada' ? 'bg-green-50 text-green-600' :
-                                        order.status === 'preparing' ? 'bg-blue-50 text-blue-600' :
-                                        'bg-orange-50 text-orange-600'
-                                      }`}>
-                                        {order.status === 'finalizada' ? 'Pago' : order.status === 'preparing' ? 'Preparo' : 'Aberto'}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                {(() => {
-                                  const payers = [...new Set(
-                                    (order.paymentLog || [])
-                                      .filter((p: any) => p.payer && String(p.payer).trim())
-                                      .map((p: any) => String(p.payer).trim())
-                                  )];
-                                  if (payers.length === 0) return null;
-                                  return (
-                                    <div className="mt-2 pt-2 border-t border-[#141414]/6 flex flex-wrap gap-1">
-                                      {payers.map((payer: string, idx: number) => (
-                                        <span key={idx} className="inline-flex items-center gap-1 text-[9px] font-bold bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">
-                                          <span className="opacity-50">Pagou:</span> {payer}
-                                        </span>
+                                  {(() => {
+                                    const payers = [...new Set(
+                                      (order.paymentLog || [])
+                                        .filter((p: any) => p.payer && String(p.payer).trim())
+                                        .map((p: any) => String(p.payer).trim())
+                                    )];
+                                    if (payers.length === 0) return null;
+                                    return (
+                                      <div className="mt-2 pt-2 border-t border-[#141414]/6 flex flex-wrap gap-1">
+                                        {payers.map((payer: string, idx: number) => (
+                                          <span key={idx} className="inline-flex items-center gap-1 text-[9px] font-bold bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">
+                                            <span className="opacity-50">Pagou:</span> {payer}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    );
+                                  })()}
+                                </button>
+                                {isExpanded && (
+                                  <div className="border-t border-[#141414]/8 px-3 pb-3 pt-2 space-y-2.5">
+                                    <div className="space-y-1">
+                                      {activeItems.map((item: any, idx: number) => (
+                                        <div key={idx} className="flex justify-between items-baseline text-[10px]">
+                                          <span className={`truncate max-w-[65%] ${item.paid ? 'line-through opacity-40' : 'opacity-70'}`}>
+                                            {item.quantity > 1 ? `${item.quantity}x ` : ''}{item.name}
+                                          </span>
+                                          <span className="font-mono opacity-50 shrink-0 ml-1">R$ {Number(item.price).toFixed(2)}</span>
+                                        </div>
                                       ))}
                                     </div>
-                                  );
-                                })()}
-                              </button>
+                                    <div className="pt-1.5 border-t border-[#141414]/6 flex items-center justify-between gap-2">
+                                      {nota ? (
+                                        <span className={`text-[9px] font-bold uppercase px-2 py-1 rounded-lg ${nota.modelo === '55' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'}`}>
+                                          {nota.modelo === '55' ? 'NF-e' : 'NFC-e'} emitida
+                                        </span>
+                                      ) : (
+                                        <span className="text-[9px] font-bold uppercase px-2 py-1 rounded-lg bg-gray-100 text-gray-400">Sem NF</span>
+                                      )}
+                                      {nota?.chave_acesso && (
+                                        <a
+                                          href={`/danfe/${nota.modelo === '55' ? 'nfe' : 'nfce'}/${nota.chave_acesso}?tenant=${encodeURIComponent(tenantId || '')}&autoprint=1`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-[9px] font-bold text-[#141414]/50 hover:text-[#141414] underline underline-offset-2 transition-colors"
+                                        >
+                                          Reimprimir
+                                        </a>
+                                      )}
+                                    </div>
+                                    {tableIsFree && (
+                                      <div className="pt-1.5 border-t border-[#141414]/6 flex gap-2">
+                                        <button
+                                          disabled={estornoLoading === String(order.id)}
+                                          onClick={async () => {
+                                            setEstornoLoading(String(order.id));
+                                            socket.emit('reopen_order', { orderId: order.id });
+                                            await new Promise(r => setTimeout(r, 600));
+                                            setEstornoLoading(null);
+                                            setExpandedOrderId(null);
+                                          }}
+                                          className="flex-1 py-1.5 text-[9px] font-bold border border-orange-300 text-orange-700 rounded-lg hover:bg-orange-50 transition-colors disabled:opacity-40"
+                                        >
+                                          {estornoLoading === String(order.id) ? '...' : 'Estornar pedido'}
+                                        </button>
+                                        {nota?.chave_acesso && (
+                                          <button
+                                            onClick={() => {
+                                              setCancelModal({ chaveAcesso: nota.chave_acesso, modelo: nota.modelo || '65', orderId: nota.order_id, dhRecbto: nota.dh_recbto, estornoOrderId: order.id });
+                                              setCancelMotivo('');
+                                            }}
+                                            className="flex-1 py-1.5 text-[9px] font-bold border border-red-300 text-red-700 rounded-lg hover:bg-red-50 transition-colors"
+                                          >
+                                            Estornar + cancelar nota
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                    <button
+                                      onClick={() => {
+                                        if (order.isComanda) {
+                                          setSelectedComandaId(order.tableId);
+                                          setIsComandaSelected(true);
+                                        } else {
+                                          setSelectedTableId(order.tableId);
+                                          setIsComandaSelected(false);
+                                        }
+                                        setShowingRecentOrders(false);
+                                      }}
+                                      className="w-full py-1.5 text-[9px] font-bold text-[#141414]/40 hover:text-[#141414]/70 transition-colors text-center"
+                                    >
+                                      Ir para a {order.isComanda ? 'comanda' : 'mesa'} →
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             );
                           })}
                           {orders.length === 0 && (
@@ -8469,7 +8547,12 @@ export default function Dashboard({
                       const d = await res.json();
                       if (!res.ok) { toast.error(d.error || 'Erro ao cancelar nota.'); return; }
                       toast.success(`Nota cancelada — cStat ${d.cStat}`);
+                      const estornoId = cancelModal.estornoOrderId;
                       setCancelModal(null);
+                      if (estornoId) {
+                        socket.emit('reopen_order', { orderId: estornoId });
+                        toast.success('Pedido reaberto na mesa.');
+                      }
                       // Atualizar lista de notas
                       const r2 = await fetch(`/api/fiscal/notes/${tenantId}`);
                       if (r2.ok) { const d2 = await r2.json(); setFiscalNotes(Array.isArray(d2) ? d2 : (d2.notes || [])); }
