@@ -34,7 +34,7 @@ const features = [
 
 const plans = [
   { id: 'free', name: 'Gratuito', price: '0', period: 'para sempre', items: ['Até 10 mesas', '1 usuário admin', 'Cardápio digital', 'App do garçom'], action: 'Começar grátis' },
-  { id: 'pro', name: 'Pro', price: '240,79', period: 'por mês', items: ['Mesas ilimitadas', 'Múltiplos garçons', 'Relatórios avançados', 'Controle de estoque', 'Emissão de NF-e e NFC-e', 'Suporte prioritário'], action: 'Assinar Pro' },
+  { id: 'pro', name: 'Pro', price: '240,79', period: 'por mês', items: ['Mesas ilimitadas', 'Múltiplos garçons', 'Cardápio digital com QR Code nas mesas para autoatendimento', 'App do garçom disponível', 'Modo Parquinho integrado', 'Modo KDS integrado', 'Relatórios avançados', 'Controle de estoque', 'Emissão de NF-e e NFC-e', 'Suporte prioritário'], action: 'Assinar Pro' },
 ];
 
 function RestaurantGallery() {
@@ -47,7 +47,7 @@ function RestaurantGallery() {
       if (!document.hidden && !motion.matches) {
         timer = window.setInterval(() => {
           setSlide(({ current }) => ({ previous: current, current: (current + 1) % photos.length }));
-        }, 7500);
+        }, 9500);
       }
     }
     schedule();
@@ -76,7 +76,7 @@ function OrderPreview() {
     <figure className="fc-preview" id="demonstracao" aria-label="Demonstração de um pedido">
       <div className="fc-photo">
         <RestaurantGallery />
-        <div className="fc-shot-label"><span /> Pedido de exemplo</div>
+        <div className="fc-shot-label"><span /> sistema 100% online</div>
       </div>
       <div className="fc-ticket-stack" aria-live="polite" aria-atomic="true">
         {stages.map((stage, index) => (
@@ -114,9 +114,9 @@ export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
           observer.unobserve(entry.target);
         }
       }
-    }, { threshold: 0.6 });
+    }, { root: landing.current, threshold: 0.12 });
     const targets = landing.current.querySelectorAll(
-      '.fc-industry-list, .fc-order-route, .fc-feature-list .lucide-smartphone, .fc-feature-list .lucide-printer'
+      '.fc-industry-list, .fc-order-route, .fc-feature-list article, .fc-plan'
     );
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
@@ -136,7 +136,11 @@ export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
         <section className="fc-hero fc-wrap" aria-labelledby="fc-title">
           <div className="fc-intro">
             <p className="fc-kicker"><span /> Gestão para food service</p>
-            <h1 id="fc-title">Casa cheia.<br />Operação<br /><em>no ponto.</em></h1>
+            <h1 id="fc-title">
+              <span className="fc-title-line">Casa cheia.</span>{' '}
+              <span className="fc-title-line">Operação</span>{' '}
+              <span className="fc-title-line"><em>no ponto.</em></span>
+            </h1>
             <p className="fc-lead">Do pedido no celular do garçom ao fechamento do caixa. Mesas, cozinha e pagamentos no mesmo PDV, em tempo real.</p>
             <div className="fc-actions">
               <Link className="fc-button fc-primary" to={ownerUser ? '/portal' : '/login?plan=free'}>{ownerUser ? 'Acessar meu painel' : 'Começar grátis'} <ArrowUpRight size={18} /></Link>
@@ -192,6 +196,7 @@ export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
                       <li>Check-in de departamento</li>
                       <li>Gestão do registro de ponto dos colaboradores</li>
                       <li>Gestão de pagamentos e descontos dos colaboradores</li>
+                      <li>Gestor de etiquetas</li>
                     </ul>
                   </section>
                 )}
