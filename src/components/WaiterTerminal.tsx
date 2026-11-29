@@ -1788,7 +1788,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                 )}
                 <button
                   onClick={selectionStep === 'crust' ? () => setSelectionStep('flavors') : confirmFlavorSelection}
-                  disabled={selectionStep === 'flavors' && selectedFlavors.length === 0}
+                  disabled={(selectionStep === 'flavors' && selectedFlavors.length === 0) || (selectionStep === 'crust' && selectedCrusts.length === 0)}
                   className="flex-1 py-4 rounded-2xl bg-[#141414] text-[#E4E3E0] font-bold hover:bg-black/90 transition-colors disabled:opacity-50"
                 >
                   {selectionStep === 'crust'
