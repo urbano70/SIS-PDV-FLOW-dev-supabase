@@ -2685,7 +2685,7 @@ export default function Dashboard({
     if (!ack.ok) {
       const code = String((ack as any).code || '').toLowerCase();
       if (code === 'payment_quantity_invalid') {
-        toast.error('Itens já pagos ou removidos. Feche e reabra o pedido para ver o estado atual antes de tentar novamente.', { duration: 6000 });
+        toast.error('Estado do pedido desatualizado — dados sincronizados. Tente efetuar o pagamento novamente.', { duration: 5000 });
         setIsPaymentModalOpen(false);
       } else {
         toast.error(orderCommandMessage(ack, true));
