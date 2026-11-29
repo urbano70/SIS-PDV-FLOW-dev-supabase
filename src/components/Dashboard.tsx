@@ -435,6 +435,7 @@ const OrderDetails = ({
   setIsPaymentModalOpen,
   setIsBaixaModalOpen,
   handleRemoveItem,
+  handleApplyDiscount,
   printerConfig,
   firstSeenRef,
   fiscalConfig,
@@ -446,6 +447,9 @@ const OrderDetails = ({
   menu,
 }: any) => {
   const { clockOffset, data: { pizzariaConfig, shiftStartedAt } } = useFirebase();
+  const [discountingItemId, setDiscountingItemId] = React.useState<string | null>(null);
+  const [discountInput, setDiscountInput] = React.useState('');
+  const [discountType, setDiscountType] = React.useState<'percentage' | 'value'>('percentage');
   const targetId = isComandaSelected ? selectedComandaId : selectedTableId;
   if (!targetId) return (
     <div className="bg-white/50 border-2 border-dashed border-[#141414]/10 rounded-2xl p-10 text-center opacity-30 flex-1 flex flex-col justify-center">
@@ -646,7 +650,8 @@ const OrderDetails = ({
           <div className="space-y-4">
             <div className="border-b pb-2 space-y-1 pr-1">
               {(activeOrder.items || []).map((item: any, idx: number) => (
-                <div key={item.id} className={`flex justify-between items-start text-sm gap-3 px-2 py-1 rounded-md ${item.removed ? 'opacity-30 line-through' : ''} ${item.paid ? 'bg-green-50/50 border border-green-100/50 mb-1' : idx % 2 === 0 ? 'bg-transparent' : 'bg-[#141414]/[0.04]'}`}>
+                <div key={item.id} className={`flex flex-col text-sm rounded-md ${item.removed ? 'opacity-30' : ''} ${item.paid ? 'bg-green-50/50 border border-green-100/50 mb-1' : idx % 2 === 0 ? 'bg-transparent' : 'bg-[#141414]/[0.04]'}`}>
+                  <div className={`flex justify-between items-start gap-3 px-2 py-1 ${item.removed ? 'line-through' : ''}`}>
                   <div className="flex flex-col flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className={`font-bold ${item.paid ? 'text-green-700' : ''}`}>
@@ -676,6 +681,12 @@ const OrderDetails = ({
                     {item.observations && !(item.source === 'parquinho' || item.isParquinho === true) && <span className="text-[11px] text-blue-700 italic opacity-70 mt-0.5 leading-none">Obs: {item.observations}</span>}
                     {(item as any).adicionais?.length > 0 && <span className="text-[11px] text-orange-600 font-bold mt-0.5 leading-none">+ {(item as any).adicionais.map((a: any) => a.name).join(', ')}</span>}
                     {(item.operatorName || item.waiterName) && <span className="text-[11px] text-[#141414] opacity-30 mt-0.5 leading-none">por {(item.operatorName || item.waiterName || '').split(' ')[0]}</span>}
+                    {!item.removed && !item.paid && item.discount > 0 && (
+                      <span className="text-[10px] text-orange-600 font-bold mt-0.5 leading-none">
+                        Desconto: {item.discountType === 'percentage' ? `${item.discount}%` : `R$ ${Number(item.discount).toFixed(2)}`}
+                        {' '}(de R$ {Number(item.price).toFixed(2)})
+                      </span>
+                    )}
                     {guestModeActive && !item.removed && !item.paid && (
                       assigningGuestToItemId === item.id ? (
                         <div className="flex items-center gap-1 mt-1" onClick={e => e.stopPropagation()}>
@@ -723,7 +734,7 @@ const OrderDetails = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <span className={`font-mono font-bold whitespace-nowrap ${item.paid ? 'text-green-700' : ''}`}>
                       R$ {(() => {
                         let price = item.price ?? 0;
@@ -735,15 +746,82 @@ const OrderDetails = ({
                       })()}
                     </span>
                     {!item.removed && !item.paid && !activeOrder.paymentLog?.some((p: any) => p.type === 'partial') && (
-                      <button
-                        onClick={() => handleRemoveItem(activeOrder.id, item)}
-                        className="text-red-500 opacity-20 hover:opacity-100 transition-opacity p-1"
-                        title="Remover Item (ADM)"
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      <>
+                        <button
+                          onClick={() => {
+                            if (discountingItemId === item.id) { setDiscountingItemId(null); return; }
+                            setDiscountingItemId(item.id);
+                            setDiscountInput(item.discount ? String(item.discount) : '');
+                            setDiscountType(item.discountType || 'percentage');
+                          }}
+                          className={`transition-opacity p-1 ${discountingItemId === item.id ? 'text-orange-500 opacity-100' : item.discount > 0 ? 'text-orange-400 opacity-80 hover:opacity-100' : 'text-orange-400 opacity-20 hover:opacity-80'}`}
+                          title="Desconto no item"
+                        >
+                          <Percent size={12} />
+                        </button>
+                        <button
+                          onClick={() => handleRemoveItem(activeOrder.id, item)}
+                          className="text-red-500 opacity-20 hover:opacity-100 transition-opacity p-1"
+                          title="Remover Item (ADM)"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </>
                     )}
                   </div>
+                  </div>
+                  {discountingItemId === item.id && (
+                    <div className="mx-2 mb-2 p-2 bg-orange-50 border border-orange-200 rounded-lg flex items-center gap-2 flex-wrap" onClick={e => e.stopPropagation()}>
+                      <div className="flex rounded-lg overflow-hidden border border-orange-300 text-[11px] font-bold shrink-0">
+                        <button
+                          className={`px-2 py-1 ${discountType === 'percentage' ? 'bg-orange-500 text-white' : 'bg-white text-orange-600'}`}
+                          onClick={() => setDiscountType('percentage')}
+                        >%</button>
+                        <button
+                          className={`px-2 py-1 ${discountType === 'value' ? 'bg-orange-500 text-white' : 'bg-white text-orange-600'}`}
+                          onClick={() => setDiscountType('value')}
+                        >R$</button>
+                      </div>
+                      <input
+                        autoFocus
+                        type="number"
+                        min="0"
+                        max={discountType === 'percentage' ? 100 : item.price}
+                        step="0.01"
+                        value={discountInput}
+                        onChange={e => setDiscountInput(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            const val = parseFloat(discountInput);
+                            if (!isNaN(val) && val >= 0) {
+                              handleApplyDiscount(activeOrder.id, item.id, val, discountType);
+                              setDiscountingItemId(null);
+                            }
+                          }
+                          if (e.key === 'Escape') setDiscountingItemId(null);
+                        }}
+                        placeholder={discountType === 'percentage' ? '0–100' : '0.00'}
+                        className="w-20 text-sm border border-orange-300 rounded px-2 py-1 focus:outline-none focus:border-orange-500"
+                      />
+                      <button
+                        onClick={() => {
+                          const val = parseFloat(discountInput);
+                          if (!isNaN(val) && val >= 0) {
+                            handleApplyDiscount(activeOrder.id, item.id, val, discountType);
+                            setDiscountingItemId(null);
+                          }
+                        }}
+                        className="text-[11px] bg-orange-500 text-white px-2 py-1 rounded-lg font-bold"
+                      >Aplicar</button>
+                      {item.discount > 0 && (
+                        <button
+                          onClick={() => { handleApplyDiscount(activeOrder.id, item.id, 0, 'percentage'); setDiscountingItemId(null); }}
+                          className="text-[11px] text-red-500 font-bold"
+                        >Remover</button>
+                      )}
+                      <button onClick={() => setDiscountingItemId(null)} className="text-[11px] text-gray-400 ml-auto">✕</button>
+                    </div>
+                  )}
                 </div>
               ))}
               {activeOrder.observations && (
@@ -4737,6 +4815,7 @@ export default function Dashboard({
                           setIsPaymentModalOpen={setIsPaymentModalOpen}
                           setIsBaixaModalOpen={setIsBaixaModalOpen}
                           handleRemoveItem={handleRemoveItem}
+                          handleApplyDiscount={handleApplyDiscount}
                           printerConfig={printerConfig}
                           firstSeenRef={firstSeenRef}
                           fiscalConfig={fiscalConfig}
