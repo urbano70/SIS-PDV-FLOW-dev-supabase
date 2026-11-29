@@ -3698,6 +3698,34 @@ async function startServer() {
       }
     }));
 
+    onTenantCommand("reopen_order", requireAdmin(async ({ orderId }) => {
+      const tenantId = _tid();
+      await loadTenantIfNeeded(tenantId);
+      ensureCurrentCommandSession();
+      const order = _st().orders.find((o: any) => String(o.id) === String(orderId));
+      if (!order || order.status !== 'finalizada') {
+        socket.emit('update_orders', _st().orders);
+        socket.emit('update_tables', _st().tables);
+        socket.emit('update_comandas', _st().comandas);
+        return;
+      }
+      const targetList = order.isComanda ? _st().comandas : _st().tables;
+      const table = targetList.find((t: any) => String(t.id) === String(order.tableId));
+      if (!table || table.status !== 'free') {
+        socket.emit('error_message', 'Mesa já está ocupada. Não é possível estornar.');
+        return;
+      }
+      const st = _st();
+      const stagedOrder = JSON.parse(JSON.stringify(order));
+      stagedOrder.status = 'preparing';
+      const stagedTable = { ...table, status: 'occupied', currentOrder: order.id, expectedCurrentOrder: null };
+      await commitCriticalOrderState({ tenantId, order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
+      replaceStagedOrderState(st, { order: stagedOrder, tables: order.isComanda ? [] : [stagedTable], comandas: order.isComanda ? [stagedTable] : [] });
+      io.to(_room()).emit('update_orders', st.orders);
+      io.to(_room()).emit('update_tables', st.tables);
+      io.to(_room()).emit('update_comandas', st.comandas);
+    }));
+
     onTenantCommand("confirm_baixa", async ({ orderId }) => {
       const tenantId = _tid();
       await loadTenantIfNeeded(tenantId);
