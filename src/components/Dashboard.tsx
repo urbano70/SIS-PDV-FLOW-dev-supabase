@@ -303,14 +303,14 @@ function buildEscPosKitchenTicket(
     const baseName = isPizza ? ('Pizza ' + rawPizzaName) : (item.name || '');
     const firstLine = qty + baseName;
     // Nome — pizza em negrito+double-height para destaque, outros só double-height
-    const dhLen = Math.floor(lineLen / 2);
+    // 0x1D 0x21 0x10 = double HEIGHT only (not width), so full lineLen chars fit per line
     if (isPizza) {
       push(0x1B, 0x45, 0x01, 0x1D, 0x21, 0x10);
-      wordWrap(firstLine, dhLen).forEach(l => { text(l); lf(); });
+      wordWrap(firstLine, lineLen).forEach(l => { text(l); lf(); });
       push(0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00);
     } else {
       push(0x1D, 0x21, 0x10);
-      wordWrap(firstLine, dhLen).forEach(l => { text(l); lf(); });
+      wordWrap(firstLine, lineLen).forEach(l => { text(l); lf(); });
       push(0x1D, 0x21, 0x00);
     }
     const pizzaDetails = getPizzaKitchenDetails(item);
