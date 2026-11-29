@@ -3293,6 +3293,9 @@ async function startServer() {
           const payQty = Number(selected[itemId]);
           const currentQty = Number(item?.quantity) || 0;
           if (!item || item.removed || item.paid || !Number.isFinite(payQty) || payQty <= 0 || payQty > currentQty) {
+            socket.emit('update_orders', _st().orders);
+            socket.emit('update_tables', _st().tables);
+            socket.emit('update_comandas', _st().comandas);
             return fail('PAYMENT_QUANTITY_INVALID', 'A quantidade selecionada já foi paga/removida ou não é válida.', { status: order.status });
           }
           const price = getEffectiveItemPrice(item);
