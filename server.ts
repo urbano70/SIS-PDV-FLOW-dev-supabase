@@ -7528,6 +7528,36 @@ Enviado via FechaConta · fechaconta.app
         platform: process.platform,
       });
     });
+
+    app.post('/api/dev/send-admin-email', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { to, subject, body } = req.body || {};
+      const toTrimmed = (to || '').trim();
+      const subjectTrimmed = (subject || '').trim();
+      const bodyTrimmed = (body || '').trim();
+      if (!toTrimmed || !subjectTrimmed || !bodyTrimmed)
+        return res.status(400).json({ ok: false, error: 'Preencha todos os campos.' });
+      const emailRegex = /^[^\s@<>(),;:\\"']+@[^\s@<>(),;:\\"']+\.[^\s@<>(),;:\\"']+$/;
+      if (!emailRegex.test(toTrimmed))
+        return res.status(400).json({ ok: false, error: 'E-mail de destino inválido.' });
+      const htmlBody = bodyTrimmed.replace(/\n/g, '<br>');
+      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px;">
+<table width="560" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
+<tr><td style="padding:28px 32px;border-bottom:1px solid #e8e8e8;">
+<span style="font-family:Georgia,serif;font-size:22px;font-weight:800;font-style:italic;color:#111;">FechaConta<span style="color:#8ff607;">.app</span></span>
+</td></tr>
+<tr><td style="padding:28px 32px;font-size:14px;line-height:1.7;color:#333;">${htmlBody}</td></tr>
+<tr><td style="padding:16px 32px;background:#f9f9f9;font-size:11px;color:#999;text-align:center;border-top:1px solid #e8e8e8;">
+Enviado via FechaConta · fechaconta.app
+</td></tr>
+</table></td></tr></table></body></html>`;
+      const sent = await sendEmailViaResend(toTrimmed, subjectTrimmed, html);
+      return sent
+        ? res.json({ ok: true })
+        : res.status(500).json({ ok: false, error: 'Falha ao enviar. Verifique o RESEND_API_KEY.' });
+    });
   }
   // ── End Dev Admin API ─────────────────────────────────────────────────────
 
