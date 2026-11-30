@@ -7390,6 +7390,44 @@ Enviado via FechaConta · fechaconta.app
     }
   });
 
+  // ── PIX InfinitePay Webhook ──────────────────────────────────────────────────
+  // Recebe confirmações de pagamento PIX da InfinitePay e emite evento socket.io
+  // para o PDV confirmar o pagamento automaticamente.
+  // A URL registrada no checkout é:
+  //   https://fechaconta.app/api/infinitepay/pix/webhook?tenant_id=X&order_id=Y
+  app.post('/api/infinitepay/pix/webhook', express.json(), (req, res) => {
+    try {
+      const tenantId = String(req.query.tenant_id || '').trim();
+      const orderId  = String(req.query.order_id  || '').trim();
+
+      if (!tenantId) {
+        return res.status(400).json({ error: 'tenant_id ausente' });
+      }
+
+      const body   = req.body || {};
+      const status = body.status as string | undefined;
+
+      console.log(`[pix-webhook] tenant=${tenantId} order=${orderId} status=${status}`);
+
+      if (status === 'paid') {
+        const room = `tenant:${tenantId}`;
+        io.to(room).emit('pix:paid', {
+          orderId,
+          orderNsu:       body.order_nsu       ?? null,
+          transactionNsu: body.transaction_nsu ?? null,
+          slug:           body.slug            ?? null,
+          amount:         body.amount          ?? null,
+        });
+        console.log(`[pix-webhook] emitido pix:paid para room ${room}`);
+      }
+
+      return res.json({ received: true });
+    } catch (err: any) {
+      console.error('[pix-webhook] erro:', err?.message);
+      return res.status(500).json({ error: 'internal error' });
+    }
+  });
+
   // ── Dev Admin API ────────────────────────────────────────────────────────────
   {
     const devTokens = new Set<string>();
