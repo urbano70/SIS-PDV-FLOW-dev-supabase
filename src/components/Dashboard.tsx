@@ -9249,6 +9249,9 @@ export default function Dashboard({
           infiniteTapEnabled={pizzariaConfig.infiniteTapEnabled ?? false}
           infiniteTapHandle={pizzariaConfig.infiniteTapHandle}
           infiniteTapDocument={pizzariaConfig.infiniteTapDocument}
+          pixEnabled={pizzariaConfig.pixEnabled ?? false}
+          pixHandle={pizzariaConfig.infiniteTapHandle}
+          tenantId={tenantId}
         />
       )}
 

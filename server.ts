@@ -7390,6 +7390,68 @@ Enviado via FechaConta · fechaconta.app
     }
   });
 
+  // ── PIX InfinitePay ──────────────────────────────────────────────────────────
+
+  // Cria cobrança PIX via Checkout InfinitePay (proxy server-side para evitar CORS)
+  app.post('/api/infinitepay/pix/create', express.json(), async (req, res) => {
+    try {
+      const { handle, amount, orderId, tenantId } = req.body || {};
+      if (!handle || !amount || !orderId || !tenantId) {
+        return res.status(400).json({ error: 'handle, amount, orderId e tenantId são obrigatórios' });
+      }
+      const baseUrl = `${req.protocol}://${req.get('host')}`;
+      const webhookUrl =
+        `${baseUrl}/api/infinitepay/pix/webhook` +
+        `?tenant_id=${encodeURIComponent(tenantId)}&order_id=${encodeURIComponent(orderId)}`;
+
+      const body = {
+        handle,
+        payment_methods_enabled: ['pix'],
+        items: [{ title: 'Pagamento PDV', unit_price: Number(amount), quantity: 1, tangible: false }],
+        webhook: webhookUrl,
+        external_id: String(orderId),
+      };
+
+      const ipRes = await fetch('https://api.checkout.infinitepay.io/links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      const text = await ipRes.text();
+      if (!ipRes.ok) {
+        console.error('[pix-create] InfinitePay error', ipRes.status, text);
+        return res.status(502).json({ error: `InfinitePay ${ipRes.status}: ${text}` });
+      }
+
+      const data = JSON.parse(text) as { url?: string; slug?: string; order_nsu?: string };
+      if (!data.url) return res.status(502).json({ error: 'InfinitePay não retornou URL' });
+
+      console.log(`[pix-create] cobrança criada tenant=${tenantId} order=${orderId} url=${data.url}`);
+      return res.json({ url: data.url, slug: data.slug ?? '', orderNsu: data.order_nsu ?? null });
+    } catch (err: any) {
+      console.error('[pix-create] erro:', err?.message);
+      return res.status(500).json({ error: err?.message || 'Erro interno' });
+    }
+  });
+
+  // Verifica status de pagamento PIX (fallback manual)
+  app.post('/api/infinitepay/pix/check', express.json(), async (req, res) => {
+    try {
+      const { handle, order_nsu, transaction_nsu, slug } = req.body || {};
+      const ipRes = await fetch('https://api.checkout.infinitepay.io/payment_check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle, order_nsu, transaction_nsu, slug }),
+      });
+      const data = await ipRes.json() as { status?: string };
+      return res.json({ paid: data.status === 'paid', status: data.status ?? 'unknown' });
+    } catch (err: any) {
+      return res.status(500).json({ paid: false, status: 'error', error: err?.message });
+    }
+  });
+
+
   // ── PIX InfinitePay Webhook ──────────────────────────────────────────────────
   // Recebe confirmações de pagamento PIX da InfinitePay e emite evento socket.io
   // para o PDV confirmar o pagamento automaticamente.
