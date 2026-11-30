@@ -7395,9 +7395,12 @@ Enviado via FechaConta · fechaconta.app
   // Cria cobrança PIX via Checkout InfinitePay (proxy server-side para evitar CORS)
   app.post('/api/infinitepay/pix/create', express.json(), async (req, res) => {
     try {
-      const { handle, amount, orderId, tenantId } = req.body || {};
+      const { handle, amount, orderId, tenantId, apiKey } = req.body || {};
       if (!handle || !amount || !orderId || !tenantId) {
         return res.status(400).json({ error: 'handle, amount, orderId e tenantId são obrigatórios' });
+      }
+      if (!apiKey) {
+        return res.status(400).json({ error: 'Configure a Chave de API InfinitePay nas Configurações → PIX.' });
       }
       const baseUrl = `${req.protocol}://${req.get('host')}`;
       const webhookUrl =
@@ -7416,7 +7419,11 @@ Enviado via FechaConta · fechaconta.app
 
       const ipRes = await fetch('https://api.checkout.infinitepay.io/links', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'X-Api-Key': String(apiKey),
+        },
         body: JSON.stringify(body),
       });
 

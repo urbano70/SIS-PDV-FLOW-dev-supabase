@@ -21,6 +21,7 @@ interface PaymentModalProps {
   infiniteTapDocument?: string;
   pixEnabled?: boolean;
   pixHandle?: string;
+  pixApiKey?: string;
   tenantId?: string;
 }
 
@@ -33,7 +34,7 @@ interface PaymentState {
   received?: number;
 }
 
-export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, tenantId = 'default' }: PaymentModalProps) {
+export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default' }: PaymentModalProps) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
@@ -545,13 +546,14 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
   const handleGeneratePixQR = async () => {
     if (!pixHandle) { setErrorMessage('Configure o InfiniteTag (handle) nas Configurações → InfiniteTap.'); return; }
+    if (!pixApiKey) { setErrorMessage('Configure a Chave de API InfinitePay nas Configurações → PIX.'); return; }
     const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
     const amountCents = toBRL(amountReais);
     if (amountCents < 100) { setErrorMessage('Valor mínimo para PIX é R$ 1,00.'); setTimeout(() => setErrorMessage(null), 3000); return; }
     pixOrderIdRef.current = createOrderRequestId('pix');
     setPixStep('loading');
     try {
-      const result = await createPixCharge({ handle: pixHandle, amount: amountCents, orderId: pixOrderIdRef.current, tenantId });
+      const result = await createPixCharge({ handle: pixHandle, amount: amountCents, orderId: pixOrderIdRef.current, tenantId, apiKey: pixApiKey });
       setPixChargeUrl(result.url);
       setPixStep('waiting');
     } catch (err: any) {

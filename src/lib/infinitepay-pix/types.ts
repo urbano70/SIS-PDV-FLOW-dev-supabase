@@ -3,6 +3,7 @@ export interface PixChargeParams {
   amount: number;      // em centavos
   orderId: string;
   tenantId: string;
+  apiKey: string;
 }
 
 export interface PixChargeResult {

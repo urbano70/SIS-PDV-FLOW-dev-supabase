@@ -67,6 +67,7 @@ const defaultPizzeriaConfig: PizzeriaConfig = {
   parquinhoPrice: null,
   infiniteTapEnabled: false,
   pixEnabled: false,
+  pixApiKey: '',
 };
 
 function getStorage(): Storage | undefined {
