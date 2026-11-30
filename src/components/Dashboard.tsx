@@ -3,7 +3,7 @@ import { usePWA } from '../hooks/usePWA';
 import { Table, Order, Waiter, StockItem, MenuCategory, MenuItem, MenuSubcategory, PizzeriaConfig } from '../types';
 import socket from '../lib/socket';
 import { supabase } from '../lib/supabase';
-import { LayoutDashboard, Users, ChefHat, ShoppingCart, CheckCircle, XCircle, Package, AlertTriangle, Wallet, FileText, Settings, Printer, Calendar, Download, Wifi, Menu, X, Plus, PlusCircle, Trash2, Search, Pizza, Beer, Sandwich, Salad, Soup, Clock, Edit, Save, Link as LinkIcon, History, BarChart3, PieChart, TrendingUp, ListPlus, ArrowLeft, RefreshCcw, Lock, Database, Monitor, LogOut, CreditCard, MessageSquare, Eye, EyeOff, ChevronDown, ChevronRight, UserPlus, Bell, BellRing, Smartphone, QrCode, Upload, Percent, Receipt, Mail, Send } from 'lucide-react';
+import { LayoutDashboard, Users, ChefHat, ShoppingCart, CheckCircle, XCircle, Package, AlertTriangle, Wallet, FileText, Settings, Printer, Calendar, Download, Wifi, Menu, X, Plus, PlusCircle, Trash2, Search, Pizza, Beer, Sandwich, Salad, Soup, Clock, Edit, Save, Link as LinkIcon, History, BarChart3, PieChart, TrendingUp, ListPlus, ArrowLeft, RefreshCcw, Lock, Database, Monitor, LogOut, CreditCard, MessageSquare, Eye, EyeOff, ChevronDown, ChevronRight, UserPlus, Bell, BellRing, Smartphone, QrCode, Upload, Percent, Receipt } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import PaymentModal from './PaymentModal';
 import { ReservationButton } from './reservation/ReservationButton';
@@ -1460,12 +1460,7 @@ export default function Dashboard({
   const [isSeeding, setIsSeeding] = useState(false);
   const [qrMesaModal, setQrMesaModal] = useState<{ num: number } | null>(null);
   const [qrMesaSelected, setQrMesaSelected] = useState<number>(1);
-  const [settingsTab, setSettingsTab] = useState<'salon' | 'operation' | 'print' | 'data' | 'fiscal' | 'email'>('salon');
-  const [adminEmailTo, setAdminEmailTo] = useState('');
-  const [adminEmailSubject, setAdminEmailSubject] = useState('');
-  const [adminEmailBody, setAdminEmailBody] = useState('');
-  const [adminEmailSending, setAdminEmailSending] = useState(false);
-  const [adminEmailResult, setAdminEmailResult] = useState<{ ok: boolean; error?: string } | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'salon' | 'operation' | 'print' | 'data' | 'fiscal'>('salon');
   const [fiscalConfig, setFiscalConfig] = useState<any>(null);
   const [fiscalConfigLoading, setFiscalConfigLoading] = useState(false);
   const [fiscalConfigSaving, setFiscalConfigSaving] = useState(false);
@@ -6867,7 +6862,6 @@ export default function Dashboard({
                   { key: 'print', label: 'Impressão' },
                   { key: 'data', label: 'Dados' },
                   { key: 'fiscal', label: 'Fiscal' },
-                  { key: 'email', label: 'E-mail' },
                 ] as const).map(tab => (
                   <button
                     key={tab.key}
@@ -8491,80 +8485,6 @@ export default function Dashboard({
                         Enviado para {xmlEmailResult.recipient}{xmlEmailResult.missing ? ` · ${xmlEmailResult.missing} registro(s) sem XML no manifesto` : ''}.
                       </p>
                     )}
-                  </div>
-                </div>
-              </div>
-              )}
-
-              {/* ── Aba: E-mail ── */}
-              {settingsTab === 'email' && (
-              <div className="space-y-4 mb-4">
-                <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
-                  <div className="flex items-center gap-2 mb-4">
-                    <Mail className="text-[#141414]" size={14} />
-                    <h3 className="font-serif italic text-base leading-none">Enviar E-mail</h3>
-                  </div>
-                  <p className="text-xs text-[#141414]/40 mb-4">
-                    Envie mensagens usando o domínio <span className="font-semibold">fechaconta.app</span> verificado no Resend.
-                  </p>
-                  <div className="space-y-3">
-                    <div>
-                      <label className="text-xs font-semibold uppercase text-[#141414]/50 block mb-1">Para</label>
-                      <input
-                        type="email"
-                        value={adminEmailTo}
-                        onChange={e => { setAdminEmailTo(e.target.value); setAdminEmailResult(null); }}
-                        placeholder="destinatario@email.com"
-                        maxLength={254}
-                        className="w-full border border-[#141414]/15 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#141414]/30"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold uppercase text-[#141414]/50 block mb-1">Assunto</label>
-                      <input
-                        type="text"
-                        value={adminEmailSubject}
-                        onChange={e => { setAdminEmailSubject(e.target.value); setAdminEmailResult(null); }}
-                        placeholder="Assunto do e-mail"
-                        maxLength={200}
-                        className="w-full border border-[#141414]/15 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#141414]/30"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold uppercase text-[#141414]/50 block mb-1">Mensagem</label>
-                      <textarea
-                        value={adminEmailBody}
-                        onChange={e => { setAdminEmailBody(e.target.value); setAdminEmailResult(null); }}
-                        placeholder="Digite a mensagem aqui..."
-                        rows={6}
-                        maxLength={5000}
-                        className="w-full border border-[#141414]/15 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-[#141414]/30 resize-y"
-                      />
-                      <p className="text-[10px] text-[#141414]/30 text-right mt-0.5">{adminEmailBody.length}/5000</p>
-                    </div>
-                    {adminEmailResult && (
-                      <div className={`text-xs rounded-lg px-3 py-2 ${adminEmailResult.ok ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-red-50 border border-red-200 text-red-700'}`}>
-                        {adminEmailResult.ok ? `E-mail enviado para ${adminEmailTo}!` : (adminEmailResult.error || 'Erro ao enviar.')}
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      disabled={adminEmailSending || !adminEmailTo.trim() || !adminEmailSubject.trim() || !adminEmailBody.trim()}
-                      onClick={() => {
-                        setAdminEmailResult(null);
-                        setAdminEmailSending(true);
-                        socket.once('send_admin_email_result', (res: { ok: boolean; error?: string }) => {
-                          setAdminEmailResult(res);
-                          setAdminEmailSending(false);
-                          if (res.ok) { setAdminEmailTo(''); setAdminEmailSubject(''); setAdminEmailBody(''); }
-                        });
-                        socket.emit('send_admin_email', { to: adminEmailTo, subject: adminEmailSubject, body: adminEmailBody });
-                      }}
-                      className="flex items-center gap-2 px-4 py-2 bg-[#141414] text-white rounded-lg text-sm font-bold uppercase transition-all hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      <Send size={13} />
-                      {adminEmailSending ? 'Enviando...' : 'Enviar E-mail'}
-                    </button>
                   </div>
                 </div>
               </div>
