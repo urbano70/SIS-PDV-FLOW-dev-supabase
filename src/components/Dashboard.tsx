@@ -3380,19 +3380,23 @@ export default function Dashboard({
     const uniqueFlavors = Array.from(flavorCountMap.entries());
     const flavorNames = uniqueFlavors.map(([name, count]) => count > 1 ? `${count}x ${name}` : name).join(' / ');
     const flavorIngredients = selectedFlavors.filter((f, i, arr) => arr.findIndex((x: any) => x.name === f.name) === i).map(f => f.ingredients).join(' + ');
-    // find the matching menu item for price — check subcategories first, then direct items
+    // find the matching menu item for price — subcategories first so edited prices win over auto-generated price:0 items
     const pizzaCat = menu.find((c: any) => c.type === 'pizzas');
     const allPizzaItems = [
-      ...(pizzaCat?.items || []),
       ...(pizzaCat?.subcategories || []).flatMap((s: any) => s.items || []),
+      ...(pizzaCat?.items || []),
     ];
     const hasBorder = selectedCrusts.length > 0 || pizzaHasBorder;
+    const sizeNameLower = (selectedPizzaSize || '').toLowerCase();
+    const borderCandidates = allPizzaItems.filter((i: any) =>
+      i.name.toLowerCase().includes(sizeNameLower) &&
+      (hasBorder ? i.name.toLowerCase().includes('com') : i.name.toLowerCase().includes('sem'))
+    );
     const matchedSizeItem =
-      allPizzaItems.find((i: any) =>
-        i.name.toLowerCase().includes(selectedPizzaSize.toLowerCase()) &&
-        (hasBorder ? i.name.toLowerCase().includes('com') : i.name.toLowerCase().includes('sem'))
-      ) ||
-      allPizzaItems.find((i: any) => i.name.toLowerCase().includes(selectedPizzaSize.toLowerCase())) ||
+      borderCandidates.find((i: any) => i.price > 0) ||
+      borderCandidates[0] ||
+      allPizzaItems.find((i: any) => i.price > 0 && i.name.toLowerCase().includes(sizeNameLower)) ||
+      allPizzaItems.find((i: any) => i.name.toLowerCase().includes(sizeNameLower)) ||
       selectedPizzaItem;
 
     // Monta nome: usa nome do item (contém tamanho) ou selectedPizzaSize
