@@ -157,6 +157,7 @@ async function testCriticalCommitParticipatesInWriteBarrier() {
   const text = Object.entries(expressions).map(([name, expression]) => `exports.${name} = ${expression};`).join('\n');
   vm.runInNewContext(esbuild.transformSync(text, { loader: 'ts', format: 'cjs' }).code, {
     module, exports: module.exports, USE_POSTGRES: false, db: {},
+    orderWrites: { emit: tenantId => calls.push('notify:' + tenantId) },
     _tenantWriteTails: tails, waitForTenantWrites: () => older.promise,
     markTenantWrite: () => { revision++; },
     clonePersistenceData: data => structuredClone(data),
@@ -181,7 +182,7 @@ async function testCriticalCommitParticipatesInWriteBarrier() {
   await commit;
   await legacy;
   await Promise.resolve();
-  assert.deepEqual(calls, ['rpc', 'legacy-save']);
+  assert.deepEqual(calls, ['rpc', 'notify:tenant-a', 'legacy-save']);
   assert.equal(revision, 3, 'commit start/end and legacy write must invalidate stale reads');
   assert.equal(tails.size, 0);
 }

@@ -1,4 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Activity,
+  ArrowUpRight,
+  Building2,
+  CalendarDays,
+  ChartNoAxesCombined,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  Database,
+  LayoutDashboard,
+  LogOut,
+  Mail,
+  RefreshCw,
+  Search,
+  Server,
+  ShieldCheck,
+  Users,
+  Wifi,
+} from 'lucide-react';
+import './AdminPage.css';
 import { useNavigate } from 'react-router-dom';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -10,6 +31,7 @@ interface Tenant {
   createdAt: string;
   lastSignIn: string | null;
   isOnline: boolean;
+  activatedAt: string | null;
 }
 interface Order {
   id: string;
@@ -58,28 +80,91 @@ interface ServerStats {
   activeTenants: number;
   nodeVersion: string;
   platform: string;
+  samples: Sample[];
 }
 type TenantTab = 'orders' | 'notes' | 'cashiers' | 'waiters';
-type MainTab = 'tenants' | 'server' | 'activations' | 'email';
+type MainTab = 'overview' | 'tenants' | 'server' | 'activations' | 'email';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const TOKEN_KEY = 'fechaconta_dev_token';
 
 function devFetch(path: string, init: RequestInit = {}) {
   const token = sessionStorage.getItem(TOKEN_KEY) || '';
-  return fetch(path, { ...init, headers: { ...(init.headers || {}), 'x-dev-token': token } })
-    .then(r => {
-      if (r.status === 401) {
-        sessionStorage.removeItem(TOKEN_KEY);
-        window.dispatchEvent(new Event('dev-unauthorized'));
+  return fetch(path, { ...init, headers: { ...(init.headers || {}), 'x-dev-token': token } }).then((r) => {
+    if (r.status === 401) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      window.dispatchEvent(new Event('dev-unauthorized'));
+    }
+    return r;
+  });
+}
+
+// A request belongs to one resource. Keep the last successful snapshot during
+// refresh and discard responses from an old tenant, tab or unmounted session.
+function useDevResource<T>(path: string | null, interval: number, watchOrders = false) {
+  const [snapshot, setSnapshot] = useState<{ path: string; data?: T; error?: boolean } | null>(null);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    let timer: number;
+    let busy = false;
+    let loaded = false;
+    async function load() {
+      if (busy || controller.signal.aborted) return;
+      clearTimeout(timer);
+      busy = true;
+      try {
+        const url = watchOrders && loaded ? path + '?watch=1' : path;
+        const response = await devFetch(url, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        loaded = true;
+        if (!controller.signal.aborted) setSnapshot({ path, data });
+      } catch {
+        loaded = false;
+        if (!controller.signal.aborted)
+          setSnapshot((old) => ({ path, data: old?.path === path ? old.data : undefined, error: true }));
+      } finally {
+        busy = false;
+        if (!controller.signal.aborted && !document.hidden)
+          timer = window.setTimeout(load, watchOrders && loaded ? 150 : interval);
       }
-      return r;
-    });
+    }
+    const visible = () => {
+      if (!document.hidden) void load();
+      else clearTimeout(timer);
+    };
+    visible();
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [path, interval, revision, watchOrders]);
+  const current = snapshot?.path === path ? snapshot : null;
+  return { data: current?.data, error: current?.error, refresh };
+}
+
+function Notice({ error = false }: { error?: boolean }) {
+  return (
+    <p className="adm-message" role="status">
+      {error ? 'Não foi possível atualizar. A consulta será repetida automaticamente.' : 'Consultando dados…'}
+    </p>
+  );
 }
 
 function fmtDate(iso: string | null) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 function fmtMoney(val: number | null) {
   if (val == null) return '—';
@@ -153,9 +238,18 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="white"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
           </div>
           <h1 className="text-white text-xl font-bold">Modo Dev</h1>
@@ -167,7 +261,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
             <input
               type="text"
               value={username}
-              onChange={e => setUsername(e.target.value)}
+              onChange={(e) => setUsername(e.target.value)}
               autoFocus
               required
               className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
@@ -178,7 +272,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
             <input
               type="password"
               value={password}
-              onChange={e => setPassword(e.target.value)}
+              onChange={(e) => setPassword(e.target.value)}
               required
               className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
             />
@@ -206,17 +300,6 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
   );
 }
 
-// ── Stat Card ─────────────────────────────────────────────────────────────────
-function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="bg-[#1A1A1A] border border-white/5 rounded-xl p-4">
-      <p className="text-gray-500 text-xs uppercase tracking-wide mb-1">{label}</p>
-      <p className="text-white text-2xl font-bold">{value}</p>
-      {sub && <p className="text-gray-500 text-xs mt-1">{sub}</p>}
-    </div>
-  );
-}
-
 // ── Activations Panel ────────────────────────────────────────────────────────
 interface PendingActivation {
   userId: string;
@@ -228,21 +311,34 @@ interface PendingActivation {
 }
 
 function planLabel(plan: string) {
+  plan = plan.toLowerCase();
   if (plan === 'pro' || plan === 'premium') return { text: 'Pro', cls: 'bg-indigo-500/20 text-indigo-300' };
   return { text: 'Gratuito', cls: 'bg-emerald-500/20 text-emerald-400' };
 }
 
 function EmailPreviewModal({ activation, onClose }: { activation: PendingActivation; onClose: () => void }) {
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
+  }, []);
   const { text: planText } = planLabel(activation.plan);
   const subject = 'Seu código de ativação FechaConta';
   const body = `Olá, ${activation.name || 'usuário'}!\n\nSeu cadastro foi recebido com sucesso.\n\nPlano: ${planText}\nCódigo de ativação: ${activation.code}\n\nAcesse fechaconta.app/login e informe esse código para ativar sua conta.\n\nAté logo,\nEquipe FechaConta`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
+    <dialog ref={dialog} className="adm-dialog" aria-label="E-mail de ativação" onCancel={onClose}>
       <div className="bg-[#111] border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl">
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
           <h3 className="text-white font-semibold text-sm">Preview do E-mail de Ativação</h3>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-300 text-lg leading-none">×</button>
+          <button
+            aria-label="Fechar"
+            onClick={onClose}
+            className="text-gray-500 hover:text-gray-300 text-lg leading-none"
+          >
+            ×
+          </button>
         </div>
         <div className="px-6 py-5 space-y-4">
           <div className="space-y-2 text-sm">
@@ -260,139 +356,263 @@ function EmailPreviewModal({ activation, onClose }: { activation: PendingActivat
           </div>
           <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-4 py-3">
             <p className="text-yellow-400 text-xs">
-              ⚠ Envio automático pendente de integração com serviço de e-mail.<br />
-              Por enquanto, copie o código e envie manualmente ao usuário.
+              Copie o código ou a mensagem para compartilhar com o responsável.
             </p>
           </div>
         </div>
         <div className="px-6 pb-5 flex gap-3">
           <button
-            onClick={() => { navigator.clipboard.writeText(activation.code); }}
+            onClick={() => {
+              navigator.clipboard.writeText(activation.code);
+            }}
             className="flex-1 py-2 bg-indigo-600/80 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition-colors"
           >
             Copiar Código
           </button>
           <button
-            onClick={() => { navigator.clipboard.writeText(`Para: ${activation.email}\nAssunto: ${subject}\n\n${body}`); }}
+            onClick={() => {
+              navigator.clipboard.writeText(`Para: ${activation.email}\nAssunto: ${subject}\n\n${body}`);
+            }}
             className="flex-1 py-2 bg-white/5 hover:bg-white/10 text-gray-300 rounded-lg text-xs font-semibold transition-colors"
           >
             Copiar E-mail Completo
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 
-function ActivationsPanel() {
-  const [activations, setActivations] = useState<PendingActivation[]>([]);
-  const [loading, setLoading] = useState(true);
+function ActivationsPanel({ tenants }: { tenants: Tenant[] }) {
+  const { data, error, refresh } = useDevResource<{ activations: PendingActivation[] }>(
+    '/api/dev/pending-activations',
+    30000,
+  );
+  const codes = new Map(data?.activations.map((a) => [a.userId, a]));
   const [emailPreview, setEmailPreview] = useState<PendingActivation | null>(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await devFetch('/api/dev/pending-activations');
-      if (r.ok) {
-        const d = await r.json();
-        setActivations(d.activations || []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
+  const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
+  const active = tenants.filter((t) => t.activatedAt).length;
+  const visible = tenants.filter((t) => filter === 'all' || (filter === 'active') === Boolean(t.activatedAt));
   return (
-    <div className="p-6 space-y-6">
+    <div className="adm-stack">
       {emailPreview && <EmailPreviewModal activation={emailPreview} onClose={() => setEmailPreview(null)} />}
-
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-white font-semibold">Ativações Pendentes</h2>
-          <p className="text-gray-500 text-xs mt-0.5">Novos cadastros aguardando código de ativação</p>
-        </div>
-        <button onClick={refresh} className="text-xs text-indigo-400 hover:text-indigo-300">↻ Atualizar</button>
+      <div className="adm-metrics">
+        <Metric label="Empresas ativadas" value={active} icon={ShieldCheck} />
+        <Metric label="Aguardando ativação" value={tenants.length - active} icon={Clock3} />
       </div>
-
-      {loading ? (
-        <div className="text-gray-500 text-sm">Carregando…</div>
-      ) : activations.length === 0 ? (
-        <div className="bg-[#1A1A1A] border border-white/5 rounded-xl p-8 text-center text-gray-600 text-sm">
-          Nenhuma ativação pendente
+      <section className="adm-panel">
+        <div className="adm-panel-head">
+          <h2>Registro de ativações</h2>
+          <select
+            aria-label="Filtrar ativações"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as typeof filter)}
+          >
+            <option value="all">Todas as situações</option>
+            <option value="active">Ativadas</option>
+            <option value="pending">Pendentes</option>
+          </select>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {activations.map(a => {
-            const badge = planLabel(a.plan);
-            return (
-              <div key={a.userId} className="bg-[#1A1A1A] border border-white/5 rounded-xl p-5 flex items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <p className="text-white font-medium truncate">{a.name || 'Sem nome'}</p>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${badge.cls}`}>{badge.text}</span>
-                  </div>
-                  <p className="text-gray-500 text-xs truncate">{a.email}</p>
-                  <p className="text-gray-600 text-[10px] mt-1">{fmtDate(a.createdAt)}</p>
-                </div>
-                <div className="shrink-0 text-right flex flex-col items-end gap-2">
-                  <div>
-                    <p className="text-gray-500 text-[10px] uppercase tracking-wide mb-1">Código</p>
-                    <p className="text-white text-3xl font-bold font-mono tracking-[0.3em]">{a.code}</p>
-                  </div>
-                  <button
-                    onClick={() => setEmailPreview(a)}
-                    className="text-xs text-indigo-400 hover:text-indigo-300 border border-indigo-500/30 rounded-lg px-3 py-1 transition-colors"
-                  >
-                    ✉ Preparar E-mail
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+        {error && <Notice error />}
+        {visible.map((t) => (
+          <div className="adm-row" key={t.id}>
+            <div>
+              <strong>{t.name || t.email}</strong>
+              <small>{t.email}</small>
+            </div>
+            <div className="adm-row-end">
+              <span className={'adm-pill ' + (t.activatedAt ? 'good' : 'pending')}>
+                {t.activatedAt ? 'Ativada' : 'Pendente'}
+              </span>
+              <small>{fmtDate(t.activatedAt || t.createdAt)}</small>
+              {codes.has(t.id) && (
+                <button className="adm-link" onClick={() => setEmailPreview(codes.get(t.id)!)}>
+                  Preparar e-mail
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {!visible.length && <p className="adm-message">Nenhuma empresa nesta situação.</p>}
+        {error && (
+          <button className="adm-link" onClick={refresh}>
+            Tentar novamente
+          </button>
+        )}
+      </section>
     </div>
   );
 }
 
 // ── Server Panel ──────────────────────────────────────────────────────────────
-function ServerPanel() {
-  const [stats, setStats] = useState<ServerStats | null>(null);
-  const [loading, setLoading] = useState(true);
+interface Sample {
+  at: number;
+  cpu: number | null;
+  processCpu: number;
+  http: number;
+  events: number;
+  rss: number;
+}
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await devFetch('/api/dev/server');
-      if (r.ok) setStats(await r.json());
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+function shortTime(at: number) {
+  return new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
 
-  useEffect(() => { refresh(); }, [refresh]);
-
-  if (loading) return <div className="p-6 text-gray-500 text-sm">Carregando…</div>;
-  if (!stats) return <div className="p-6 text-red-400 text-sm">Erro ao carregar stats</div>;
-
+function Metric({
+  label,
+  value,
+  icon: Icon,
+  hint,
+}: {
+  label: string;
+  value: string | number;
+  icon: typeof Activity;
+  hint?: string;
+}) {
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-white font-semibold">Status do Servidor</h2>
-        <button onClick={refresh} className="text-xs text-indigo-400 hover:text-indigo-300">↻ Atualizar</button>
+    <article className="adm-metric">
+      <div>
+        <span>{label}</span>
+        <Icon size={18} aria-hidden="true" />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Uptime" value={fmtUptime(stats.uptime)} />
-        <StatCard label="Memória RSS" value={fmtBytes(stats.memRss)} sub={`Heap ${fmtBytes(stats.memHeap)} / ${fmtBytes(stats.memHeapTotal)}`} />
-        <StatCard label="WebSockets" value={String(stats.connectedSockets)} sub="conexões ativas" />
-        <StatCard label="Tenants ativos" value={String(stats.activeTenants)} sub="em memória" />
+      <strong>{value}</strong>
+      {hint && <small>{hint}</small>}
+    </article>
+  );
+}
+
+const series = {
+  cpu: { label: 'CPU do host', unit: '%' },
+  processCpu: { label: 'CPU da aplicação', unit: '%' },
+  http: { label: 'Requisições de API', unit: '' },
+  events: { label: 'Eventos de socket', unit: '' },
+};
+
+function ServerPanel() {
+  const { data: stats, error, refresh } = useDevResource<ServerStats>('/api/dev/server', 15000);
+  const [key, setKey] = useState<keyof typeof series>('cpu');
+  if (!stats) return <Notice error={error} />;
+  const samples = stats.samples || [];
+  const points = samples.filter((s) => s[key] !== null);
+  const latest = samples.at(-1);
+  const peak = points.reduce<Sample | undefined>(
+    (best, s) => (!best || s[key]! > best[key]! ? s : best),
+    undefined,
+  );
+  const max = Math.max(key === 'cpu' ? 100 : 1, peak?.[key] || 0);
+  const label = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + series[key].unit;
+  const start = samples[0]?.at || 0;
+  const span = Math.max(15000, (latest?.at || 0) - start);
+  const x = (s: Sample) => 5 + ((s.at - start) / span) * 590;
+  const y = (s: Sample) => 99 - (s[key]! / max) * 92;
+  const line = points.map((s) => x(s) + ',' + y(s)).join(' ');
+  return (
+    <div className="adm-stack">
+      {error && <Notice error />}
+      <div className="adm-metrics">
+        <Metric
+          icon={Activity}
+          label="CPU do host"
+          value={latest?.cpu != null ? latest.cpu.toFixed(1) + '%' : '—'}
+          hint="Média entre os núcleos"
+        />
+        <Metric
+          icon={Database}
+          label="Memória da aplicação"
+          value={fmtBytes(stats.memRss)}
+          hint="Memória residente (RSS)"
+        />
+        <Metric
+          icon={Wifi}
+          label="Conexões abertas"
+          value={stats.connectedSockets}
+          hint="Clientes Socket.IO"
+        />
+        <Metric
+          icon={Clock3}
+          label="Tempo em execução"
+          value={fmtUptime(stats.uptime)}
+          hint={stats.platform + ' · Node ' + stats.nodeVersion}
+        />
       </div>
-      <div className="bg-[#1A1A1A] border border-white/5 rounded-xl p-4 space-y-2 text-sm">
-        <div className="flex justify-between text-gray-400"><span>Node.js</span><span className="text-white">{stats.nodeVersion}</span></div>
-        <div className="flex justify-between text-gray-400"><span>Plataforma</span><span className="text-white">{stats.platform}</span></div>
-        <div className="flex justify-between text-gray-400"><span>Heap utilizado</span><span className="text-white">{Math.round(stats.memHeap / stats.memHeapTotal * 100)}%</span></div>
+      <section className="adm-panel">
+        <div className="adm-panel-head">
+          <div>
+            <small className="adm-eyebrow">Última hora</small>
+            <h2>Histórico de processamento</h2>
+          </div>
+          <button className="adm-icon-button" aria-label="Atualizar servidor" onClick={refresh}>
+            <RefreshCw size={17} />
+          </button>
+        </div>
+        <div className="adm-options">
+          {(Object.keys(series) as (keyof typeof series)[]).map((k) => (
+            <button key={k} aria-pressed={k === key} onClick={() => setKey(k)}>
+              {series[k].label}
+            </button>
+          ))}
+        </div>
+        {points.length ? (
+          <div className="adm-plot">
+            <div className="adm-chart-meta">
+              <span>{series[key].label}</span>
+              <strong>
+                Pico {label(peak![key]!)} às {shortTime(peak!.at)}
+              </strong>
+            </div>
+            <svg
+              viewBox="0 0 600 108"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={'Histórico de ' + series[key].label + ', pico ' + label(peak![key]!)}
+            >
+              {[7, 38, 68, 99].map((h) => (
+                <line key={h} x1="0" x2="600" y1={h} y2={h} className="gridline" />
+              ))}
+              <polygon
+                points={x(points[0]) + ',100 ' + line + ' ' + x(points[points.length - 1]) + ',100'}
+                className="plot-fill"
+              />
+              <polyline points={line} />
+              <circle cx={x(peak!)} cy={y(peak!)} r="3" />
+            </svg>
+            <div className="adm-chart-meta">
+              <span>{shortTime(start)}</span>
+              <span>{shortTime(latest!.at)}</span>
+            </div>
+          </div>
+        ) : (
+          <p className="adm-message">Aguardando a primeira medição disponível.</p>
+        )}
+        <p className="adm-caption">
+          Amostras a cada 15 s, mantidas desde a inicialização por até 1 hora. CPU da aplicação usa um núcleo
+          como referência. API e socket mostram entradas por intervalo.
+        </p>
+      </section>
+      <section className="adm-panel">
+        <div className="adm-panel-head">
+          <h2>Intervalos de maior volume</h2>
+          <span className="adm-caption-inline">API + eventos recebidos</span>
+        </div>
+        {samples.length ? (
+          [...samples]
+            .sort((a, b) => b.http + b.events - (a.http + a.events) || b.at - a.at)
+            .slice(0, 5)
+            .map((s) => (
+              <div className="adm-row" key={s.at}>
+                <strong>{shortTime(s.at)}</strong>
+                <span>
+                  {s.http} requisições · {s.events} eventos
+                </span>
+              </div>
+            ))
+        ) : (
+          <p className="adm-message">Os volumes aparecerão após a primeira coleta.</p>
+        )}
+      </section>
+      <div className="adm-footnote">
+        Heap em uso {fmtBytes(stats.memHeap)} de {fmtBytes(stats.memHeapTotal)} · {stats.activeTenants}{' '}
+        estabelecimentos em memória
       </div>
     </div>
   );
@@ -401,34 +621,17 @@ function ServerPanel() {
 // ── Tenant Detail ─────────────────────────────────────────────────────────────
 function TenantDetail({ tenant }: { tenant: Tenant }) {
   const [tab, setTab] = useState<TenantTab>('orders');
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [notes, setNotes] = useState<FiscalNote[]>([]);
-  const [cashiers, setCashiers] = useState<Cashier[]>([]);
-  const [waiters, setWaiters] = useState<Waiter[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    setOrders([]); setNotes([]); setCashiers([]); setWaiters([]);
-  }, [tenant.id]);
-
-  const load = useCallback(async (t: TenantTab) => {
-    setLoading(true);
-    try {
-      const r = await devFetch(`/api/dev/tenants/${tenant.id}/${t}`);
-      if (!r.ok) return;
-      const d = await r.json();
-      if (t === 'orders') setOrders(d.orders || []);
-      else if (t === 'notes') setNotes(d.notes || []);
-      else if (t === 'cashiers') setCashiers(d.cashiers || []);
-      else if (t === 'waiters') setWaiters(d.waiters || []);
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant.id]);
-
-  const switchTab = (t: TenantTab) => { setTab(t); load(t); };
-
-  useEffect(() => { load('orders'); }, [load]);
+  const base = '/api/dev/tenants/' + encodeURIComponent(tenant.id);
+  const team = useDevResource<{ waiters: Waiter[] }>(base + '/waiters', 15000);
+  const result = useDevResource<{ orders?: Order[]; notes?: FiscalNote[]; cashiers?: Cashier[] }>(
+    tab === 'waiters' ? null : base + '/' + tab,
+    tab === 'orders' ? 4000 : 30000,
+    tab === 'orders',
+  );
+  const { orders = [], notes = [], cashiers = [] } = result.data || {};
+  const waiters = team.data?.waiters || [];
+  const resource = tab === 'waiters' ? team : result;
+  const loading = !resource.data && !resource.error;
 
   const tabs: { key: TenantTab; label: string }[] = [
     { key: 'orders', label: 'Pedidos' },
@@ -438,42 +641,68 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
   ];
 
   const orderTotal = (o: Order) => {
-    const fromPayment = (o.payment_log || []).reduce((s: number, p: any) => s + (p.amount || 0), 0);
-    if (fromPayment > 0) return fromPayment;
-    return (o.items || []).reduce((s: number, i: any) => s + (i.price || 0), 0);
+    const fromPayment = (o.payment_log || []).reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+    if (fromPayment > 0 && ['finalizada', 'paid'].includes(o.status)) return fromPayment;
+    return (o.items || []).reduce((sum: number, item: any) => {
+      if (item.removed) return sum;
+      const price = Number(item.price || 0);
+      const discount = Number(item.discount || 0);
+      return sum + Math.max(0, price - (item.discountType === 'percentage' ? price * discount / 100 : discount));
+    }, 0);
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="adm-detail adm-panel">
       {/* Tenant header */}
       <div className="px-5 pt-5 pb-3 border-b border-white/5">
         <div className="flex items-start gap-3">
-          <div className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${tenant.isOnline ? 'bg-emerald-400' : 'bg-gray-600'}`} />
+          <div
+            className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${tenant.isOnline ? 'bg-emerald-400' : 'bg-gray-600'}`}
+          />
           <div className="min-w-0">
             <h3 className="text-white font-semibold truncate">{tenant.name || 'Sem nome'}</h3>
             <p className="text-gray-500 text-xs truncate">{tenant.email}</p>
             <div className="flex gap-2 mt-1.5 flex-wrap">
-              <span className="px-2 py-0.5 bg-indigo-500/15 text-indigo-400 rounded text-[10px] uppercase font-semibold">{tenant.plan}</span>
-              <span className="text-gray-600 text-[10px]">Desde {fmtDate(tenant.createdAt).split(',')[0]}</span>
-              {tenant.lastSignIn && <span className="text-gray-600 text-[10px]">Último acesso {fmtDate(tenant.lastSignIn)}</span>}
+              <span className="px-2 py-0.5 bg-indigo-500/15 text-indigo-400 rounded text-[10px] uppercase font-semibold">
+                {tenant.plan}
+              </span>
+              <span className="text-gray-600 text-[10px]">
+                Desde {fmtDate(tenant.createdAt).split(',')[0]}
+              </span>
+              {tenant.lastSignIn && (
+                <span className="text-gray-600 text-[10px]">Último acesso {fmtDate(tenant.lastSignIn)}</span>
+              )}
             </div>
           </div>
         </div>
       </div>
 
+      <div className="adm-detail-facts">
+        <span className={'adm-pill ' + (tenant.isOnline ? 'good' : '')}>
+          <Wifi size={14} />
+          {tenant.isOnline ? 'Painel online' : 'Painel offline'}
+        </span>
+        <span>
+          <Users size={15} /> {team.data ? waiters.length : '—'} {waiters.length === 1 ? 'garçom cadastrado' : 'garçons cadastrados'}
+        </span>
+      </div>
+      {tab === 'orders' && <p className="adm-detail-hint">Últimos 50 pedidos · atualização automática</p>}
+      {(resource.error || team.error) && <Notice error />}
       {/* Tabs */}
-      <div className="flex border-b border-white/5 px-5">
-        {tabs.map(t => (
+      <div className="adm-detail-tabs flex border-b border-white/5 px-5">
+        {tabs.map((t) => (
           <button
             key={t.key}
-            onClick={() => switchTab(t.key)}
+            aria-pressed={tab === t.key}
+            onClick={() => setTab(t.key)}
             className={`py-2.5 px-3 text-xs font-semibold border-b-2 transition-colors ${tab === t.key ? 'border-indigo-500 text-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-300'}`}
           >
             {t.label}
           </button>
         ))}
         <button
-          onClick={() => load(tab)}
+          aria-label="Atualizar dados da empresa"
+          onClick={resource.refresh}
           className="ml-auto py-2.5 px-3 text-xs text-gray-600 hover:text-gray-400"
         >
           ↻
@@ -482,7 +711,7 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
-        {loading ? (
+        {resource.error && !resource.data ? null : loading ? (
           <div className="p-5 text-gray-500 text-sm">Carregando…</div>
         ) : tab === 'orders' ? (
           orders.length === 0 ? (
@@ -499,13 +728,15 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
                 </tr>
               </thead>
               <tbody>
-                {orders.map(o => (
+                {orders.map((o) => (
                   <tr key={o.id} className="border-b border-white/5 hover:bg-white/2">
                     <td className="px-5 py-2.5 text-gray-300">
                       {o.is_comanda ? `Comanda ${o.table_id}` : `Mesa ${o.table_id ?? '—'}`}
                     </td>
                     <td className="px-3 py-2.5 text-gray-400">{o.waiter_name || '—'}</td>
-                    <td className="px-3 py-2.5"><StatusBadge s={o.status} /></td>
+                    <td className="px-3 py-2.5">
+                      <StatusBadge s={o.status} />
+                    </td>
                     <td className="px-5 py-2.5 text-right text-gray-300">{fmtMoney(orderTotal(o))}</td>
                     <td className="px-5 py-2.5 text-right text-gray-500">{fmtDate(o.timestamp)}</td>
                   </tr>
@@ -529,12 +760,20 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
                 </tr>
               </thead>
               <tbody>
-                {notes.map(n => (
+                {notes.map((n) => (
                   <tr key={n.id} className="border-b border-white/5 hover:bg-white/2">
-                    <td className="px-5 py-2.5 text-gray-300 font-mono">{n.serie ? `${n.serie}/${n.numero}` : '—'}</td>
-                    <td className="px-3 py-2.5 text-gray-400">{n.modelo === '55' ? 'NF-e' : n.modelo === '65' ? 'NFC-e' : n.modelo || '—'}</td>
-                    <td className="px-3 py-2.5"><StatusBadge s={n.status} /></td>
-                    <td className="px-3 py-2.5 text-gray-500">{n.ambiente === '1' ? 'Prod' : n.ambiente === '2' ? 'Hom' : '—'}</td>
+                    <td className="px-5 py-2.5 text-gray-300 font-mono">
+                      {n.serie ? `${n.serie}/${n.numero}` : '—'}
+                    </td>
+                    <td className="px-3 py-2.5 text-gray-400">
+                      {n.modelo === '55' ? 'NF-e' : n.modelo === '65' ? 'NFC-e' : n.modelo || '—'}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <StatusBadge s={n.status} />
+                    </td>
+                    <td className="px-3 py-2.5 text-gray-500">
+                      {n.ambiente === '1' ? 'Prod' : n.ambiente === '2' ? 'Hom' : '—'}
+                    </td>
                     <td className="px-5 py-2.5 text-right text-gray-300">{fmtMoney(n.total)}</td>
                     <td className="px-5 py-2.5 text-right text-gray-500">{fmtDate(n.created_at)}</td>
                   </tr>
@@ -556,11 +795,13 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
                 </tr>
               </thead>
               <tbody>
-                {cashiers.map(c => (
+                {cashiers.map((c) => (
                   <tr key={c.id} className="border-b border-white/5 hover:bg-white/2">
                     <td className="px-5 py-2.5 text-gray-300">{c.cash_register_name || '—'}</td>
                     <td className="px-3 py-2.5 text-gray-400">{fmtDate(c.opened_at)}</td>
-                    <td className="px-3 py-2.5 text-gray-400">{c.closed_at ? fmtDate(c.closed_at) : <span className="text-emerald-400">Aberto</span>}</td>
+                    <td className="px-3 py-2.5 text-gray-400">
+                      {c.closed_at ? fmtDate(c.closed_at) : <span className="text-emerald-400">Aberto</span>}
+                    </td>
                     <td className="px-5 py-2.5 text-right text-gray-300">{fmtMoney(c.total_sales)}</td>
                   </tr>
                 ))}
@@ -572,8 +813,11 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
             <div className="p-5 text-gray-600 text-sm">Nenhum garçom encontrado</div>
           ) : (
             <div className="p-5 grid gap-2">
-              {waiters.map(w => (
-                <div key={w.id} className="flex items-center justify-between bg-[#1A1A1A] rounded-lg px-4 py-3">
+              {waiters.map((w) => (
+                <div
+                  key={w.id}
+                  className="flex items-center justify-between bg-[#1A1A1A] rounded-lg px-4 py-3"
+                >
                   <div>
                     <p className="text-white text-sm font-medium">{w.name}</p>
                     <p className="text-gray-500 text-xs">{w.role || 'waiter'}</p>
@@ -609,7 +853,9 @@ function EmailPanel() {
       const d = await r.json();
       if (r.ok && d.ok) {
         setResult({ ok: true, to: to.trim() });
-        setTo(''); setSubject(''); setBody('');
+        setTo('');
+        setSubject('');
+        setBody('');
       } else {
         setResult({ ok: false, error: d.error || 'Erro ao enviar.' });
       }
@@ -626,7 +872,9 @@ function EmailPanel() {
     <div className="p-6 max-w-2xl">
       <div className="mb-6">
         <h2 className="text-white font-semibold">Enviar E-mail</h2>
-        <p className="text-gray-500 text-xs mt-0.5">Envio via Resend usando o domínio verificado fechaconta.app</p>
+        <p className="text-gray-500 text-xs mt-0.5">
+          Envio via Resend usando o domínio verificado fechaconta.app
+        </p>
       </div>
 
       <div className="bg-[#111] border border-white/5 rounded-2xl p-6 space-y-4">
@@ -635,7 +883,10 @@ function EmailPanel() {
           <input
             type="email"
             value={to}
-            onChange={e => { setTo(e.target.value); setResult(null); }}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setResult(null);
+            }}
             placeholder="destinatario@email.com"
             maxLength={254}
             className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
@@ -646,7 +897,10 @@ function EmailPanel() {
           <input
             type="text"
             value={subject}
-            onChange={e => { setSubject(e.target.value); setResult(null); }}
+            onChange={(e) => {
+              setSubject(e.target.value);
+              setResult(null);
+            }}
             placeholder="Assunto do e-mail"
             maxLength={200}
             className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
@@ -656,7 +910,10 @@ function EmailPanel() {
           <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1">Mensagem</label>
           <textarea
             value={body}
-            onChange={e => { setBody(e.target.value); setResult(null); }}
+            onChange={(e) => {
+              setBody(e.target.value);
+              setResult(null);
+            }}
             placeholder="Digite a mensagem aqui..."
             rows={8}
             maxLength={5000}
@@ -666,8 +923,10 @@ function EmailPanel() {
         </div>
 
         {result && (
-          <div className={`text-xs rounded-lg px-4 py-3 ${result.ok ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border border-red-500/20 text-red-400'}`}>
-            {result.ok ? `E-mail enviado para ${result.to}!` : (result.error || 'Erro ao enviar.')}
+          <div
+            className={`text-xs rounded-lg px-4 py-3 ${result.ok ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border border-red-500/20 text-red-400'}`}
+          >
+            {result.ok ? `E-mail enviado para ${result.to}!` : result.error || 'Erro ao enviar.'}
           </div>
         )}
 
@@ -685,122 +944,285 @@ function EmailPanel() {
 }
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
-function Dashboard({ onLogout }: { onLogout: () => void }) {
-  const [mainTab, setMainTab] = useState<MainTab>('tenants');
-  const [tenants, setTenants] = useState<Tenant[]>([]);
-  const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [loadingTenants, setLoadingTenants] = useState(true);
+const sections = {
+  overview: {
+    name: 'Visão geral',
+    icon: LayoutDashboard,
+    title: 'Visão geral',
+    description: 'Acompanhe o cadastro, a ativação e a presença das empresas.',
+  },
+  tenants: {
+    name: 'Estabelecimentos',
+    icon: Building2,
+    title: 'Estabelecimentos',
+    description: 'Consulte as operações e a equipe de cada empresa.',
+  },
+  activations: {
+    name: 'Ativações',
+    icon: ShieldCheck,
+    title: 'Ativações',
+    description: 'Acompanhe as contas confirmadas e os cadastros que aguardam ativação.',
+  },
+  server: {
+    name: 'Servidor',
+    icon: Server,
+    title: 'Servidor',
+    description: 'Monitore a carga, as conexões e os períodos de maior atividade.',
+  },
+  email: {
+    name: 'E-mail',
+    icon: Mail,
+    title: 'E-mail',
+    description: 'Envie uma mensagem administrativa a um estabelecimento.',
+  },
+};
 
-  const refreshTenants = () => {
-    setLoadingTenants(true);
-    devFetch('/api/dev/tenants')
-      .then(r => r.ok ? r.json() : { tenants: [] })
-      .then(d => { setTenants(d.tenants || []); if (d.tenants?.length && !selectedId) setSelectedId(d.tenants[0].id); })
-      .finally(() => setLoadingTenants(false));
-  };
-
-  useEffect(() => { refreshTenants(); }, []);
-
-  const filtered = tenants.filter(t =>
-    !search || t.name.toLowerCase().includes(search.toLowerCase()) || t.email.toLowerCase().includes(search.toLowerCase())
-  );
-  const selected = tenants.find(t => t.id === selectedId) || null;
-  const onlineCount = tenants.filter(t => t.isOnline).length;
-
+function Overview({ tenants, select }: { tenants: Tenant[]; select: (id: string) => void }) {
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date();
+    day.setDate(day.getDate() - 6 + i);
+    return { day, count: 0 };
+  });
+  const buckets = new Map(days.map((d) => [d.day.toDateString(), d]));
+  for (const tenant of tenants) {
+    const bucket = buckets.get(new Date(tenant.createdAt).toDateString());
+    if (bucket) bucket.count++;
+  }
+  const highest = Math.max(1, ...days.map((d) => d.count));
+  const activated = tenants.filter((t) => t.activatedAt).length;
+  const percent = tenants.length ? Math.round((activated / tenants.length) * 100) : 0;
   return (
-    <div className="min-h-screen bg-[#0A0A0A] flex flex-col">
-      {/* Header */}
-      <header className="bg-[#111] border-b border-white/5 px-5 py-3 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
+    <div className="adm-stack">
+      <div className="adm-metrics">
+        <Metric label="Empresas cadastradas" icon={Building2} value={tenants.length} />
+        <Metric label="Painéis online" icon={Wifi} value={tenants.filter((t) => t.isOnline).length} />
+        <Metric label="Empresas ativadas" icon={CircleCheck} value={activated} />
+        <Metric label="Ativações pendentes" icon={Clock3} value={tenants.length - activated} />
+      </div>
+      <div className="adm-overview-grid">
+        <section className="adm-panel">
+          <div className="adm-panel-head">
+            <div>
+              <small className="adm-eyebrow">Últimos 7 dias</small>
+              <h2>Novos cadastros</h2>
+            </div>
+            <ChartNoAxesCombined size={22} />
           </div>
-          <span className="text-white font-semibold text-sm">FechaConta DEV</span>
-          <span className="text-gray-600 text-xs hidden sm:block">Painel Administrativo</span>
+          <div className="adm-bars">
+            {days.map(({ day, count }) => (
+              <div className="adm-bar-col" key={day.toISOString()}>
+                <b>{count}</b>
+                <div className="adm-bar-track">
+                  <i style={{ height: (count / highest) * 100 + '%' }} />
+                </div>
+                <small>{day.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="adm-summary">
+          <small className="adm-eyebrow">Ativações</small>
+          <h2>Contas confirmadas</h2>
+          <strong>{tenants.length ? percent + '%' : '—'}</strong>
+          <div className="adm-progress">
+            <i style={{ width: percent + '%' }} />
+          </div>
+          <p>
+            {activated} de {tenants.length} empresas cadastradas
+          </p>
+        </section>
+      </div>
+      <section className="adm-panel">
+        <div className="adm-panel-head">
+          <h2>Cadastros recentes</h2>
+          <span className="adm-caption-inline">Até 5 empresas</span>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
-            {onlineCount} online
-            <span className="ml-1">/ {tenants.length} total</span>
+        {tenants.slice(0, 5).map((t) => (
+          <button className="adm-row adm-clickrow" key={t.id} onClick={() => select(t.id)}>
+            <span>
+              <strong>{t.name || t.email}</strong>
+              <small>{t.email}</small>
+            </span>
+            <span className="adm-row-end">
+              {fmtDate(t.createdAt)} <ArrowUpRight size={15} />
+            </span>
+          </button>
+        ))}
+        {!tenants.length && <p className="adm-message">Nenhuma empresa cadastrada.</p>}
+      </section>
+    </div>
+  );
+}
+
+function Dashboard({ onLogout }: { onLogout: () => void }) {
+  const [mainTab, setMainTab] = useState<MainTab>('overview');
+  const [search, setSearch] = useState('');
+  const [presence, setPresence] = useState('all');
+  const [plan, setPlan] = useState('all');
+  const [selectedId, setSelectedId] = useState('');
+  const directory = useDevResource<{ tenants: Tenant[] }>('/api/dev/tenants', 15000);
+  const tenants = React.useMemo(
+    () =>
+      [...(directory.data?.tenants || [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+    [directory.data],
+  );
+  const normalize = (v: string) =>
+    v
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('pt-BR');
+  const query = normalize(search.trim());
+  const filtered = tenants.filter(
+    (t) =>
+      normalize(t.name + ' ' + t.email).includes(query) &&
+      (presence === 'all' || t.isOnline === (presence === 'online')) &&
+      (plan === 'all' || planLabel(t.plan).text === plan),
+  );
+  const selected = filtered.find((t) => t.id === selectedId) || filtered[0];
+  const page = sections[mainTab];
+  const openTenant = (id: string) => {
+    setSearch('');
+    setPlan('all');
+    setPresence('all');
+    setSelectedId(id);
+    setMainTab('tenants');
+  };
+  return (
+    <div className="adm-console">
+      <header className="adm-top">
+        <div className="adm-bound">
+          <div className="adm-brand">
+            <span className="adm-logo">
+              <ShieldCheck size={23} />
+            </span>
+            FechaConta
+            <span className="adm-brand-divider" /> <small>Administração</small>
           </div>
-          <div className="flex border border-white/10 rounded-lg overflow-hidden">
-            <button onClick={() => setMainTab('tenants')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'tenants' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Estabelecimentos</button>
-            <button onClick={() => setMainTab('activations')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'activations' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Ativações</button>
-            <button onClick={() => setMainTab('email')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'email' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>E-mail</button>
-            <button onClick={() => setMainTab('server')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'server' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Servidor</button>
-          </div>
-          <button onClick={onLogout} className="text-xs text-gray-600 hover:text-gray-400 transition-colors">Sair</button>
+          <button className="adm-exit" onClick={onLogout}>
+            <LogOut size={16} />
+            Sair
+          </button>
         </div>
       </header>
-
-      {/* Body */}
-      {mainTab === 'server' ? (
-        <ServerPanel />
-      ) : mainTab === 'activations' ? (
-        <ActivationsPanel />
-      ) : mainTab === 'email' ? (
-        <EmailPanel />
-      ) : (
-        <div className="flex flex-1 overflow-hidden">
-          {/* Tenant sidebar */}
-          <aside className="w-64 shrink-0 bg-[#111] border-r border-white/5 flex flex-col">
-            <div className="p-3 border-b border-white/5 flex gap-2">
-              <input
-                type="text"
-                placeholder="Buscar…"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="flex-1 min-w-0 px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-xs placeholder-gray-600 focus:outline-none focus:border-indigo-500"
-              />
-              <button
-                onClick={refreshTenants}
-                disabled={loadingTenants}
-                title="Atualizar lista"
-                className="shrink-0 px-2 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-gray-400 hover:text-white hover:border-indigo-500 transition-colors disabled:opacity-40"
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={loadingTenants ? 'animate-spin' : ''}>
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56"/><path d="M21 3v5h-5"/>
-                </svg>
+      <nav aria-label="Seções administrativas" className="adm-nav">
+        <div className="adm-bound">
+          {(Object.keys(sections) as MainTab[]).map((k) => {
+            const Icon = sections[k].icon;
+            return (
+              <button key={k} aria-current={mainTab === k ? 'page' : undefined} onClick={() => setMainTab(k)}>
+                <Icon size={17} />
+                {sections[k].name}
               </button>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              {loadingTenants ? (
-                <div className="p-4 text-gray-600 text-xs">Carregando…</div>
-              ) : filtered.length === 0 ? (
-                <div className="p-4 text-gray-600 text-xs">Nenhum estabelecimento</div>
-              ) : filtered.map(t => (
-                <button
-                  key={t.id}
-                  onClick={() => setSelectedId(t.id)}
-                  className={`w-full text-left px-4 py-3 border-b border-white/5 transition-colors ${selectedId === t.id ? 'bg-indigo-600/15 border-l-2 border-l-indigo-500' : 'hover:bg-white/3'}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.isOnline ? 'bg-emerald-400' : 'bg-gray-600'}`} />
-                    <span className="text-white text-xs font-medium truncate">{t.name || 'Sem nome'}</span>
-                  </div>
-                  <p className="text-gray-500 text-[10px] truncate pl-3.5 mt-0.5">{t.email}</p>
-                  <p className="text-indigo-400/60 text-[10px] pl-3.5 mt-0.5 uppercase">{t.plan}</p>
-                </button>
-              ))}
-            </div>
-          </aside>
-
-          {/* Detail panel */}
-          <main className="flex-1 overflow-hidden flex flex-col">
-            {selected ? (
-              <TenantDetail tenant={selected} />
+            );
+          })}
+        </div>
+      </nav>
+      <main className="adm-bound adm-main" key={mainTab}>
+        <div className="adm-title">
+          <div>
+            <h1>{page.title}</h1>
+            <p>{page.description}</p>
+          </div>
+          {mainTab === 'overview' && (
+            <span className="adm-date">
+              <CalendarDays size={16} />
+              {new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}
+            </span>
+          )}
+        </div>
+        {mainTab === 'server' ? (
+          <ServerPanel />
+        ) : mainTab === 'email' ? (
+          <div className="adm-panel">
+            <EmailPanel />
+          </div>
+        ) : (
+          <>
+            {directory.error && <Notice error />}
+            {!directory.data ? (
+              !directory.error && <Notice />
+            ) : mainTab === 'overview' ? (
+              <Overview tenants={tenants} select={openTenant} />
+            ) : mainTab === 'activations' ? (
+              <ActivationsPanel tenants={tenants} />
             ) : (
-              <div className="flex-1 flex items-center justify-center text-gray-600 text-sm">
-                Selecione um estabelecimento
+              <div className="adm-directory">
+                <aside className="adm-panel adm-sidebar">
+                  <div className="adm-panel-head">
+                    <h2>
+                      Empresas <small>{filtered.length}</small>
+                    </h2>
+                    <button
+                      className="adm-icon-button"
+                      onClick={directory.refresh}
+                      aria-label="Atualizar lista"
+                    >
+                      <RefreshCw size={16} />
+                    </button>
+                  </div>
+                  <div className="adm-filters">
+                    <label className="adm-search">
+                      <Search size={16} />
+                      <input
+                        aria-label="Buscar estabelecimento"
+                        placeholder="Nome ou e-mail"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </label>
+                    <div>
+                      <select
+                        aria-label="Filtrar por presença"
+                        value={presence}
+                        onChange={(e) => setPresence(e.target.value)}
+                      >
+                        <option value="all">Presença</option>
+                        <option value="online">Online</option>
+                        <option value="offline">Offline</option>
+                      </select>
+                      <select
+                        aria-label="Filtrar por plano"
+                        value={plan}
+                        onChange={(e) => setPlan(e.target.value)}
+                      >
+                        <option value="all">Plano</option>
+                        <option>Gratuito</option>
+                        <option>Pro</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="adm-tenant-list">
+                    {filtered.map((t) => (
+                      <button
+                        key={t.id}
+                        aria-pressed={selected?.id === t.id}
+                        onClick={() => setSelectedId(t.id)}
+                      >
+                        <i className={t.isOnline ? 'online' : ''} />
+                        <span>
+                          <strong>{t.name || 'Sem nome'}</strong>
+                          <small>{t.email}</small>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
+                    ))}
+                    {!filtered.length && <p className="adm-message">Nenhuma empresa encontrada.</p>}
+                  </div>
+                </aside>
+                {selected ? (
+                  <React.Fragment key={selected.id}>
+                    <TenantDetail tenant={selected} />
+                  </React.Fragment>
+                ) : (
+                  <div className="adm-panel adm-message">
+                    Ajuste a busca ou os filtros para consultar uma empresa.
+                  </div>
+                )}
               </div>
             )}
-          </main>
-        </div>
-      )}
+          </>
+        )}
+      </main>
     </div>
   );
 }
@@ -817,7 +1239,10 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    const handler = () => { sessionStorage.removeItem(TOKEN_KEY); setToken(''); };
+    const handler = () => {
+      sessionStorage.removeItem(TOKEN_KEY);
+      setToken('');
+    };
     window.addEventListener('dev-unauthorized', handler);
     return () => window.removeEventListener('dev-unauthorized', handler);
   }, []);
