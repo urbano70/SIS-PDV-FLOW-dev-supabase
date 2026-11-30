@@ -724,13 +724,13 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
 
     // Acréscimo: cada slot de sabor com preço extra soma seu valor integralmente
     const extraFlavorPrice = selectedFlavors.reduce((acc, f) => acc + (f.price || 0), 0);
-    // Prioriza pizzaSizes.basePrice (editável em Configurações → Tamanhos) sobre o preço do item do menu
+    const menuItemPrice = selectedPizzaItem.price || 0;
     const matchedSize = pizzaSizes.find((s: any) =>
       selectedPizzaItem.name && selectedPizzaItem.name.toLowerCase().includes(s.name.toLowerCase())
     );
-    const basePizzaPrice = (matchedSize?.basePrice ?? 0) > 0
-      ? matchedSize!.basePrice
-      : (selectedPizzaItem.price || 0);
+    const basePizzaPrice = menuItemPrice > 0
+      ? menuItemPrice
+      : (matchedSize?.basePrice ?? 0);
     const unitPrice = basePizzaPrice + extraFlavorPrice;
     const qty = itemQuantity || 1;
     const itemWithDetails = {
