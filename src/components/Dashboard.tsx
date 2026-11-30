@@ -7335,22 +7335,34 @@ export default function Dashboard({
                       <label className="text-[6.5px] uppercase font-bold opacity-50 mb-1 block leading-none">InfiniteTag (handle)</label>
                       <input
                         type="text"
-                        value={pizzariaConfig.infiniteTapHandle ?? ''}
-                        onChange={(e) => updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapHandle: e.target.value })}
-                        placeholder="ex: @seuhandle"
+                        defaultValue={pizzariaConfig.infiniteTapHandle ?? ''}
+                        onBlur={(e) => {
+                          const val = e.target.value.trim();
+                          if (val !== (pizzariaConfig.infiniteTapHandle ?? '')) {
+                            updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapHandle: val || undefined });
+                          }
+                        }}
+                        placeholder="ex: leonardo-urbano-xmm"
                         className="w-full border border-blue-200 rounded-lg py-1.5 px-2 text-[8px] font-mono bg-white focus:ring-1 focus:ring-blue-400 outline-none"
                       />
+                      <p className="text-[6px] opacity-40 mt-0.5 leading-tight">Salvo automaticamente ao sair do campo</p>
                     </div>
                     <div>
                       <label className="text-[6.5px] uppercase font-bold opacity-50 mb-1 block leading-none">CPF/CNPJ do recebedor</label>
                       <input
                         type="text"
-                        value={pizzariaConfig.infiniteTapDocument ?? ''}
-                        onChange={(e) => updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapDocument: e.target.value.replace(/\D/g, '') })}
+                        defaultValue={pizzariaConfig.infiniteTapDocument ?? ''}
+                        onBlur={(e) => {
+                          const val = e.target.value.replace(/\D/g, '');
+                          if (val !== (pizzariaConfig.infiniteTapDocument ?? '')) {
+                            updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapDocument: val || undefined });
+                          }
+                        }}
                         placeholder="Somente números"
                         maxLength={14}
                         className="w-full border border-blue-200 rounded-lg py-1.5 px-2 text-[8px] font-mono bg-white focus:ring-1 focus:ring-blue-400 outline-none"
                       />
+                      <p className="text-[6px] opacity-40 mt-0.5 leading-tight">Salvo automaticamente ao sair do campo</p>
                     </div>
                     <p className="text-[6px] text-blue-500 leading-tight opacity-80">Estes dados identificam a conta InfinitePay recebedora nas transações.</p>
                   </div>
