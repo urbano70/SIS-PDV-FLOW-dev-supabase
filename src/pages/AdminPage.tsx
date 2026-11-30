@@ -60,7 +60,7 @@ interface ServerStats {
   platform: string;
 }
 type TenantTab = 'orders' | 'notes' | 'cashiers' | 'waiters';
-type MainTab = 'tenants' | 'server' | 'activations';
+type MainTab = 'tenants' | 'server' | 'activations' | 'email';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const TOKEN_KEY = 'fechaconta_dev_token';
@@ -589,6 +589,101 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
   );
 }
 
+// ── Email Panel ───────────────────────────────────────────────────────────────
+function EmailPanel() {
+  const [to, setTo] = useState('');
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; error?: string; to?: string } | null>(null);
+
+  const handleSend = async () => {
+    setResult(null);
+    setSending(true);
+    try {
+      const r = await devFetch('/api/dev/send-admin-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: to.trim(), subject: subject.trim(), body: body.trim() }),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        setResult({ ok: true, to: to.trim() });
+        setTo(''); setSubject(''); setBody('');
+      } else {
+        setResult({ ok: false, error: d.error || 'Erro ao enviar.' });
+      }
+    } catch {
+      setResult({ ok: false, error: 'Erro de conexão.' });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const canSend = !sending && to.trim() && subject.trim() && body.trim();
+
+  return (
+    <div className="p-6 max-w-2xl">
+      <div className="mb-6">
+        <h2 className="text-white font-semibold">Enviar E-mail</h2>
+        <p className="text-gray-500 text-xs mt-0.5">Envio via Resend usando o domínio verificado fechaconta.app</p>
+      </div>
+
+      <div className="bg-[#111] border border-white/5 rounded-2xl p-6 space-y-4">
+        <div>
+          <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1">Para</label>
+          <input
+            type="email"
+            value={to}
+            onChange={e => { setTo(e.target.value); setResult(null); }}
+            placeholder="destinatario@email.com"
+            maxLength={254}
+            className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1">Assunto</label>
+          <input
+            type="text"
+            value={subject}
+            onChange={e => { setSubject(e.target.value); setResult(null); }}
+            placeholder="Assunto do e-mail"
+            maxLength={200}
+            className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1">Mensagem</label>
+          <textarea
+            value={body}
+            onChange={e => { setBody(e.target.value); setResult(null); }}
+            placeholder="Digite a mensagem aqui..."
+            rows={8}
+            maxLength={5000}
+            className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500 resize-y"
+          />
+          <p className="text-gray-600 text-[10px] text-right mt-0.5">{body.length}/5000</p>
+        </div>
+
+        {result && (
+          <div className={`text-xs rounded-lg px-4 py-3 ${result.ok ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' : 'bg-red-500/10 border border-red-500/20 text-red-400'}`}>
+            {result.ok ? `E-mail enviado para ${result.to}!` : (result.error || 'Erro ao enviar.')}
+          </div>
+        )}
+
+        <button
+          type="button"
+          disabled={!canSend}
+          onClick={handleSend}
+          className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition-colors"
+        >
+          {sending ? 'Enviando…' : 'Enviar E-mail'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [mainTab, setMainTab] = useState<MainTab>('tenants');
@@ -635,6 +730,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           <div className="flex border border-white/10 rounded-lg overflow-hidden">
             <button onClick={() => setMainTab('tenants')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'tenants' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Estabelecimentos</button>
             <button onClick={() => setMainTab('activations')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'activations' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Ativações</button>
+            <button onClick={() => setMainTab('email')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'email' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>E-mail</button>
             <button onClick={() => setMainTab('server')} className={`px-3 py-1.5 text-xs font-semibold transition-colors ${mainTab === 'server' ? 'bg-indigo-600 text-white' : 'text-gray-500 hover:text-gray-300'}`}>Servidor</button>
           </div>
           <button onClick={onLogout} className="text-xs text-gray-600 hover:text-gray-400 transition-colors">Sair</button>
@@ -646,6 +742,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         <ServerPanel />
       ) : mainTab === 'activations' ? (
         <ActivationsPanel />
+      ) : mainTab === 'email' ? (
+        <EmailPanel />
       ) : (
         <div className="flex flex-1 overflow-hidden">
           {/* Tenant sidebar */}
