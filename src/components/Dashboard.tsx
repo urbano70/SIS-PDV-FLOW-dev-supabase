@@ -3412,6 +3412,8 @@ export default function Dashboard({
     const matchedPrice = matchedSizeItem?.price ?? 0;
     // selectedPizzaItem é o item exato clicado pelo usuário: tem prioridade sobre a busca por nome
     const menuItemPrice = selectedPrice > 0 ? selectedPrice : matchedPrice;
+    // DEBUG TEMPORÁRIO — remover após diagnóstico
+    toast.info(`DEBUG: selPrice=${selectedPrice} matchPrice=${matchedPrice} extraFlavor=${extraFlavorPrice} qty=${itemQuantity} item=${selectedPizzaItem?.name}`);
     const matchedPizzaSize = pizzaSizes.find((s: any) =>
       selectedPizzaSize && s.name.toLowerCase() === selectedPizzaSize.toLowerCase()
     );
