@@ -12,7 +12,7 @@ const INFINITETAP_SCHEME = 'infinitepaydash://infinitetap-app';
  * O valor deve ser passado em centavos (R$ 10,00 → 1000).
  */
 export function buildInfiniteTapUrl(params: InfiniteTapRequestParams): string {
-  const { amount, orderId, resultUrl, paymentMethod, installments } = params;
+  const { amount, orderId, resultUrl, paymentMethod, installments, handle, docNumber, afForceDeeplink } = params;
 
   if (amount <= 0 || !Number.isInteger(amount)) {
     throw new Error(`InfiniteTap: amount deve ser inteiro positivo em centavos, recebido: ${amount}`);
@@ -28,9 +28,13 @@ export function buildInfiniteTapUrl(params: InfiniteTapRequestParams): string {
   qs.set('amount', String(amount));
   qs.set('order_id', orderId.trim());
   qs.set('result_url', resultUrl.trim());
+  qs.set('app_client_referrer', 'FechaContaPDV');
 
   if (paymentMethod) qs.set('payment_method', paymentMethod);
   if (installments && installments > 1) qs.set('installments', String(installments));
+  if (handle) qs.set('handle', handle);
+  if (docNumber) qs.set('doc_number', docNumber.replace(/\D/g, ''));
+  if (afForceDeeplink) qs.set('af_force_deeplink', 'true');
 
   return `${INFINITETAP_SCHEME}?${qs.toString()}`;
 }

@@ -13,6 +13,12 @@ export interface InfiniteTapRequestParams {
   paymentMethod?: InfiniteTapPaymentMethod;
   /** Número de parcelas para crédito (padrão 1) */
   installments?: number;
+  /** InfiniteTag da conta recebedora */
+  handle?: string;
+  /** CPF/CNPJ do recebedor (somente dígitos) */
+  docNumber?: string;
+  /** Forçar deeplink no iOS */
+  afForceDeeplink?: boolean;
 }
 
 /** Status possíveis retornados pelo callback */
