@@ -7387,17 +7387,28 @@ export default function Dashboard({
                   </button>
                 </div>
                 {(pizzariaConfig.pixEnabled ?? false) && (
-                  <div className="bg-teal-50 border border-teal-200 rounded-xl p-3">
+                  <div className="flex flex-col gap-2">
                     {pizzariaConfig.infiniteTapHandle ? (
-                      <p className="text-[7px] text-teal-700 leading-tight">
+                      <p className="text-[7px] text-teal-700 bg-teal-50 border border-teal-200 rounded-xl p-2 leading-tight">
                         Conta recebedora: <span className="font-mono font-bold">{pizzariaConfig.infiniteTapHandle}</span>
-                        <br /><span className="opacity-60">Configurada em InfiniteTap. O QR Code será gerado via Checkout InfinitePay.</span>
+                        <br /><span className="opacity-60">O QR Code será gerado via Checkout InfinitePay.</span>
                       </p>
                     ) : (
                       <p className="text-[7px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-tight">
-                        ⚠ Configure o InfiniteTag (handle) na seção <strong>InfiniteTap</strong> acima para ativar o PIX.
+                        ⚠ Configure o InfiniteTag (handle) na seção <strong>InfiniteTap</strong> acima.
                       </p>
                     )}
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[7px] font-bold text-[#141414]/60 uppercase tracking-wide">Chave de API InfinitePay (Checkout)</label>
+                      <input
+                        type="password"
+                        defaultValue={pizzariaConfig.pixApiKey ?? ''}
+                        onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== (pizzariaConfig.pixApiKey ?? '')) updatePizzeriaConfig({ ...pizzariaConfig, pixApiKey: v }); }}
+                        placeholder="Chave gerada no painel InfinitePay → Checkout"
+                        className="w-full border border-[#141414]/15 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:border-teal-400"
+                      />
+                      <p className="text-[6.5px] text-[#141414]/40 leading-tight">No painel InfinitePay: Configurações → Checkout → Integração → Gerar chave de API</p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -9251,6 +9262,7 @@ export default function Dashboard({
           infiniteTapDocument={pizzariaConfig.infiniteTapDocument}
           pixEnabled={pizzariaConfig.pixEnabled ?? false}
           pixHandle={pizzariaConfig.infiniteTapHandle}
+          pixApiKey={pizzariaConfig.pixApiKey}
           tenantId={tenantId}
         />
       )}

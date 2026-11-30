@@ -2312,6 +2312,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
           infiniteTapDocument={pizzariaConfig?.infiniteTapDocument}
           pixEnabled={pizzariaConfig?.pixEnabled ?? false}
           pixHandle={pizzariaConfig?.infiniteTapHandle}
+          pixApiKey={pizzariaConfig?.pixApiKey}
           tenantId={tenantId}
         />
       )}

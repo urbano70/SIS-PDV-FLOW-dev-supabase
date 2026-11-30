@@ -8,7 +8,7 @@ export async function createPixCharge(params: PixChargeParams): Promise<PixCharg
   const res = await fetch('/api/infinitepay/pix/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
+    body: JSON.stringify(params),   // apiKey enviado ao proxy server-side
   });
 
   if (!res.ok) {
