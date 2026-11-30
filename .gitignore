@@ -24,3 +24,10 @@ data/
 
 # Configurações locais do Claude Code
 .claude/
+
+# Capacitor Android — artefatos de build (código fonte é versionado)
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/local.properties
