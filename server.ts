@@ -7412,15 +7412,17 @@ Enviado via FechaConta · fechaconta.app
         external_id: String(orderId),
       };
 
+      console.log('[pix-create] request →', JSON.stringify({ handle, amount, orderId, tenantId, webhookUrl }));
+
       const ipRes = await fetch('https://api.checkout.infinitepay.io/links', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify(body),
       });
 
       const text = await ipRes.text();
+      console.log('[pix-create] InfinitePay response', ipRes.status, text.slice(0, 500));
       if (!ipRes.ok) {
-        console.error('[pix-create] InfinitePay error', ipRes.status, text);
         return res.status(502).json({ error: `InfinitePay ${ipRes.status}: ${text}` });
       }
 
