@@ -7310,6 +7310,53 @@ export default function Dashboard({
                 </div>
               </div>
 
+              {/* Card: InfiniteTap — InfinitePay */}
+              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-3 mt-3">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="text-[#141414]" size={13} />
+                  <h3 className="font-serif italic text-sm leading-none">Pagamento via InfiniteTap</h3>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <CreditCard size={10} className="opacity-50" />
+                    <div>
+                      <p className="text-[8px] font-bold leading-none">InfiniteTap (InfinitePay)</p>
+                      <p className="text-[6.5px] opacity-40 leading-tight mt-0.5">{(pizzariaConfig.infiniteTapEnabled ?? false) ? 'Pagamento via app InfinitePay ativo.' : 'Pagamento por aproximação desativado.'}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapEnabled: !(pizzariaConfig.infiniteTapEnabled ?? false) })} className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${(pizzariaConfig.infiniteTapEnabled ?? false) ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
+                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${(pizzariaConfig.infiniteTapEnabled ?? false) ? 'translate-x-4' : ''}`} />
+                  </button>
+                </div>
+                {(pizzariaConfig.infiniteTapEnabled ?? false) && (
+                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2.5">
+                    <p className="text-[7px] uppercase font-bold text-blue-700 opacity-70 leading-none">Configurações InfinitePay</p>
+                    <div>
+                      <label className="text-[6.5px] uppercase font-bold opacity-50 mb-1 block leading-none">InfiniteTag (handle)</label>
+                      <input
+                        type="text"
+                        value={pizzariaConfig.infiniteTapHandle ?? ''}
+                        onChange={(e) => updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapHandle: e.target.value })}
+                        placeholder="ex: @seuhandle"
+                        className="w-full border border-blue-200 rounded-lg py-1.5 px-2 text-[8px] font-mono bg-white focus:ring-1 focus:ring-blue-400 outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[6.5px] uppercase font-bold opacity-50 mb-1 block leading-none">CPF/CNPJ do recebedor</label>
+                      <input
+                        type="text"
+                        value={pizzariaConfig.infiniteTapDocument ?? ''}
+                        onChange={(e) => updatePizzeriaConfig({ ...pizzariaConfig, infiniteTapDocument: e.target.value.replace(/\D/g, '') })}
+                        placeholder="Somente números"
+                        maxLength={14}
+                        className="w-full border border-blue-200 rounded-lg py-1.5 px-2 text-[8px] font-mono bg-white focus:ring-1 focus:ring-blue-400 outline-none"
+                      />
+                    </div>
+                    <p className="text-[6px] text-blue-500 leading-tight opacity-80">Estes dados identificam a conta InfinitePay recebedora nas transações.</p>
+                  </div>
+                )}
+              </div>
+
               </div>
               </div>
               )}

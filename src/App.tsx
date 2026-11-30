@@ -39,6 +39,7 @@ import { ClientePage } from './pages/ClientePage';
 import DashboardLockScreen from './components/DashboardLockScreen';
 import TrialExpiredScreen from './components/TrialExpiredScreen';
 import { brandingFromMetadata, getEstablishmentProfile } from './lib/establishment-profile';
+import InfiniteTapTestPage from './pages/InfiniteTapTestPage';
 
 function isTrialExpired(user: any): boolean {
   if (!user || user?.user_metadata?.plan !== 'free') return false;
@@ -660,6 +661,7 @@ export default function App() {
         <Route path="/danfe/nfe/:chaveAcesso" element={<DanfeNFePage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/kds-scan" element={<KdsScanPage />} />
+        <Route path="/dev/infinitetap/teste" element={<InfiniteTapTestPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -65,6 +65,7 @@ const defaultPizzeriaConfig: PizzeriaConfig = {
   parquinhoEnabled: false,
   parquinhoChildNameRequired: true,
   parquinhoPrice: null,
+  infiniteTapEnabled: false,
 };
 
 function getStorage(): Storage | undefined {
