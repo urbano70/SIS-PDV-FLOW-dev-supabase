@@ -5243,7 +5243,19 @@ async function startServer() {
 
     const orderItemsRaw = (order.items || []).filter((i: any) => !i.removed);
     if (orderItemsRaw.length === 0) return res.status(400).json({ error: 'Pedido sem itens' });
-    const orderTotal = orderItemsRaw.reduce((s: number, i: any) => s + i.price, 0);
+
+    // Base total considerando descontos por item
+    const baseOrderTotal = orderItemsRaw.reduce((s: number, i: any) => s + getEffectiveItemPrice(i), 0);
+    // Aplica desconto a nível de pedido (se houver)
+    let orderTotal = baseOrderTotal;
+    if (order.discount) {
+      const disc = Number(order.discount) || 0;
+      orderTotal = order.discountType === 'percentage'
+        ? baseOrderTotal * (1 - disc / 100)
+        : Math.max(0, baseOrderTotal - disc);
+    }
+    // Fator para distribuir desconto de pedido proporcionalmente entre os itens
+    const orderScaleFactor = baseOrderTotal > 0 ? orderTotal / baseOrderTotal : 1;
 
     let items: ItemNota[];
     if (consolidarItem?.id) {
@@ -5263,23 +5275,27 @@ async function startServer() {
         piscofins: { cst: '07' },
       }];
     } else {
-      items = orderItemsRaw.map((i: any, idx: number) => ({
-        seq: idx + 1,
-        codigo: String(100 + idx),
-        descricao: (i.name || 'Item').substring(0, 120),
-        ncm: i.ncm || '21069090',
-        cfop: i.cfop || '5102',
-        cfopForaEstado: i.cfopForaEstado || undefined,
-        csosn: i.csosn || '400',
-        cst: i.cst,
-        unidade: i.unidade || 'UN',
-        origem: i.origem || '0',
-        quantidade: i.quantity ?? 1,
-        valorUnitario: i.price / (i.quantity ?? 1),
-        valorTotal: i.price,
-        piscofins: { cst: i.pisCofinsCst || '07' },
-        gtin: i.gtin || undefined,
-      }));
+      items = orderItemsRaw.map((i: any, idx: number) => {
+        const effPrice = getEffectiveItemPrice(i) * orderScaleFactor;
+        const qty = i.quantity ?? 1;
+        return {
+          seq: idx + 1,
+          codigo: String(100 + idx),
+          descricao: (i.name || 'Item').substring(0, 120),
+          ncm: i.ncm || '21069090',
+          cfop: i.cfop || '5102',
+          cfopForaEstado: i.cfopForaEstado || undefined,
+          csosn: i.csosn || '400',
+          cst: i.cst,
+          unidade: i.unidade || 'UN',
+          origem: i.origem || '0',
+          quantidade: qty,
+          valorUnitario: effPrice / qty,
+          valorTotal: effPrice,
+          piscofins: { cst: i.pisCofinsCst || '07' },
+          gtin: i.gtin || undefined,
+        };
+      });
     }
 
     const total = items.reduce((s, i) => s + i.valorTotal, 0);

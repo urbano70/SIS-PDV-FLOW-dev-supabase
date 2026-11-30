@@ -2383,18 +2383,27 @@ export default function Dashboard({
     const handleCashRegConflict = (data: { cashRegisterName: string }) => {
       setCashRegisterConflict({ cashRegisterName: data.cashRegisterName, password: pendingPickerPasswordRef.current });
     };
-    const handleFiscalNoteEmitted = (data: { orderId: string | number; status: string; chaveAcesso?: string; qrCode?: string; protocolo?: string; cStat?: string; xMotivo?: string; urlDanfe?: string; intencaoId?: string; error?: string }) => {
+    const handleFiscalNoteEmitted = (data: { orderId: string | number; status: string; chaveAcesso?: string; qrCode?: string; protocolo?: string; cStat?: string; xMotivo?: string; urlDanfe?: string; intencaoId?: string; error?: string; modelo?: string }) => {
+      const isNFe = data.modelo === '55';
       if (data.status === 'AUTORIZADO' || data.status === 'AUTORIZADO_COM_ALERTA') {
-        toast.success(`NFC-e autorizada pela SEFAZ! (cStat ${data.cStat})`);
+        toast.success(`${isNFe ? 'NF-e' : 'NFC-e'} autorizada pela SEFAZ! (cStat ${data.cStat})`);
         if (data.chaveAcesso) {
-          setFiscalNotes((prev: any[]) => [
-            ...prev.filter((n: any) => !(String(n.order_id) === String(data.orderId) && n.modelo === '65' && n.status === 'PENDENTE_TRANSMISSAO')),
-            { order_id: String(data.orderId), chave_acesso: data.chaveAcesso, status: data.status, modelo: '65', qr_code: data.qrCode, protocolo: data.protocolo },
-          ]);
-          autoPrintNfce(data.chaveAcesso);
+          if (isNFe) {
+            setFiscalNotes((prev: any[]) => [
+              ...prev.filter((n: any) => !(String(n.order_id) === String(data.orderId) && n.modelo === '55' && n.status === 'PENDENTE_TRANSMISSAO')),
+              { order_id: String(data.orderId), chave_acesso: data.chaveAcesso, status: data.status, modelo: '55', protocolo: data.protocolo },
+            ]);
+            // DANFE NF-e é aberto pelo handler HTTP (window.open(d.urlDanfe)); não abre NFC-e aqui
+          } else {
+            setFiscalNotes((prev: any[]) => [
+              ...prev.filter((n: any) => !(String(n.order_id) === String(data.orderId) && n.modelo === '65' && n.status === 'PENDENTE_TRANSMISSAO')),
+              { order_id: String(data.orderId), chave_acesso: data.chaveAcesso, status: data.status, modelo: '65', qr_code: data.qrCode, protocolo: data.protocolo },
+            ]);
+            autoPrintNfce(data.chaveAcesso);
+          }
         }
       } else if (data.status === 'REJEITADO') {
-        toast.error(`NFC-e rejeitada: cStat ${data.cStat} — ${data.xMotivo || data.error || ''}`);
+        toast.error(`${isNFe ? 'NF-e' : 'NFC-e'} rejeitada: cStat ${data.cStat} — ${data.xMotivo || data.error || ''}`);
         setFiscalNotes((prev: any[]) => prev.filter((n: any) => !(String(n.order_id) === String(data.orderId) && n.status === 'PENDENTE_TRANSMISSAO')));
       }
     };
