@@ -2447,7 +2447,6 @@ export default function Dashboard({
     const t = setTimeout(() => {
       if (scanRunningRef.current) {
         setScanRunning(false);
-        toast.error('Tempo limite do scan atingido. Verifique se o agente está conectado.');
       }
     }, 150000);
     return () => clearTimeout(t);
