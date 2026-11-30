@@ -7505,6 +7505,10 @@ async function startServer() {
       const emailRegex = /^[^\s@<>(),;:\\"']+@[^\s@<>(),;:\\"']+\.[^\s@<>(),;:\\"']+$/;
       if (!emailRegex.test(toTrimmed))
         return res.status(400).json({ ok: false, error: 'E-mail de destino inválido.' });
+      const key = process.env.RESEND_API_KEY;
+      if (!key)
+        return res.status(500).json({ ok: false, error: 'RESEND_API_KEY não configurado no servidor.' });
+      const from = process.env.RESEND_FROM || 'FechaConta <noreply@fechaconta.app>';
       const htmlBody = bodyTrimmed.replace(/\n/g, '<br>');
       const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"></head>
 <body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
@@ -7518,10 +7522,24 @@ async function startServer() {
 Enviado via FechaConta · fechaconta.app
 </td></tr>
 </table></td></tr></table></body></html>`;
-      const sent = await sendEmailViaResend(toTrimmed, subjectTrimmed, html);
-      return sent
-        ? res.json({ ok: true })
-        : res.status(500).json({ ok: false, error: 'Falha ao enviar. Verifique o RESEND_API_KEY.' });
+      try {
+        const r = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+          body: JSON.stringify({ from, to: [toTrimmed], subject: subjectTrimmed, html }),
+        });
+        const payload = await r.json() as any;
+        if (!r.ok) {
+          const detail = payload?.message || payload?.error || JSON.stringify(payload);
+          console.error('[admin-email] Resend error:', detail);
+          return res.status(500).json({ ok: false, error: `Resend: ${detail}` });
+        }
+        console.log(`[admin-email] enviado para ${toTrimmed} id=${payload?.id}`);
+        return res.json({ ok: true, id: payload?.id });
+      } catch (e: any) {
+        console.error('[admin-email] exception:', e.message);
+        return res.status(500).json({ ok: false, error: `Erro de conexão: ${e.message}` });
+      }
     });
   }
   // ── End Dev Admin API ─────────────────────────────────────────────────────
