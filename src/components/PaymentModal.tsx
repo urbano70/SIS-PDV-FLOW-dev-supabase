@@ -1508,7 +1508,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                   <button
                     ref={finalizarBtnRef}
                     onClick={() => { void handleFinishPayment().catch(error => setErrorMessage(error?.message || 'Pagamento não confirmado. Confira o pedido antes de tentar novamente.')); }}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || pixStep === 'loading' || pixStep === 'waiting'}
                     className="w-full bg-[#141414] text-[#E4E3E0] py-3.5 rounded-2xl font-bold text-lg shadow-xl active:scale-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-40 disabled:cursor-wait"
                   >
                     <Check size={20} />

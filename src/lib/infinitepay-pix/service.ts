@@ -12,8 +12,19 @@ export async function createPixCharge(params: PixChargeParams): Promise<PixCharg
   });
 
   if (!res.ok) {
-    const data = await res.json().catch(() => ({})) as { error?: string };
-    throw new Error(data.error || `PIX create error ${res.status}`);
+    let errMsg = `PIX create error ${res.status}`;
+    try {
+      const text = await res.text();
+      try {
+        const json = JSON.parse(text) as { error?: string; message?: string };
+        if (json.error) errMsg = json.error;
+        else if (json.message) errMsg = json.message;
+        else if (text) errMsg = `PIX ${res.status}: ${text.slice(0, 300)}`;
+      } catch {
+        if (text) errMsg = `PIX ${res.status}: ${text.slice(0, 300)}`;
+      }
+    } catch { /* network error reading body */ }
+    throw new Error(errMsg);
   }
 
   return res.json() as Promise<PixChargeResult>;
