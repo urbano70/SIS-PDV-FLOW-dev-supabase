@@ -32,7 +32,7 @@ export function buildInfiniteTapUrl(params: InfiniteTapRequestParams): string {
 
   if (paymentMethod) qs.set('payment_method', paymentMethod);
   if (installments && installments > 1) qs.set('installments', String(installments));
-  if (handle) qs.set('handle', handle);
+  if (handle) qs.set('handle', handle.replace(/^\$/, ''));
   if (docNumber) qs.set('doc_number', docNumber.replace(/\D/g, ''));
   if (afForceDeeplink) qs.set('af_force_deeplink', 'true');
 
