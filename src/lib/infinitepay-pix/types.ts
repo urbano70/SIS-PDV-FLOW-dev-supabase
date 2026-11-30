@@ -3,7 +3,6 @@ export interface PixChargeParams {
   amount: number;      // em centavos
   orderId: string;
   tenantId: string;
-  webhookBaseUrl: string;
 }
 
 export interface PixChargeResult {

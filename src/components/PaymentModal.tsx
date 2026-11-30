@@ -2,10 +2,13 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { PizzaItem, Order } from '../types';
 import { X, Check, CreditCard, Banknote, QrCode, Wallet, Users, Smartphone } from 'lucide-react';
 import { buildInfiniteTapUrl, openInfiniteTap, toBRL } from '../lib/infinitetap';
+import { createPixCharge } from '../lib/infinitepay-pix';
 import { useDeepLink } from '../hooks/useDeepLink';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { createOrderRequestId } from '../lib/order-command';
+import { QRCodeSVG } from 'qrcode.react';
+import socket from '../lib/socket';
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -16,6 +19,9 @@ interface PaymentModalProps {
   infiniteTapEnabled?: boolean;
   infiniteTapHandle?: string;
   infiniteTapDocument?: string;
+  pixEnabled?: boolean;
+  pixHandle?: string;
+  tenantId?: string;
 }
 
 type PaymentMethod = 'Crédito' | 'Débito' | 'PIX' | 'Dinheiro' | 'InfiniteTap';
@@ -27,7 +33,7 @@ interface PaymentState {
   received?: number;
 }
 
-export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument }: PaymentModalProps) {
+export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, tenantId = 'default' }: PaymentModalProps) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
@@ -130,6 +136,10 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   const [infiniteTapStep, setInfiniteTapStep] = useState<'idle' | 'waiting' | 'confirmed'>('idle');
   const [infiniteTapResult, setInfiniteTapResult] = useState<{ nsu?: string; aut?: string; cardBrand?: string } | null>(null);
 
+  const [pixStep, setPixStep] = useState<'idle' | 'loading' | 'waiting' | 'confirmed'>('idle');
+  const [pixChargeUrl, setPixChargeUrl] = useState<string | null>(null);
+  const pixOrderIdRef = useRef<string | null>(null);
+
   // Only 'partial' payments need deduction — 'items' payments already mark items as paid: true,
   // removing them from activeItems, so subtracting their amount again would double-count.
   const existingPartialPaid = useMemo(() =>
@@ -228,6 +238,9 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       paymentIntentRef.current = null;
       setInfiniteTapStep('idle');
       setInfiniteTapResult(null);
+      setPixStep('idle');
+      setPixChargeUrl(null);
+      pixOrderIdRef.current = null;
       setPayerName('');
       setErrorMessage(null);
     }
@@ -529,6 +542,44 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       setTimeout(() => setErrorMessage(null), 5000);
     }
   }, !!(isOpen && infiniteTapEnabled && infiniteTapStep === 'waiting'));
+
+  const handleGeneratePixQR = async () => {
+    if (!pixHandle) { setErrorMessage('Configure o InfiniteTag (handle) nas Configurações → InfiniteTap.'); return; }
+    const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    const amountCents = toBRL(amountReais);
+    if (amountCents < 100) { setErrorMessage('Valor mínimo para PIX é R$ 1,00.'); setTimeout(() => setErrorMessage(null), 3000); return; }
+    pixOrderIdRef.current = createOrderRequestId('pix');
+    setPixStep('loading');
+    try {
+      const result = await createPixCharge({ handle: pixHandle, amount: amountCents, orderId: pixOrderIdRef.current, tenantId });
+      setPixChargeUrl(result.url);
+      setPixStep('waiting');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Erro ao gerar QR Code PIX.');
+      setTimeout(() => setErrorMessage(null), 5000);
+      setPixStep('idle');
+      pixOrderIdRef.current = null;
+    }
+  };
+
+  const handlePixConfirm = async () => {
+    const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    await submitPayment(isSplitPayment ? {} : selectedItems, amount, 'PIX');
+  };
+
+  // Socket listener: auto-confirma quando InfinitePay sinaliza pix:paid
+  useEffect(() => {
+    if (!isOpen || !pixEnabled || pixStep !== 'waiting') return;
+    const handler = (data: { orderId: string }) => {
+      if (data.orderId !== pixOrderIdRef.current) return;
+      setPixStep('confirmed');
+      const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+      void submitPayment(isSplitPayment ? {} : selectedItems, amount, 'PIX')
+        .catch(e => setErrorMessage(e?.message || 'Erro ao confirmar pagamento PIX.'));
+    };
+    socket.on('pix:paid', handler);
+    return () => { socket.off('pix:paid', handler); };
+  }, [isOpen, pixEnabled, pixStep]);
 
   const handleOpenInfiniteTap = () => {
     const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
@@ -1290,6 +1341,79 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       );
                     })}
                   </div>
+
+                  {pixEnabled && (
+                    <div className="mt-3 pt-3 border-t border-[#141414]/5">
+                      <span className="text-[9px] uppercase font-bold opacity-30 tracking-widest">ou pague com pix</span>
+                      <div className={`mt-2 p-3 rounded-2xl border-2 transition-all ${pixStep === 'waiting' ? 'border-teal-500 bg-teal-50 shadow-md' : pixStep === 'confirmed' ? 'border-green-500 bg-green-50' : 'border-teal-200 bg-teal-50/40 hover:border-teal-400 hover:bg-teal-50/70'}`}>
+                        {pixStep === 'idle' && (
+                          <button type="button" onClick={() => { void handleGeneratePixQR(); }} className="w-full flex items-center gap-3 group">
+                            <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-500 flex items-center justify-center shrink-0 group-hover:bg-teal-200 transition-colors">
+                              <QrCode size={20} />
+                            </div>
+                            <div className="text-left">
+                              <p className="font-bold text-sm text-teal-700 leading-tight">PIX via InfinitePay</p>
+                              <p className="text-[9px] text-teal-500 opacity-80 leading-tight">Gerar QR Code para o cliente escanear</p>
+                            </div>
+                          </button>
+                        )}
+                        {pixStep === 'loading' && (
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-teal-100 flex items-center justify-center shrink-0">
+                              <span className="w-5 h-5 border-2 border-teal-400 border-t-transparent rounded-full animate-spin" />
+                            </div>
+                            <p className="font-bold text-sm text-teal-700">Gerando QR Code...</p>
+                          </div>
+                        )}
+                        {pixStep === 'waiting' && pixChargeUrl && (
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-xl bg-teal-500 text-white flex items-center justify-center shrink-0 animate-pulse">
+                                <QrCode size={16} />
+                              </div>
+                              <div>
+                                <p className="font-bold text-sm text-teal-700 leading-tight">Aguardando pagamento PIX...</p>
+                                <p className="text-[9px] text-teal-600 opacity-70 leading-tight">Cliente escaneia o QR Code abaixo</p>
+                              </div>
+                            </div>
+                            <div className="flex justify-center bg-white rounded-xl p-3 border border-teal-200">
+                              <QRCodeSVG value={pixChargeUrl} size={160} level="M" />
+                            </div>
+                            <p className="text-[8px] text-teal-600 text-center opacity-60 leading-tight">O pagamento será confirmado automaticamente</p>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => { void handlePixConfirm().catch(e => setErrorMessage(e?.message || 'Erro ao confirmar pagamento.')); }}
+                                disabled={isSubmitting}
+                                className="flex-1 bg-teal-500 text-white py-2 rounded-xl font-bold text-sm active:scale-95 transition-all disabled:opacity-40 disabled:cursor-wait"
+                              >
+                                {isSubmitting ? 'Enviando...' : 'Confirmar manualmente'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => { setPixStep('idle'); setPixChargeUrl(null); pixOrderIdRef.current = null; }}
+                                disabled={isSubmitting}
+                                className="px-3 py-2 rounded-xl border-2 border-teal-300 text-teal-600 font-bold text-sm disabled:opacity-40"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {pixStep === 'confirmed' && (
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-green-500 text-white flex items-center justify-center shrink-0">
+                              <Check size={20} />
+                            </div>
+                            <div>
+                              <p className="font-bold text-sm text-green-700 leading-tight">Pagamento PIX recebido!</p>
+                              <p className="text-[9px] text-green-600 opacity-80 leading-tight">Confirmado automaticamente via webhook</p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {infiniteTapEnabled && (
                     <div className="mt-3 pt-3 border-t border-[#141414]/5">
