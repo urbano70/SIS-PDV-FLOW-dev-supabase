@@ -7409,10 +7409,13 @@ Enviado via FechaConta · fechaconta.app
 
       const body = {
         handle,
-        payment_methods_enabled: ['pix'],
-        items: [{ title: 'Pagamento PDV', unit_price: Number(amount), quantity: 1, tangible: false }],
-        webhook: webhookUrl,
-        external_id: String(orderId),
+        items: [{ quantity: 1, price: Number(amount), description: 'Pagamento PDV' }],
+        webhook: { url: webhookUrl, events: ['paid'] },
+        order_nsu: String(orderId),
+        options: {
+          payment_methods_enabled: ['pix'],
+          single_payment: true,
+        },
       };
 
       console.log('[pix-create] request →', JSON.stringify({ handle, amount, orderId, tenantId, webhookUrl }));
@@ -7433,11 +7436,12 @@ Enviado via FechaConta · fechaconta.app
         return res.status(502).json({ error: `InfinitePay ${ipRes.status}: ${text}` });
       }
 
-      const data = JSON.parse(text) as { url?: string; slug?: string; order_nsu?: string };
-      if (!data.url) return res.status(502).json({ error: 'InfinitePay não retornou URL' });
+      const data = JSON.parse(text) as { url?: string; checkout_url?: string; slug?: string; order_nsu?: string };
+      const checkoutUrl = data.url || data.checkout_url;
+      if (!checkoutUrl) return res.status(502).json({ error: 'InfinitePay não retornou URL' });
 
-      console.log(`[pix-create] cobrança criada tenant=${tenantId} order=${orderId} url=${data.url}`);
-      return res.json({ url: data.url, slug: data.slug ?? '', orderNsu: data.order_nsu ?? null });
+      console.log(`[pix-create] cobrança criada tenant=${tenantId} order=${orderId} url=${checkoutUrl}`);
+      return res.json({ url: checkoutUrl, slug: data.slug ?? '', orderNsu: data.order_nsu ?? null });
     } catch (err: any) {
       console.error('[pix-create] erro:', err?.message);
       return res.status(500).json({ error: err?.message || 'Erro interno' });
