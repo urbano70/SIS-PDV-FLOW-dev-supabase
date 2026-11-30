@@ -32,6 +32,10 @@ interface WaiterTerminalProps {
 }
 
 export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFlavors, pizzaCrusts, pizzaSizes = [], isCashRegisterOpen, printerConfig, pizzariaConfig, shiftStartedAt, clockOffset = 0, canSubmitOrder = () => socket.connected }: WaiterTerminalProps) {
+  const tenantId = (() => {
+    try { return localStorage.getItem('waiter_tenant_id') || ''; } catch { return ''; }
+  })() || new URLSearchParams(window.location.search).get('tenant') || 'default';
+
   const { canInstall, install } = usePWA('waiter');
   const [pendingDeliveryKey, setPendingDeliveryKey] = useState<string | null>(null);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
@@ -2306,6 +2310,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
           infiniteTapEnabled={pizzariaConfig?.infiniteTapEnabled ?? false}
           infiniteTapHandle={pizzariaConfig?.infiniteTapHandle}
           infiniteTapDocument={pizzariaConfig?.infiniteTapDocument}
+          pixEnabled={pizzariaConfig?.pixEnabled ?? false}
+          pixHandle={pizzariaConfig?.infiniteTapHandle}
+          tenantId={tenantId}
         />
       )}
 
