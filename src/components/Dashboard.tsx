@@ -3404,7 +3404,13 @@ export default function Dashboard({
 
     // Acréscimo: cada slot de sabor com preço extra soma seu valor integralmente
     const extraFlavorPrice = selectedFlavors.reduce((acc, f) => acc + (f.price || 0), 0);
-    const basePrice = matchedSizeItem?.price ?? selectedPizzaItem?.price ?? 0;
+    // Prioriza pizzaSizes.basePrice (editável em Configurações → Tamanhos) sobre o preço do item do menu
+    const matchedPizzaSize = pizzaSizes.find((s: any) =>
+      selectedPizzaSize && s.name.toLowerCase() === selectedPizzaSize.toLowerCase()
+    );
+    const basePrice = (matchedPizzaSize?.basePrice ?? 0) > 0
+      ? matchedPizzaSize!.basePrice
+      : (matchedSizeItem?.price ?? selectedPizzaItem?.price ?? 0);
     const qty = itemQuantity || 1;
 
     const itemWithDetails = {
