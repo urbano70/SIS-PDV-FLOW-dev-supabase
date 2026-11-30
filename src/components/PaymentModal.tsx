@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { PizzaItem, Order } from '../types';
 import { X, Check, CreditCard, Banknote, QrCode, Wallet, Users, Smartphone } from 'lucide-react';
 import { buildInfiniteTapUrl, openInfiniteTap, toBRL } from '../lib/infinitetap';
+import { useDeepLink } from '../hooks/useDeepLink';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { createOrderRequestId } from '../lib/order-command';
@@ -126,7 +127,8 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   const [isSplitPayment, setIsSplitPayment] = useState(false);
   const [splitAmount, setSplitAmount] = useState(0);
   const [payerName, setPayerName] = useState('');
-  const [infiniteTapStep, setInfiniteTapStep] = useState<'idle' | 'waiting'>('idle');
+  const [infiniteTapStep, setInfiniteTapStep] = useState<'idle' | 'waiting' | 'confirmed'>('idle');
+  const [infiniteTapResult, setInfiniteTapResult] = useState<{ nsu?: string; aut?: string; cardBrand?: string } | null>(null);
 
   // Only 'partial' payments need deduction — 'items' payments already mark items as paid: true,
   // removing them from activeItems, so subtracting their amount again would double-count.
@@ -225,6 +227,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       paymentRequestIdRef.current = null;
       paymentIntentRef.current = null;
       setInfiniteTapStep('idle');
+      setInfiniteTapResult(null);
       setPayerName('');
       setErrorMessage(null);
     }
@@ -508,6 +511,24 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     }
     setIsDiscountModalOpen(true);
   };
+
+  // Auto-confirma pagamento ao receber callback do InfinitePay via deep link
+  useDeepLink((data) => {
+    if (!isOpen || infiniteTapStep !== 'waiting') return;
+    if (paymentRequestIdRef.current && data.orderId !== paymentRequestIdRef.current) return;
+
+    if (data.status === 'approved') {
+      setInfiniteTapResult({ nsu: data.nsu, aut: data.aut, cardBrand: data.cardBrand });
+      setInfiniteTapStep('confirmed');
+      const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+      void submitPayment(isSplitPayment ? {} : selectedItems, amount, 'InfiniteTap')
+        .catch(e => setErrorMessage(e?.message || 'Erro ao confirmar pagamento InfiniteTap.'));
+    } else {
+      setInfiniteTapStep('idle');
+      setErrorMessage(`Pagamento InfiniteTap não aprovado (${data.status ?? 'sem status'}). Tente novamente.`);
+      setTimeout(() => setErrorMessage(null), 5000);
+    }
+  }, !!(isOpen && infiniteTapEnabled && infiniteTapStep === 'waiting'));
 
   const handleOpenInfiniteTap = () => {
     const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
@@ -1280,15 +1301,27 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                               <p className="text-[9px] text-orange-500 opacity-80 leading-tight">Pagar via app InfinitePay</p>
                             </div>
                           </button>
+                        ) : infiniteTapStep === 'confirmed' ? (
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl bg-green-500 text-white flex items-center justify-center shrink-0">
+                              <Check size={20} />
+                            </div>
+                            <div>
+                              <p className="font-bold text-sm text-green-700 leading-tight">Pagamento aprovado!</p>
+                              {infiniteTapResult?.nsu && (
+                                <p className="text-[9px] text-green-600 opacity-80 leading-tight font-mono">NSU {infiniteTapResult.nsu}{infiniteTapResult.aut ? ` · AUT ${infiniteTapResult.aut}` : ''}{infiniteTapResult.cardBrand ? ` · ${infiniteTapResult.cardBrand}` : ''}</p>
+                              )}
+                            </div>
+                          </div>
                         ) : (
                           <div className="space-y-2.5">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-10 h-10 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0">
+                              <div className="w-10 h-10 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0 animate-pulse">
                                 <Smartphone size={20} />
                               </div>
                               <div>
                                 <p className="font-bold text-sm text-orange-700 leading-tight">Aguardando InfinitePay...</p>
-                                <p className="text-[9px] text-orange-500 opacity-80 leading-tight">Conclua o pagamento no app e confirme aqui.</p>
+                                <p className="text-[9px] text-orange-500 opacity-80 leading-tight">O app confirmará automaticamente ao finalizar.</p>
                               </div>
                             </div>
                             <div className="flex gap-2 pt-1">
@@ -1298,7 +1331,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                                 disabled={isSubmitting}
                                 className="flex-1 bg-orange-500 text-white py-2 rounded-xl font-bold text-sm active:scale-95 transition-all disabled:opacity-40 disabled:cursor-wait"
                               >
-                                {isSubmitting ? 'Enviando...' : 'Pagamento confirmado'}
+                                {isSubmitting ? 'Enviando...' : 'Confirmar manualmente'}
                               </button>
                               <button
                                 type="button"
