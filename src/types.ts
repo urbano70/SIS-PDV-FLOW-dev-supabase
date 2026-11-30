@@ -68,6 +68,9 @@ export interface PizzeriaConfig {
   parquinhoPrice?: number | null;
   parquinhoProductId?: string;
   kdsScanToken?: string;
+  infiniteTapEnabled?: boolean;
+  infiniteTapHandle?: string;
+  infiniteTapDocument?: string;
 }
 
 export interface Order {
