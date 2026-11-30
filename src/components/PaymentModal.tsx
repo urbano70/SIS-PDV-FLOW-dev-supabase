@@ -581,6 +581,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     return () => { socket.off('pix:paid', handler); };
   }, [isOpen, pixEnabled, pixStep]);
 
+
   const handleOpenInfiniteTap = () => {
     const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
     const amountCents = toBRL(amountReais);

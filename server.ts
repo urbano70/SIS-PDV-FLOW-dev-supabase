@@ -1,10 +1,12 @@
 ﻿import 'dotenv/config';
 import express from "express";
+import { EventEmitter } from "node:events";
 import { createServer } from "http";
 import { Server } from "socket.io";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import { startDevTelemetry } from "./src/server/dev-telemetry.ts";
 import net from "net";
 import { randomUUID, createHash } from "crypto";
 import { createServer as createViteServer } from "vite";
@@ -133,6 +135,13 @@ async function startServer() {
     },
   });
 
+  const orderWrites = new EventEmitter();
+  const telemetry = startDevTelemetry();
+  httpServer.on('close', telemetry.stop);
+  app.use((req, _res, next) => {
+    if (req.path.startsWith('/api/')) telemetry.request();
+    next();
+  });
   const PORT = 3001;
 
   // ── Detecta modo de banco: PostgreSQL local ou Supabase ─────────────────────
@@ -395,7 +404,10 @@ async function startServer() {
     try {
       const d = JSON.parse(JSON.stringify(data));
       switch (collection) {
-        case 'orders':   await assertSupabaseResult(db.from('orders').upsert({ ...orderToRow(d), tenant_id: tid }, { onConflict: 'tenant_id,id' })); break;
+        case 'orders':
+          await assertSupabaseResult(db.from('orders').upsert({ ...orderToRow(d), tenant_id: tid }, { onConflict: 'tenant_id,id' }));
+          orderWrites.emit(tid);
+          break;
         case 'tables':   await assertSupabaseResult(db.from('tables').upsert({ ...tableToRow(d), tenant_id: tid }, { onConflict: 'tenant_id,id' })); break;
         case 'comandas': await assertSupabaseResult(db.from('comandas').upsert({ ...tableToRow(d), tenant_id: tid }, { onConflict: 'tenant_id,id' })); break;
         case 'waiters': {
@@ -517,7 +529,9 @@ async function startServer() {
       db,
       pgPool: USE_POSTGRES ? getPgPool() : undefined,
     }, input);
-    const tracked = current.then(() => undefined).finally(() => {
+    const tracked = current.then(() => {
+      if (input.order) orderWrites.emit(tenantId);
+    }).finally(() => {
       // Load/reconnect must not accept a snapshot read across this commit.
       markTenantWrite(tenantId);
       for (const key of keys) {
@@ -1330,6 +1344,7 @@ async function startServer() {
   };
 
   io.on("connection", (socket) => {
+    socket.onAny(telemetry.event);
     console.log("Client connected:", socket.id);
     // Keep the numeric event for legacy clients, without a separate version number.
     socket.emit("server_version", LATEST_PR);
@@ -7436,6 +7451,7 @@ Enviado via FechaConta · fechaconta.app
     }
   });
 
+
   // ── PIX InfinitePay Webhook ──────────────────────────────────────────────────
   // Recebe confirmações de pagamento PIX da InfinitePay e emite evento socket.io
   // para o PDV confirmar o pagamento automaticamente.
@@ -7500,60 +7516,89 @@ Enviado via FechaConta · fechaconta.app
       return res.json({ token });
     });
 
+    async function listDevUsers() {
+      if (!db) throw new Error('Diretório indisponível');
+      const users = [];
+      for (let page = 1; ; page++) {
+        const { data, error } = await db.auth.admin.listUsers({ page, perPage: 500 });
+        if (error) throw error;
+        users.push(...data.users);
+        if (data.users.length < 500) return users;
+      }
+    }
+
     app.get('/api/dev/tenants', async (req, res) => {
       if (!requireDevToken(req, res)) return;
-      if (!db) return res.json({ tenants: [] });
       try {
-        const { data, error } = await (db.auth as any).admin.listUsers({ perPage: 500 });
-        if (error) return res.json({ tenants: [], error: error.message });
-        const list = (data?.users || []).map((u: any) => ({
-          id: u.id,
-          email: u.email || '',
-          name: u.user_metadata?.establishment_name || '',
-          plan: u.user_metadata?.plan || 'free',
-          createdAt: u.created_at,
-          lastSignIn: u.last_sign_in_at,
-          isOnline: tenants.has(u.id),
-        }));
-        return res.json({ tenants: list });
-      } catch (e: any) {
-        return res.json({ tenants: [], error: e.message });
+        const users = await listDevUsers();
+        const connected = new Set<string>();
+        for (const socket of io.sockets.sockets.values()) {
+          const { isAdmin, authContext } = socket as any;
+          if (isAdmin && authContext?.ready && authContext.role === 'admin') connected.add(authContext.tenantId);
+        }
+        return res.json({ tenants: users.map(u => ({
+          id: u.id, email: u.email || '',
+          name: u.user_metadata?.establishment_name || u.user_metadata?.activation_name || '',
+          plan: u.user_metadata?.plan || 'free', createdAt: u.created_at,
+          activatedAt: u.email_confirmed_at || null, lastSignIn: u.last_sign_in_at || null,
+          isOnline: connected.has(u.id),
+        })) });
+      } catch {
+        return res.status(503).json({ error: 'Não foi possível consultar o diretório.' });
       }
     });
 
     app.get('/api/dev/tenants/:id/orders', async (req, res) => {
       if (!requireDevToken(req, res)) return;
       const { id } = req.params;
-      if (!db) return res.json({ orders: [] });
-      const { data } = await db.from('orders')
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      if (req.query.watch === '1') {
+        // Wake after a local commit; the timeout also picks up external writers.
+        await new Promise<void>(resolve => {
+          const finish = () => {
+            clearTimeout(timeout);
+            orderWrites.off(id, finish);
+            res.off('close', finish);
+            resolve();
+          };
+          const timeout = setTimeout(finish, 4000);
+          res.once('close', finish);
+          orderWrites.once(id, finish);
+        });
+        if (res.destroyed) return;
+      }
+      const { data, error } = await db.from('orders')
         .select('id,table_id,waiter_name,status,is_comanda,timestamp,items,payment_log')
         .eq('tenant_id', id)
         .order('timestamp', { ascending: false })
         .limit(50);
+      if (error) return res.status(503).json({ error: error.message });
       return res.json({ orders: data || [] });
     });
 
     app.get('/api/dev/tenants/:id/notes', async (req, res) => {
       if (!requireDevToken(req, res)) return;
       const { id } = req.params;
-      if (!db) return res.json({ notes: [] });
-      const { data } = await db.from('fiscal_notes')
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      const { data, error } = await db.from('fiscal_notes')
         .select('id,order_id,chave_acesso,status,protocolo,total,ambiente,modelo,serie,numero,error_detail,created_at')
         .eq('tenant_id', id)
         .order('created_at', { ascending: false })
         .limit(50);
+      if (error) return res.status(503).json({ error: error.message });
       return res.json({ notes: data || [] });
     });
 
     app.get('/api/dev/tenants/:id/cashiers', async (req, res) => {
       if (!requireDevToken(req, res)) return;
       const { id } = req.params;
-      if (!db) return res.json({ cashiers: [] });
-      const { data } = await db.from('cash_register_reports')
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      const { data, error } = await db.from('cash_register_reports')
         .select('id,cash_register_name,opened_at,closed_at,total_sales,created_at')
         .eq('tenant_id', id)
         .order('created_at', { ascending: false })
         .limit(30);
+      if (error) return res.status(503).json({ error: error.message });
       return res.json({ cashiers: data || [] });
     });
 
@@ -7564,10 +7609,11 @@ Enviado via FechaConta · fechaconta.app
       if (st?.waiters?.length) {
         return res.json({ waiters: (st.waiters as any[]).map((w: any) => ({ id: w.id, name: w.name, status: w.status, role: w.role })) });
       }
-      if (!db) return res.json({ waiters: [] });
-      const { data } = await db.from('waiters')
-        .select('id,name,status,role,created_at')
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      const { data, error } = await db.from('waiters')
+        .select('id,name,status')
         .eq('tenant_id', id);
+      if (error) return res.status(503).json({ error: error.message });
       return res.json({ waiters: data || [] });
     });
 
@@ -7591,11 +7637,9 @@ Enviado via FechaConta · fechaconta.app
 
     app.get('/api/dev/pending-activations', async (req, res) => {
       if (!requireDevToken(req, res)) return;
-      if (!db) return res.json({ activations: [] });
       try {
-        const { data: listData, error: listErr } = await (db.auth as any).admin.listUsers({ perPage: 500 });
-        if (listErr) return res.status(500).json({ error: listErr.message });
-        const list = (listData?.users || [])
+        const users = await listDevUsers();
+        const list = users
           .filter((u: any) => !u.email_confirmed_at && u.user_metadata?.activation_code)
           .map((u: any) => ({
             userId: u.id,
@@ -7618,6 +7662,7 @@ Enviado via FechaConta · fechaconta.app
       const mem = process.memoryUsage();
       return res.json({
         uptime: Math.floor(process.uptime()),
+        samples: telemetry.samples,
         memRss: mem.rss,
         memHeap: mem.heapUsed,
         memHeapTotal: mem.heapTotal,
