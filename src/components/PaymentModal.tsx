@@ -547,7 +547,11 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       resultUrl: 'fechaconta://payment/tap-result',
       handle: infiniteTapHandle || undefined,
       docNumber: infiniteTapDocument || undefined,
+      afForceDeeplink: true,
     });
+    // DEBUG temporário — remover após homologação
+    console.log('[InfiniteTap] deep link URL:', url);
+    toast.message('URL InfiniteTap (debug)', { description: url, duration: 30000 });
     openInfiniteTap(url);
     setInfiniteTapStep('waiting');
   };
