@@ -4297,6 +4297,41 @@ async function startServer() {
     });
     // ── End Chama Garçom ───────────────────────────────────────────────────
 
+    // ── Envio de e-mail administrativo via Resend ──────────────────────────
+    socket.on("send_admin_email", requireAdmin(async ({ to, subject, body }: { to: string; subject: string; body: string }) => {
+      const toTrimmed = (to || '').trim();
+      const subjectTrimmed = (subject || '').trim();
+      const bodyTrimmed = (body || '').trim();
+      if (!toTrimmed || !subjectTrimmed || !bodyTrimmed) {
+        socket.emit("send_admin_email_result", { ok: false, error: 'Preencha todos os campos.' });
+        return;
+      }
+      const emailRegex = /^[^\s@<>(),;:\\"']+@[^\s@<>(),;:\\"']+\.[^\s@<>(),;:\\"']+$/;
+      if (!emailRegex.test(toTrimmed)) {
+        socket.emit("send_admin_email_result", { ok: false, error: 'E-mail de destino inválido.' });
+        return;
+      }
+      const htmlBody = bodyTrimmed.replace(/\n/g, '<br>');
+      const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px;">
+<table width="560" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;">
+<tr><td style="padding:28px 32px;border-bottom:1px solid #e8e8e8;">
+<span style="font-family:Georgia,serif;font-size:22px;font-weight:800;font-style:italic;color:#111;">FechaConta<span style="color:#8ff607;">.app</span></span>
+</td></tr>
+<tr><td style="padding:28px 32px;font-size:14px;line-height:1.7;color:#333;">${htmlBody}</td></tr>
+<tr><td style="padding:16px 32px;background:#f9f9f9;font-size:11px;color:#999;text-align:center;border-top:1px solid #e8e8e8;">
+Enviado via FechaConta · fechaconta.app
+</td></tr>
+</table></td></tr></table></body></html>`;
+      const sent = await sendEmailViaResend(toTrimmed, subjectTrimmed, html);
+      socket.emit("send_admin_email_result", sent
+        ? { ok: true }
+        : { ok: false, error: 'Falha ao enviar. Verifique o RESEND_API_KEY e tente novamente.' }
+      );
+    }));
+    // ── End Envio de e-mail administrativo ────────────────────────────────
+
   });
 
   // API Routes
