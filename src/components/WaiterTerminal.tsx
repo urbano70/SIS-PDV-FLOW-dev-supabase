@@ -2303,6 +2303,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
           order={currentOrder}
           onPaymentComplete={handlePaymentComplete}
           onApplyDiscount={handleApplyDiscount}
+          infiniteTapEnabled={pizzariaConfig?.infiniteTapEnabled ?? false}
+          infiniteTapHandle={pizzariaConfig?.infiniteTapHandle}
+          infiniteTapDocument={pizzariaConfig?.infiniteTapDocument}
         />
       )}
 
