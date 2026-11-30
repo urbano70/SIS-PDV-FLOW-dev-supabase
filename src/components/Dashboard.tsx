@@ -7368,6 +7368,40 @@ export default function Dashboard({
                 )}
               </div>
 
+              {/* Card: PIX via InfinitePay */}
+              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-3 mt-3">
+                <div className="flex items-center gap-2">
+                  <QrCode className="text-[#141414]" size={13} />
+                  <h3 className="font-serif italic text-sm leading-none">Pagamento via PIX</h3>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <QrCode size={10} className="opacity-50" />
+                    <div>
+                      <p className="text-[8px] font-bold leading-none">PIX via InfinitePay</p>
+                      <p className="text-[6.5px] opacity-40 leading-tight mt-0.5">{(pizzariaConfig.pixEnabled ?? false) ? 'QR Code PIX gerado automaticamente.' : 'Pagamento PIX integrado desativado.'}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, pixEnabled: !(pizzariaConfig.pixEnabled ?? false) })} className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${(pizzariaConfig.pixEnabled ?? false) ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
+                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${(pizzariaConfig.pixEnabled ?? false) ? 'translate-x-4' : ''}`} />
+                  </button>
+                </div>
+                {(pizzariaConfig.pixEnabled ?? false) && (
+                  <div className="bg-teal-50 border border-teal-200 rounded-xl p-3">
+                    {pizzariaConfig.infiniteTapHandle ? (
+                      <p className="text-[7px] text-teal-700 leading-tight">
+                        Conta recebedora: <span className="font-mono font-bold">{pizzariaConfig.infiniteTapHandle}</span>
+                        <br /><span className="opacity-60">Configurada em InfiniteTap. O QR Code será gerado via Checkout InfinitePay.</span>
+                      </p>
+                    ) : (
+                      <p className="text-[7px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-tight">
+                        ⚠ Configure o InfiniteTag (handle) na seção <strong>InfiniteTap</strong> acima para ativar o PIX.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
               </div>
               </div>
               )}
