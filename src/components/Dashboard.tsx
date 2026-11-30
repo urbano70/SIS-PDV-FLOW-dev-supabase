@@ -9201,6 +9201,9 @@ export default function Dashboard({
           order={detailActiveOrder}
           onPaymentComplete={(selectedItems, partialAmount, paymentMethod, payerName, requestId) => handlePaymentComplete(detailActiveOrder.id, selectedItems, partialAmount, paymentMethod, payerName, requestId)}
           onApplyDiscount={handleApplyDiscount}
+          infiniteTapEnabled={pizzariaConfig.infiniteTapEnabled ?? false}
+          infiniteTapHandle={pizzariaConfig.infiniteTapHandle}
+          infiniteTapDocument={pizzariaConfig.infiniteTapDocument}
         />
       )}
 

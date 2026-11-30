@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { PizzaItem, Order } from '../types';
-import { X, Check, CreditCard, Banknote, QrCode, Wallet, Users } from 'lucide-react';
+import { X, Check, CreditCard, Banknote, QrCode, Wallet, Users, Smartphone } from 'lucide-react';
+import { buildInfiniteTapUrl, openInfiniteTap, toBRL } from '../lib/infinitetap';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { createOrderRequestId } from '../lib/order-command';
@@ -11,9 +12,12 @@ interface PaymentModalProps {
   order: Order;
   onPaymentComplete: (selectedItems: Record<string, number>, partialAmount?: number, paymentMethod?: string, payerName?: string, requestId?: string) => Promise<boolean | void> | boolean | void;
   onApplyDiscount: (orderId: number | string, itemId: string | null, discount: number, discountType: 'percentage' | 'value') => void;
+  infiniteTapEnabled?: boolean;
+  infiniteTapHandle?: string;
+  infiniteTapDocument?: string;
 }
 
-type PaymentMethod = 'Crédito' | 'Débito' | 'PIX' | 'Dinheiro';
+type PaymentMethod = 'Crédito' | 'Débito' | 'PIX' | 'Dinheiro' | 'InfiniteTap';
 
 interface PaymentState {
   method: PaymentMethod;
@@ -22,7 +26,7 @@ interface PaymentState {
   received?: number;
 }
 
-export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount }: PaymentModalProps) {
+export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument }: PaymentModalProps) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
@@ -122,6 +126,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   const [isSplitPayment, setIsSplitPayment] = useState(false);
   const [splitAmount, setSplitAmount] = useState(0);
   const [payerName, setPayerName] = useState('');
+  const [infiniteTapStep, setInfiniteTapStep] = useState<'idle' | 'waiting'>('idle');
 
   // Only 'partial' payments need deduction — 'items' payments already mark items as paid: true,
   // removing them from activeItems, so subtracting their amount again would double-count.
@@ -219,6 +224,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       isSubmittingRef.current = false;
       paymentRequestIdRef.current = null;
       paymentIntentRef.current = null;
+      setInfiniteTapStep('idle');
       setPayerName('');
       setErrorMessage(null);
     }
@@ -501,6 +507,33 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       setDiscountType(order.discountType || 'percentage');
     }
     setIsDiscountModalOpen(true);
+  };
+
+  const handleOpenInfiniteTap = () => {
+    const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    const amountCents = toBRL(amountReais);
+    if (amountCents < 100) {
+      setErrorMessage('Valor mínimo para InfiniteTap é R$ 1,00.');
+      setTimeout(() => setErrorMessage(null), 3000);
+      return;
+    }
+    if (!paymentRequestIdRef.current) {
+      paymentRequestIdRef.current = createOrderRequestId('itap');
+    }
+    const url = buildInfiniteTapUrl({
+      amount: amountCents,
+      orderId: paymentRequestIdRef.current,
+      resultUrl: 'fechaconta://payment/tap-result',
+      handle: infiniteTapHandle || undefined,
+      docNumber: infiniteTapDocument || undefined,
+    });
+    openInfiniteTap(url);
+    setInfiniteTapStep('waiting');
+  };
+
+  const handleInfiniteTapConfirm = async () => {
+    const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    await submitPayment(isSplitPayment ? {} : selectedItems, amount, 'InfiniteTap');
   };
 
   const confirmFinal = async () => {
@@ -1232,6 +1265,55 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       );
                     })}
                   </div>
+
+                  {infiniteTapEnabled && (
+                    <div className="mt-3 pt-3 border-t border-[#141414]/5">
+                      <span className="text-[9px] uppercase font-bold opacity-30 tracking-widest">ou pague com app</span>
+                      <div className={`mt-2 p-3 rounded-2xl border-2 transition-all ${infiniteTapStep === 'waiting' ? 'border-orange-500 bg-orange-50 shadow-md' : 'border-orange-200 bg-orange-50/40 hover:border-orange-400 hover:bg-orange-50/70'}`}>
+                        {infiniteTapStep === 'idle' ? (
+                          <button type="button" onClick={handleOpenInfiniteTap} className="w-full flex items-center gap-3 group">
+                            <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-500 flex items-center justify-center shrink-0 group-hover:bg-orange-200 transition-colors">
+                              <Smartphone size={20} />
+                            </div>
+                            <div className="text-left">
+                              <p className="font-bold text-sm text-orange-700 leading-tight">InfiniteTap</p>
+                              <p className="text-[9px] text-orange-500 opacity-80 leading-tight">Pagar via app InfinitePay</p>
+                            </div>
+                          </button>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-10 h-10 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0">
+                                <Smartphone size={20} />
+                              </div>
+                              <div>
+                                <p className="font-bold text-sm text-orange-700 leading-tight">Aguardando InfinitePay...</p>
+                                <p className="text-[9px] text-orange-500 opacity-80 leading-tight">Conclua o pagamento no app e confirme aqui.</p>
+                              </div>
+                            </div>
+                            <div className="flex gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => { void handleInfiniteTapConfirm().catch(e => setErrorMessage(e?.message || 'Erro ao confirmar pagamento.')); }}
+                                disabled={isSubmitting}
+                                className="flex-1 bg-orange-500 text-white py-2 rounded-xl font-bold text-sm active:scale-95 transition-all disabled:opacity-40 disabled:cursor-wait"
+                              >
+                                {isSubmitting ? 'Enviando...' : 'Pagamento confirmado'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setInfiniteTapStep('idle')}
+                                disabled={isSubmitting}
+                                className="px-3 py-2 rounded-xl border-2 border-orange-300 text-orange-600 font-bold text-sm disabled:opacity-40"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 </div>
