@@ -71,6 +71,7 @@ export interface PizzeriaConfig {
   infiniteTapEnabled?: boolean;
   infiniteTapHandle?: string;
   infiniteTapDocument?: string;
+  pixEnabled?: boolean;
 }
 
 export interface Order {
