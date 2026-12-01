@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { LayoutDashboard, Users, ChefHat, ShoppingCart, CheckCircle, XCircle, Package, AlertTriangle, Wallet, FileText, Settings, Printer, Calendar, Download, Wifi, Menu, X, Plus, PlusCircle, Trash2, Search, Pizza, Beer, Sandwich, Salad, Soup, Clock, Edit, Save, Link as LinkIcon, History, BarChart3, PieChart, TrendingUp, ListPlus, ArrowLeft, RefreshCcw, Lock, Database, Monitor, LogOut, CreditCard, MessageSquare, Eye, EyeOff, ChevronDown, ChevronRight, UserPlus, Bell, BellRing, Smartphone, QrCode, Upload, Percent, Receipt } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import PaymentModal from './PaymentModal';
+import './DashboardSettings.css';
 import { ReservationButton } from './reservation/ReservationButton';
 import { OrderNotificationBell } from './OrderNotificationBell';
 import { useOrderNotifications, loadNotificationMode, saveNotificationMode, type NotificationMode } from '../hooks/useOrderNotifications';
@@ -6935,42 +6936,42 @@ export default function Dashboard({
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20 }}
-              className="overflow-y-auto"
+              className="fc-settings overflow-y-auto"
               style={{ height: 'calc(100dvh - 160px)' }}
             >
-              <div className="pt-2 pb-10">
-              <header className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="font-serif italic text-xl mb-0.5">Configurações</h2>
-                  <p className="text-[9px] opacity-50 leading-none uppercase tracking-widest font-bold">Estabelecimento · Periféricos · Sistema</p>
-                </div>
-              </header>
-
-              {/* ── Abas de Configurações ── */}
-              <div className="flex gap-1 mb-4 border-b border-[#141414]/10 pb-0">
-                {([
-                  { key: 'salon', label: 'Salão' },
-                  { key: 'operation', label: 'Operação' },
-                  { key: 'print', label: 'Impressão' },
-                  { key: 'data', label: 'Dados' },
-                  { key: 'fiscal', label: 'Fiscal' },
-                ] as const).map(tab => (
-                  <button
-                    key={tab.key}
-                    onClick={() => setSettingsTab(tab.key)}
-                    className={`px-5 py-2.5 text-xs font-semibold uppercase tracking-wide rounded-t-lg transition-colors border-b-2 -mb-px ${settingsTab === tab.key ? 'border-[#141414] text-[#141414] bg-white' : 'border-transparent text-[#141414]/40 hover:text-[#141414]/70 hover:bg-[#141414]/4'}`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <div className="settings-sheet">
+                <header className="settings-header">
+                  <div className="settings-heading">
+                    <h2>Configurações</h2>
+                    <p>Estabelecimento · Periféricos · Sistema</p>
+                  </div>
+                  <div className="settings-categories" role="group" aria-label="Categorias de configuração">
+                    {([
+                      { key: 'salon', label: 'Salão', Icon: LayoutDashboard },
+                      { key: 'operation', label: 'Operação', Icon: Settings },
+                      { key: 'print', label: 'Impressão', Icon: Printer },
+                      { key: 'data', label: 'Dados', Icon: Database },
+                      { key: 'fiscal', label: 'Fiscal', Icon: Receipt },
+                    ] as const).map(({ key, label, Icon }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={settingsTab === key}
+                        onClick={() => setSettingsTab(key)}
+                      >
+                        <Icon size={18} aria-hidden="true" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </header>
 
               {/* ── Aba: Salão ── */}
               {settingsTab === 'salon' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 items-start">
+              <div className="settings-grid grid grid-cols-1 gap-4 mb-4 items-start">
 
               {/* Card: Estrutura do Salão — movido para o topo do grid */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm">
+              <div className="settings-card">
                 <div className="flex items-center gap-2 mb-3">
                   <LayoutDashboard className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none flex-1">Estrutura do Salão</h3>
@@ -7076,7 +7077,7 @@ export default function Dashboard({
               />
 
               {/* Card: Notificações de Lançamentos (movido para o grid) */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm">
+              <div className="settings-card">
                 <div className="flex items-center gap-2 mb-3">
                   <Bell className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none flex-1">Notificações</h3>
@@ -7118,7 +7119,7 @@ export default function Dashboard({
               </div>
 
               {/* Card: Configuração de Caixas */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm">
+              <div className="settings-card">
                 <div className="flex items-center gap-2 mb-3">
                   <Wallet className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none flex-1">Configuração de Caixas</h3>
@@ -7243,7 +7244,7 @@ export default function Dashboard({
               </div>
 
               {/* Card: Taxa de Serviço */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm col-span-full md:col-span-1">
+              <div className="settings-card col-span-full md:col-span-1">
                 <div className="flex items-center gap-2 mb-3">
                   <Percent className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none flex-1">Taxa de Serviço</h3>
@@ -7285,10 +7286,10 @@ export default function Dashboard({
               {/* ── Aba: Operação ── */}
               {settingsTab === 'operation' && (
               <div className="flex justify-center mb-4">
-              <div className="w-full max-w-xl">
+              <div className="settings-column">
 
               {/* Card: TesteDeForgo + Funcionamento unificado */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-3">
+              <div className="settings-card flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <Settings className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none">Funcionamento</h3>
@@ -7415,7 +7416,7 @@ export default function Dashboard({
               </div>
 
               {/* Card: InfiniteTap — InfinitePay */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-3 mt-3">
+              <div className="settings-card flex flex-col gap-3 mt-3">
                 <div className="flex items-center gap-2">
                   <Smartphone className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none">Pagamento via InfiniteTap</h3>
@@ -7474,7 +7475,7 @@ export default function Dashboard({
               </div>
 
               {/* Card: PIX via InfinitePay */}
-              <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-3 mt-3">
+              <div className="settings-card flex flex-col gap-3 mt-3">
                 <div className="flex items-center gap-2">
                   <QrCode className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none">Pagamento via PIX</h3>
@@ -7524,10 +7525,10 @@ export default function Dashboard({
 
               {/* ── Aba: Impressão ── */}
               {settingsTab === 'print' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 items-start">
+              <div className="settings-grid grid grid-cols-1 gap-4 mb-4 items-start">
 
                 {/* ── Coluna 1: Impressão ─────────────────────────────────────── */}
-                <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-5">
+                <div className="settings-card flex flex-col gap-5">
 
                   {/* ── Cabeçalho ── */}
                   <div className="flex items-center gap-2">
@@ -7816,7 +7817,7 @@ export default function Dashboard({
 
                 {/* ── Coluna 2: Comprovante + QR Code ────────────────────────── */}
                 <div className="flex flex-col gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm flex flex-col gap-3">
+                <div className="settings-card flex flex-col gap-3">
                   <div className="flex items-center gap-2 mb-0.5">
                     <FileText className="text-[#141414]" size={16} />
                     <h3 className="font-serif italic text-base leading-none">Comprovante</h3>
@@ -7924,7 +7925,7 @@ export default function Dashboard({
 
                   {/* Preview cupom */}
                   <div className="bg-gray-50 p-2 rounded-lg border border-dashed border-[#141414]/10 flex justify-center mt-1">
-                    <div className="bg-white w-full max-w-[155px] shadow-sm p-2.5 text-[#141414] font-mono text-[7px] space-y-2 leading-tight overflow-hidden select-none">
+                    <div className="settings-receipt bg-white w-full max-w-[155px] shadow-sm p-2.5 text-[#141414] font-mono text-[7px] space-y-2 leading-tight overflow-hidden select-none">
                       <div className="text-center space-y-0.5">
                         <p className="font-bold text-[8.5px] uppercase truncate">{printerConfig.establishmentName}</p>
                         {printerConfig.receiptHeader && <p className="opacity-60 text-[5.5px] truncate italic">{printerConfig.receiptHeader}</p>}
@@ -7957,7 +7958,7 @@ export default function Dashboard({
                 </div>
 
                   {/* QR Code do Cliente por Mesa */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                  <div className="settings-card">
                     <div className="flex items-center gap-2 mb-3">
                       <Smartphone className="text-[#141414]" size={16} />
                       <h3 className="font-serif italic text-base leading-none">QR Code das Mesas</h3>
@@ -8017,10 +8018,10 @@ export default function Dashboard({
               {/* ── Aba: Dados ── */}
               {settingsTab === 'data' && (
               <div className="flex justify-center mb-4">
-              <div className="w-full max-w-xl">
+              <div className="settings-column">
 
                   {/* Dados */}
-                  <div className="bg-white p-4 rounded-2xl border border-[#141414]/10 shadow-sm">
+                  <div className="settings-card">
                     <div className="flex items-center gap-2 mb-2">
                       <Database className="text-[#141414]" size={12} />
                       <h3 className="font-serif italic text-sm leading-none">Dados</h3>
@@ -8126,7 +8127,7 @@ export default function Dashboard({
                   return (
                     <>
                       {/* Banner: Ambiente */}
-                      <div className={`flex items-center justify-between rounded-2xl px-5 py-4 border-2 ${isHom ? 'border-amber-400 bg-amber-50' : 'border-green-500 bg-green-50'}`}>
+                      <div className={`settings-environment flex items-center justify-between rounded-2xl px-5 py-4 border-2 ${isHom ? 'border-amber-400 bg-amber-50' : 'border-green-500 bg-green-50'}`}>
                         <div>
                           <p className="text-sm font-black uppercase tracking-widest">{isHom ? '⚠ Homologação (testes)' : '✓ Produção ativa'}</p>
                           <p className="text-xs text-[#141414]/60 mt-0.5">{isHom ? 'Notas não têm validade fiscal — use para configurar e testar.' : 'Notas têm validade fiscal. Troque somente com autorização do contador.'}</p>
@@ -8139,7 +8140,7 @@ export default function Dashboard({
                       </div>
 
                       {/* Card: Dados do Emitente */}
-                      <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                      <div className="settings-card">
                         <div className="flex items-center gap-2 mb-4">
                           <FileText className="text-[#141414]" size={16} />
                           <h3 className="font-serif italic text-base leading-none">Dados do Emitente</h3>
@@ -8164,7 +8165,7 @@ export default function Dashboard({
                       </div>
 
                       {/* Card: Endereço */}
-                      <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                      <div className="settings-card">
                         <div className="flex items-center gap-2 mb-4">
                           <Settings className="text-[#141414]" size={16} />
                           <h3 className="font-serif italic text-base leading-none">Endereço</h3>
@@ -8181,8 +8182,8 @@ export default function Dashboard({
                       </div>
 
                       {/* Séries + CSC lado a lado */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                      <div className="settings-grid grid grid-cols-1 gap-4">
+                        <div className="settings-card">
                           <h3 className="font-serif italic text-base leading-none mb-4">Séries e Numeração</h3>
                           <div className="space-y-3">
                             {field('Série NFC-e Homologação', 'serieNFCeHom', '1')}
@@ -8192,7 +8193,7 @@ export default function Dashboard({
                           </div>
                           <p className="text-xs text-[#141414]/40 mt-3">Confirme os últimos números usados com o contador antes de ativar em produção.</p>
                         </div>
-                        <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                        <div className="settings-card">
                           <h3 className="font-serif italic text-base leading-none mb-1">CSC</h3>
                           <p className="text-xs text-[#141414]/40 mb-3">Código de Segurança do Contribuinte — obtido no portal SEFAZ.</p>
                           <div className="space-y-3">
@@ -8215,7 +8216,7 @@ export default function Dashboard({
                       </div>
 
                       {/* Card: Certificado Digital A1 */}
-                      <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                      <div className="settings-card">
                         <div className="flex items-center gap-2 mb-4">
                           <Lock className="text-[#141414]" size={16} />
                           <h3 className="font-serif italic text-base leading-none">Certificado Digital A1</h3>
@@ -8262,7 +8263,7 @@ export default function Dashboard({
                       </div>
 
                       {/* Card: Configurações de Emissão */}
-                      <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                      <div className="settings-card">
                         <div className="flex items-center gap-2 mb-4">
                           <FileText className="text-[#141414]" size={16} />
                           <h3 className="font-serif italic text-base leading-none">Configurações de Emissão</h3>
@@ -8447,7 +8448,7 @@ export default function Dashboard({
                 })()}
 
                 {/* Notas Emitidas */}
-                <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                <div className="settings-card">
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <FileText className="text-[#141414]" size={16} />
@@ -8553,7 +8554,7 @@ export default function Dashboard({
                 </div>
 
                 {/* Consultar por Chave */}
-                <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                <div className="settings-card">
                   <div className="flex items-center gap-2 mb-3">
                     <Search className="text-[#141414]" size={16} />
                     <h3 className="font-serif italic text-base leading-none">Consultar por Chave</h3>
@@ -8605,7 +8606,7 @@ export default function Dashboard({
                 </div>
 
                 {/* Exportar XMLs */}
-                <div className="bg-white p-5 rounded-2xl border border-[#141414]/10 shadow-sm">
+                <div className="settings-card">
                   <div className="flex items-center gap-2 mb-3">
                     <Download className="text-[#141414]" size={16} />
                     <h3 className="font-serif italic text-base leading-none">Exportar XMLs do Mês</h3>
