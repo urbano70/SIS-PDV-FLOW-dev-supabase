@@ -6,9 +6,10 @@ interface OrderTimerProps {
   urgent?: boolean;
   shiftStartedAt?: string;
   clockOffset?: number;
+  redMinutes?: number;
 }
 
-export const OrderTimer = ({ timestamp, urgent, clockOffset = 0 }: OrderTimerProps) => {
+export const OrderTimer = ({ timestamp, urgent, clockOffset = 0, redMinutes }: OrderTimerProps) => {
   const [, tick] = useState(0);
 
   useEffect(() => {
@@ -31,10 +32,11 @@ export const OrderTimer = ({ timestamp, urgent, clockOffset = 0 }: OrderTimerPro
   const mins = Math.floor(diff / 60);
   const secs = diff % 60;
   const elapsed = `${mins}:${secs.toString().padStart(2, '0')}`;
+  const isUrgent = urgent || (redMinutes !== undefined && mins >= redMinutes);
 
   return (
     <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ml-2 flex items-center shrink-0 transition-colors ${
-      urgent
+      isUrgent
         ? 'bg-red-500 text-white animate-pulse'
         : 'bg-gray-100 text-gray-500'
     }`}>
