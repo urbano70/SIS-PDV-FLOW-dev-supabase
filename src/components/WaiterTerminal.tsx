@@ -80,6 +80,11 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
     deliveryTimeoutRef.current = setTimeout(() => settle({ ok: false, message: 'O servidor não respondeu. A entrega continua pendente.' }), 8_000);
   }, [canSubmitOrder, pendingDeliveryKey]);
 
+  // Modo Alerta — alertas de item/inatividade
+  const [activeAlertTables, setActiveAlertTables] = useState<Map<string, { alertId: string; type: 'item_exceeded' | 'table_idle'; message: string; tableId: number; isComanda: boolean }>>(new Map());
+  const [alertModal, setAlertModal] = useState<{ key: string; alertId: string; type: 'item_exceeded' | 'table_idle'; message: string; tableId: number; isComanda: boolean } | null>(null);
+  const alertVibIntervalsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+
   // Fila de alertas "Chama Garçom" — suporta múltiplas mesas simultâneas
   const [callAlertQueue, setCallAlertQueue] = useState<{ tableId: number; id: string }[]>([]);
   const callAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -155,6 +160,54 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
     };
     socket.on('bill_requested', handler);
     return () => { socket.off('bill_requested', handler); };
+  }, []);
+
+  // Modo Alerta — listeners de alertas de tempo de item e inatividade de mesa
+  useEffect(() => {
+    const playBeep = (freq1: number, freq2: number) => {
+      try {
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const o1 = ctx.createOscillator(); o1.connect(ctx.destination); o1.frequency.value = freq1; o1.start(); o1.stop(ctx.currentTime + 0.2);
+        setTimeout(() => { try { const o2 = ctx.createOscillator(); o2.connect(ctx.destination); o2.frequency.value = freq2; o2.start(); o2.stop(ctx.currentTime + 0.2); } catch {} }, 300);
+      } catch {}
+    };
+    const startVibration = (key: string) => {
+      if (navigator.vibrate) {
+        navigator.vibrate([300, 150, 300]);
+        const vibInt = setInterval(() => { try { navigator.vibrate([300, 150, 300]); } catch {} }, 3000);
+        alertVibIntervalsRef.current.set(key, vibInt);
+      }
+    };
+    const handleItemExceeded = (data: { alertId: string; tableId: number; isComanda?: boolean; itemName: string; minutesOver: number }) => {
+      const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
+      const msg = `${data.isComanda ? 'Comanda' : 'Mesa'} ${data.tableId} — ${data.itemName} (+${data.minutesOver}min no preparo)`;
+      setActiveAlertTables(prev => { const n = new Map(prev); n.set(tableKey, { alertId: data.alertId, type: 'item_exceeded', message: msg, tableId: data.tableId, isComanda: !!data.isComanda }); return n; });
+      startVibration(tableKey);
+      playBeep(880, 660);
+    };
+    const handleTableIdle = (data: { alertId: string; tableId: number; isComanda?: boolean; idleMinutes: number }) => {
+      const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
+      const msg = `${data.isComanda ? 'Comanda' : 'Mesa'} ${data.tableId} — ${data.idleMinutes} min sem pedido`;
+      setActiveAlertTables(prev => { const n = new Map(prev); n.set(tableKey, { alertId: data.alertId, type: 'table_idle', message: msg, tableId: data.tableId, isComanda: !!data.isComanda }); return n; });
+      startVibration(tableKey);
+      playBeep(660, 440);
+    };
+    const handleAck = (data: { alertId: string; tableId: number; isComanda?: boolean }) => {
+      const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
+      setActiveAlertTables(prev => { const n = new Map(prev); n.delete(tableKey); return n; });
+      setAlertModal(prev => prev?.key === tableKey ? null : prev);
+      const vibInt = alertVibIntervalsRef.current.get(tableKey);
+      if (vibInt !== undefined) { clearInterval(vibInt); alertVibIntervalsRef.current.delete(tableKey); }
+      if (navigator.vibrate) navigator.vibrate(0);
+    };
+    socket.on('alert:item_exceeded', handleItemExceeded);
+    socket.on('alert:table_idle', handleTableIdle);
+    socket.on('alert:ack', handleAck);
+    return () => {
+      socket.off('alert:item_exceeded', handleItemExceeded);
+      socket.off('alert:table_idle', handleTableIdle);
+      socket.off('alert:ack', handleAck);
+    };
   }, []);
 
   // Client-side first-seen tracking — avoids relying on potentially stale DB timestamps.
@@ -886,6 +939,48 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
+      {/* Modal de alerta Modo Alerta — aparece ao tocar na mesa com alerta ativo */}
+      {alertModal && (
+        <div className="fixed inset-0 z-[700] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className={`${alertModal.type === 'item_exceeded' ? 'bg-red-600' : 'bg-amber-500'} text-white rounded-3xl p-6 w-full max-w-xs shadow-2xl text-center space-y-4`}>
+            <div className="text-4xl">{alertModal.type === 'item_exceeded' ? '⏰' : '🪑'}</div>
+            <div>
+              <p className="text-[10px] uppercase font-bold tracking-widest opacity-80 mb-1">
+                {alertModal.type === 'item_exceeded' ? 'Tempo de preparo excedido' : 'Mesa sem pedido'}
+              </p>
+              <p className="text-base font-bold leading-snug">{alertModal.message}</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  setAlertModal(null);
+                  setSelectedId(alertModal.tableId);
+                  setIsComandaSelected(alertModal.isComanda);
+                  setIsAddingItems(false);
+                }}
+                className="flex-1 bg-white/20 hover:bg-white/30 py-2.5 rounded-2xl font-bold text-sm active:scale-95 transition-all"
+              >
+                Ver mesa
+              </button>
+              <button
+                onClick={() => {
+                  const { key, alertId, tableId, isComanda } = alertModal;
+                  setAlertModal(null);
+                  setActiveAlertTables(prev => { const n = new Map(prev); n.delete(key); return n; });
+                  const vibInt = alertVibIntervalsRef.current.get(key);
+                  if (vibInt !== undefined) { clearInterval(vibInt); alertVibIntervalsRef.current.delete(key); }
+                  if (navigator.vibrate) navigator.vibrate(0);
+                  socket.emit('alert:ack', { alertId, tableId, isComanda, tenantId });
+                }}
+                className="flex-1 bg-white text-gray-800 hover:bg-gray-100 py-2.5 rounded-2xl font-black text-sm active:scale-95 transition-all"
+              >
+                OK ✓
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Fila de alertas Pedir Conta — card verde, acima do garçom */}
       {billAlertQueue.length > 0 && (() => {
         const current = billAlertQueue[0];
@@ -1006,15 +1101,24 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
             </div>
 
             <div className="grid grid-cols-5 gap-4">
-              {currentList.map(item => (
+              {currentList.map(item => {
+                const alertKey = selectionType === 'comandas' ? `c_${item.id}` : `t_${item.id}`;
+                const hasAlert = activeAlertTables.has(alertKey);
+                return (
                 <button
                   key={item.id}
                   onClick={() => {
+                    if (hasAlert) {
+                      const alertData = activeAlertTables.get(alertKey)!;
+                      setAlertModal({ key: alertKey, ...alertData });
+                      return;
+                    }
                     setSelectedId(item.id);
                     setIsComandaSelected(selectionType === 'comandas');
                     setIsAddingItems(false);
                   }}
                   className={`aspect-square rounded-2xl border-2 flex flex-col items-center justify-center transition-all relative ${(() => {
+                    if (hasAlert) return 'border-red-600 bg-red-600 text-white animate-pulse ring-2 ring-red-400 ring-offset-1';
                     const pc = getPizzeriaTableColor(item);
                     if (pc === 'green') return 'border-green-500 bg-green-500 text-white';
                     if (pc === 'yellow') return 'border-yellow-400 bg-yellow-400 text-[#141414]';
@@ -1026,7 +1130,10 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                     return 'border-[#141414] bg-[#141414] text-[#E4E3E0]';
                   })()}`}
                 >
-                  {item.status === 'linked' && (
+                  {hasAlert && (
+                    <span className="absolute -top-1 -right-1 text-base leading-none">🔔</span>
+                  )}
+                  {!hasAlert && item.status === 'linked' && (
                     <div className="absolute top-2 right-2">
                       <Link size={12} />
                     </div>
@@ -1053,7 +1160,8 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                     );
                   })()}
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : !isAddingItems ? (
