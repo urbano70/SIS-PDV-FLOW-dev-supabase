@@ -6,6 +6,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: {
     androidScheme: 'https',
+    url: 'https://fechaconta.app/waiter',
+    cleartext: false,
   },
   plugins: {
     App: {
