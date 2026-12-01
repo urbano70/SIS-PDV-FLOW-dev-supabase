@@ -242,13 +242,41 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const billAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const billVibIntervalsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
 
+  // Pool de áudios pré-primados para call-waiter — evita bloqueio de autoplay no Android
+  const callWaiterPoolRef = useRef<HTMLAudioElement[]>([]);
+
+  useEffect(() => {
+    const POOL_SIZE = 5;
+    const pool: HTMLAudioElement[] = Array.from({ length: POOL_SIZE }, () => {
+      const a = new Audio('/sounds/call-waiter.mp3');
+      a.loop = true;
+      return a;
+    });
+    callWaiterPoolRef.current = pool;
+    let primed = false;
+    const prime = () => {
+      if (primed) return;
+      primed = true;
+      pool.forEach(a => {
+        a.muted = true;
+        a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => {});
+      });
+    };
+    document.addEventListener('touchstart', prime, { passive: true });
+    document.addEventListener('pointerdown', prime, { passive: true });
+    document.addEventListener('click', prime);
+    return () => {
+      document.removeEventListener('touchstart', prime);
+      document.removeEventListener('pointerdown', prime);
+      document.removeEventListener('click', prime);
+      pool.forEach(a => a.pause());
+    };
+  }, []);
+
   const dismissBillAlert = useCallback((id: string) => {
     setBillAlertQueue(prev => prev.filter(a => a.id !== id));
     const audio = billAudiosRef.current.get(id);
-    if (audio) {
-      if ((audio as any)._replayHandler) audio.removeEventListener('ended', (audio as any)._replayHandler);
-      audio.pause(); audio.currentTime = 0; billAudiosRef.current.delete(id);
-    }
+    if (audio) { audio.pause(); audio.currentTime = 0; billAudiosRef.current.delete(id); }
     const vibInt = billVibIntervalsRef.current.get(id);
     if (vibInt !== undefined) { clearInterval(vibInt); billVibIntervalsRef.current.delete(id); }
     if (navigator.vibrate) navigator.vibrate(0);
@@ -257,10 +285,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const dismissCallAlert = useCallback((id: string) => {
     setCallAlertQueue(prev => prev.filter(a => a.id !== id));
     const audio = callAudiosRef.current.get(id);
-    if (audio) {
-      if ((audio as any)._replayHandler) audio.removeEventListener('ended', (audio as any)._replayHandler);
-      audio.pause(); audio.currentTime = 0; callAudiosRef.current.delete(id);
-    }
+    if (audio) { audio.pause(); audio.currentTime = 0; callAudiosRef.current.delete(id); }
     const vibInt = callVibIntervalsRef.current.get(id);
     if (vibInt !== undefined) { clearInterval(vibInt); callVibIntervalsRef.current.delete(id); }
     if (navigator.vibrate) navigator.vibrate(0);
@@ -275,12 +300,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
         const vibInt = setInterval(() => { try { navigator.vibrate([500, 200, 500, 200, 500]); } catch {} }, 1500);
         callVibIntervalsRef.current.set(id, vibInt);
       }
-      const audio = new Audio('/sounds/call-waiter.mp3');
-      audio.loop = true;
-      // fallback: re-play on 'ended' for browsers that ignore loop on short clips
-      const replay = () => { try { audio.currentTime = 0; audio.play().catch(() => {}); } catch {} };
-      audio.addEventListener('ended', replay);
-      (audio as any)._replayHandler = replay;
+      const inUse = new Set([...callAudiosRef.current.values(), ...billAudiosRef.current.values()]);
+      const audio = callWaiterPoolRef.current.find(a => !inUse.has(a)) ?? new Audio('/sounds/call-waiter.mp3');
+      audio.currentTime = 0;
       audio.play().catch(() => {});
       callAudiosRef.current.set(id, audio);
     };
@@ -297,11 +319,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
         const vibInt = setInterval(() => { try { navigator.vibrate([500, 200, 500, 200, 500]); } catch {} }, 1500);
         billVibIntervalsRef.current.set(id, vibInt);
       }
-      const audio = new Audio('/sounds/call-waiter.mp3');
-      audio.loop = true;
-      const replay = () => { try { audio.currentTime = 0; audio.play().catch(() => {}); } catch {} };
-      audio.addEventListener('ended', replay);
-      (audio as any)._replayHandler = replay;
+      const inUse = new Set([...callAudiosRef.current.values(), ...billAudiosRef.current.values()]);
+      const audio = callWaiterPoolRef.current.find(a => !inUse.has(a)) ?? new Audio('/sounds/call-waiter.mp3');
+      audio.currentTime = 0;
       audio.play().catch(() => {});
       billAudiosRef.current.set(id, audio);
     };
