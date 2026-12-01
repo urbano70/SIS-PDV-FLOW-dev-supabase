@@ -88,6 +88,11 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const alertCtxRef = useRef<AudioContext | null>(null);
   const alertBufferRef = useRef<AudioBuffer | null>(null);
   const alertSourcesRef = useRef<Map<string, AudioBufferSourceNode>>(new Map());
+  // Detecção local — não depende do Dashboard estar aberto
+  const alertedItemsRef = useRef<Set<string>>(new Set());
+  const alertedIdleRef = useRef<Set<string>>(new Set());
+  const waiterSnoozeRef = useRef<Map<string, number>>(new Map());
+  const alertCheckCbRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const AudioCtx: typeof AudioContext = window.AudioContext || (window as any).webkitAudioContext;
@@ -95,14 +100,12 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
     const ctx = new AudioCtx();
     alertCtxRef.current = ctx;
 
-    // Decodifica o WAV uma vez no mount
     fetch('/sounds/alert-mode.wav')
       .then(r => r.arrayBuffer())
       .then(buf => ctx.decodeAudioData(buf))
       .then(decoded => { alertBufferRef.current = decoded; })
       .catch(() => {});
 
-    // Resume no primeiro gesto — uma vez desbloqueado, resume() funciona sem gesto
     const resume = () => { ctx.resume().catch(() => {}); };
     document.addEventListener('touchstart', resume, { passive: true });
     document.addEventListener('pointerdown', resume, { passive: true });
@@ -114,6 +117,81 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       document.removeEventListener('click', resume);
       ctx.close().catch(() => {});
     };
+  }, []);
+
+  // Atualiza callback a cada render para ter closure fresca de orders/pizzariaConfig
+  useEffect(() => {
+    alertCheckCbRef.current = () => {
+      if (!pizzariaConfig?.enabled || !pizzariaConfig?.alertModeEnabled) return;
+      const now = Date.now();
+      const red = (pizzariaConfig.redMinutes ?? 30) * 60_000;
+      const idleMs = (pizzariaConfig.inactivityMinutes ?? 30) * 60_000;
+
+      const triggerAlert = (tableKey: string, alertId: string, type: 'item_exceeded' | 'table_idle', message: string, tableId: number, isComanda: boolean) => {
+        setActiveAlertTables(prev => { const n = new Map(prev); if (!n.has(tableKey)) n.set(tableKey, { alertId, type, message, tableId, isComanda }); return n; });
+        const ctx = alertCtxRef.current; const buf = alertBufferRef.current;
+        if (ctx && buf && !alertSourcesRef.current.has(tableKey)) {
+          ctx.resume().then(() => {
+            if (alertSourcesRef.current.has(tableKey)) return;
+            const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(ctx.destination); src.start(0);
+            alertSourcesRef.current.set(tableKey, src);
+          }).catch(() => {});
+        }
+        if (navigator.vibrate && !alertVibIntervalsRef.current.has(tableKey)) {
+          navigator.vibrate([300, 150, 300, 150, 300]);
+          const vi = setInterval(() => { try { navigator.vibrate([300, 150, 300, 150, 300]); } catch {} }, 3500);
+          alertVibIntervalsRef.current.set(tableKey, vi);
+        }
+      };
+
+      // Alertas de item (pizzas e lanches)
+      for (const order of orders) {
+        for (const item of (order.items ?? [])) {
+          if (item.removed || item.paid) continue;
+          if (item.type !== 'pizzas' && item.type !== 'lanches') continue;
+          if (!item.timestamp) continue;
+          const elapsed = now - new Date(item.timestamp).getTime();
+          if (elapsed < red) continue;
+          const iKey = `${order.id}:${item.id}`;
+          if (alertedItemsRef.current.has(iKey)) continue;
+          alertedItemsRef.current.add(iKey);
+          const tableKey = order.isComanda ? `c_${order.tableId}` : `t_${order.tableId}`;
+          triggerAlert(tableKey, `item_${order.id}_${item.id}`, 'item_exceeded',
+            `${order.isComanda ? 'Comanda' : 'Mesa'} ${order.tableId} — ${item.name ?? 'Item'} (+${Math.round((elapsed - red) / 60_000)}min no preparo)`,
+            Number(order.tableId), !!order.isComanda);
+        }
+      }
+
+      // Alertas de inatividade
+      const tableLastActivity = new Map<string, number>();
+      for (const order of orders) {
+        if (order.status === 'finalizada') continue;
+        const tableKey = order.isComanda ? `c_${order.tableId}` : `t_${order.tableId}`;
+        let lastAct = new Date(order.timestamp).getTime();
+        for (const item of (order.items ?? [])) {
+          if (!item.timestamp) continue;
+          const t = new Date(item.timestamp).getTime(); if (t > lastAct) lastAct = t;
+        }
+        const prev = tableLastActivity.get(tableKey) ?? 0; if (lastAct > prev) tableLastActivity.set(tableKey, lastAct);
+      }
+      for (const [tableKey, lastAct] of tableLastActivity) {
+        if ((waiterSnoozeRef.current.get(tableKey) ?? 0) > now) continue;
+        if (alertedIdleRef.current.has(tableKey)) continue;
+        const elapsed = now - lastAct;
+        if (elapsed < idleMs) continue;
+        alertedIdleRef.current.add(tableKey);
+        const isComanda = tableKey.startsWith('c_');
+        const tableId = Number(tableKey.slice(2));
+        triggerAlert(tableKey, `idle_${tableKey}`, 'table_idle',
+          `${isComanda ? 'Comanda' : 'Mesa'} ${tableId} — ${Math.round(elapsed / 60_000)} min sem pedido`,
+          tableId, isComanda);
+      }
+    };
+  });
+
+  useEffect(() => {
+    const timer = setInterval(() => alertCheckCbRef.current(), 60_000);
+    return () => clearInterval(timer);
   }, []);
 
   // Fila de alertas "Chama Garçom" — suporta múltiplas mesas simultâneas
@@ -193,72 +271,32 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
     return () => { socket.off('bill_requested', handler); };
   }, []);
 
-  // Modo Alerta — listeners de alertas de tempo de item e inatividade de mesa
+  // ACK: um garçom confirma → todos os devices limpam o alerta
   useEffect(() => {
-    const startAlertAudio = (key: string) => {
-      if (alertSourcesRef.current.has(key)) return;
-      const ctx = alertCtxRef.current;
-      const buffer = alertBufferRef.current;
-      if (!ctx || !buffer) return;
-      // resume() funciona sem gesto se o ctx já foi desbloqueado antes
-      ctx.resume().then(() => {
-        if (alertSourcesRef.current.has(key)) return; // outro alerta chegou antes
-        const src = ctx.createBufferSource();
-        src.buffer = buffer;
-        src.loop = true;
-        src.connect(ctx.destination);
-        src.start(0);
-        alertSourcesRef.current.set(key, src);
-      }).catch(() => {});
-    };
-    const stopAlertAudio = (key: string) => {
+    const stopAlert = (key: string) => {
       const src = alertSourcesRef.current.get(key);
       if (src) { try { src.stop(0); src.disconnect(); } catch {} alertSourcesRef.current.delete(key); }
-    };
-    const startVibration = (key: string) => {
-      if (alertVibIntervalsRef.current.has(key)) return;
-      if (navigator.vibrate) {
-        navigator.vibrate([300, 150, 300, 150, 300]);
-        const vibInt = setInterval(() => { try { navigator.vibrate([300, 150, 300, 150, 300]); } catch {} }, 3500);
-        alertVibIntervalsRef.current.set(key, vibInt);
-      }
-    };
-    const stopVibration = (key: string) => {
-      const vibInt = alertVibIntervalsRef.current.get(key);
-      if (vibInt !== undefined) { clearInterval(vibInt); alertVibIntervalsRef.current.delete(key); }
-    };
-    const handleItemExceeded = (data: { alertId: string; tableId: number; isComanda?: boolean; itemName: string; minutesOver: number }) => {
-      const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
-      const msg = `${data.isComanda ? 'Comanda' : 'Mesa'} ${data.tableId} — ${data.itemName} (+${data.minutesOver}min no preparo)`;
-      setActiveAlertTables(prev => { const n = new Map(prev); n.set(tableKey, { alertId: data.alertId, type: 'item_exceeded', message: msg, tableId: data.tableId, isComanda: !!data.isComanda }); return n; });
-      startAlertAudio(tableKey);
-      startVibration(tableKey);
-    };
-    const handleTableIdle = (data: { alertId: string; tableId: number; isComanda?: boolean; idleMinutes: number }) => {
-      const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
-      const msg = `${data.isComanda ? 'Comanda' : 'Mesa'} ${data.tableId} — ${data.idleMinutes} min sem pedido`;
-      setActiveAlertTables(prev => { const n = new Map(prev); n.set(tableKey, { alertId: data.alertId, type: 'table_idle', message: msg, tableId: data.tableId, isComanda: !!data.isComanda }); return n; });
-      startAlertAudio(tableKey);
-      startVibration(tableKey);
+      const vi = alertVibIntervalsRef.current.get(key);
+      if (vi !== undefined) { clearInterval(vi); alertVibIntervalsRef.current.delete(key); }
     };
     const handleAck = (data: { alertId: string; tableId: number; isComanda?: boolean }) => {
       const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
       setActiveAlertTables(prev => { const n = new Map(prev); n.delete(tableKey); return n; });
       setAlertModal(prev => prev?.key === tableKey ? null : prev);
-      stopAlertAudio(tableKey);
-      stopVibration(tableKey);
+      stopAlert(tableKey);
       if (navigator.vibrate) navigator.vibrate(0);
+      // Reset idle timer para não re-alertar imediatamente
+      if (data.alertId?.startsWith('idle_')) {
+        alertedIdleRef.current.delete(tableKey);
+        waiterSnoozeRef.current.set(tableKey, Date.now() + (pizzariaConfig?.inactivityMinutes ?? 30) * 60_000);
+      }
     };
-    socket.on('alert:item_exceeded', handleItemExceeded);
-    socket.on('alert:table_idle', handleTableIdle);
     socket.on('alert:ack', handleAck);
     return () => {
-      socket.off('alert:item_exceeded', handleItemExceeded);
-      socket.off('alert:table_idle', handleTableIdle);
       socket.off('alert:ack', handleAck);
-      alertSourcesRef.current.forEach((_, k) => stopAlertAudio(k));
+      alertSourcesRef.current.forEach((_, k) => stopAlert(k));
     };
-  }, []);
+  }, [pizzariaConfig?.inactivityMinutes]);
 
   // Client-side first-seen tracking — avoids relying on potentially stale DB timestamps.
   // Key = item.id, value = ms when THIS client first received the item.
