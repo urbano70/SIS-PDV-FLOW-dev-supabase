@@ -90,7 +90,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   // Detecção local — não depende do Dashboard estar aberto
   const alertedItemsRef = useRef<Set<string>>(new Set());
   const alertedIdleRef = useRef<Set<string>>(new Set());
-  const waiterSnoozeRef = useRef<Map<string, number>>(new Map());
+  const waiterAckTimeRef = useRef<Map<string, number>>(new Map());
   const alertCheckCbRef = useRef<() => void>(() => {});
   const alertSeedDoneRef = useRef(false);
 
@@ -210,8 +210,10 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
         }
         const prev = tableLastActivity.get(tableKey) ?? 0; if (lastAct > prev) tableLastActivity.set(tableKey, lastAct);
       }
-      for (const [tableKey, lastAct] of tableLastActivity) {
-        if ((waiterSnoozeRef.current.get(tableKey) ?? 0) > now) continue;
+      for (const [tableKey, lastItemAct] of tableLastActivity) {
+        // Usar MAX(último item, hora do ACK) como base — reinicia contagem após ok do garçom
+        const ackTime = waiterAckTimeRef.current.get(tableKey) ?? 0;
+        const lastAct = Math.max(lastItemAct, ackTime);
         if (alertedIdleRef.current.has(tableKey)) continue;
         const elapsed = now - lastAct;
         if (elapsed < idleMs) continue;
@@ -322,10 +324,10 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       setAlertModal(prev => prev?.key === tableKey ? null : prev);
       stopAlert(tableKey);
       if (navigator.vibrate) navigator.vibrate(0);
-      // Reset idle timer para não re-alertar imediatamente
+      // Reinicia contagem de inatividade a partir do momento do OK
       if (data.alertId?.startsWith('idle_')) {
         alertedIdleRef.current.delete(tableKey);
-        waiterSnoozeRef.current.set(tableKey, Date.now() + (pizzariaConfig?.inactivityMinutes ?? 30) * 60_000);
+        waiterAckTimeRef.current.set(tableKey, Date.now());
       }
     };
     socket.on('alert:ack', handleAck);
@@ -494,7 +496,10 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       if (ts > 0 && (shiftMs === 0 || ts >= shiftMs) && ts > latestMs) latestMs = ts;
     }
     if (latestMs === 0) return null;
-    return Math.floor(((Date.now() - clockOffset) - latestMs) / 60_000);
+    // MAX(último item, hora do ACK) — exibe contagem reiniciada após ok do garçom
+    const ackTime = waiterAckTimeRef.current.get(`t_${tableItem.id}`) ?? 0;
+    const baseMs = Math.max(latestMs, ackTime);
+    return Math.floor(((Date.now() - clockOffset) - baseMs) / 60_000);
   };
 
   const formatInactivity = (minutes: number): string => {
@@ -1424,7 +1429,11 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                               {item.quantity && item.quantity > 1 ? `${item.quantity}x ` : ''}{item.name}
                             </p>
                             {!item.removed && !item.paid && itemShouldTrackTime(item) && !item.deliveredAt && item.timestamp && (
-                              <OrderTimer timestamp={item.timestamp} clockOffset={clockOffset} />
+                              <OrderTimer
+                                timestamp={item.timestamp}
+                                clockOffset={clockOffset}
+                                redMinutes={pizzariaConfig?.alertModeEnabled ? (pizzariaConfig?.redMinutes ?? undefined) : undefined}
+                              />
                             )}
                             {!item.removed && (
                               <KitchenItemStatusBadge item={item} enabled={kdsEnabled} menu={menu} />
