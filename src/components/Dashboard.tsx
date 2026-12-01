@@ -1267,6 +1267,10 @@ export default function Dashboard({
   const [reportSelectedTable, setReportSelectedTable] = useState<string>('todas');
   const [snoozeMap, setSnoozeMap] = useState<Record<string, number>>({});
   const [inactivityPopup, setInactivityPopup] = useState<{ tableId: number; isComanda: boolean; minutes: number } | null>(null);
+  const alertedItemsRef = useRef<Set<string>>(new Set());
+  const alertedIdleRef = useRef<Set<string>>(new Set());
+  const alertCheckCbRef = useRef<() => void>(() => {});
+  const [activeAlertKeys, setActiveAlertKeys] = useState<Set<string>>(new Set());
   const [, forceInactivityUpdate] = useState(0);
   const prevActivityRef = useRef<Record<string, number>>({});
   const [printerAgentOnline, setPrinterAgentOnline] = useState(false);
@@ -2926,11 +2930,99 @@ export default function Dashboard({
           setSnoozeMap(m => { const n = { ...m }; delete n[key]; return n; });
         }
         prevActivityRef.current[key] = lastActivity;
+        // Ao detectar nova atividade, limpa o alertedIdleRef para permitir re-disparo
+        if (prev !== undefined && lastActivity > prev) {
+          alertedIdleRef.current.delete(key);
+        }
       });
     };
     check(tables, false);
     check(comandas, true);
   }, [orders, tables, comandas]);
+
+  // Modo Alerta — callback com dados frescos (padrão ref para evitar stale closure)
+  alertCheckCbRef.current = () => {
+    if (!pizzariaConfig?.enabled || !pizzariaConfig?.alertModeEnabled) return;
+    const now = Date.now() - clockOffset;
+    const red = pizzariaConfig.redMinutes ?? 30;
+    // Alerta 1: itens (pizzas/lanches) que excederam o tempo máximo
+    const activeOrders = orders.filter((o: any) =>
+      o.status !== 'finalizada' && o.status !== 'aguardando_baixa' && o.status !== 'paid'
+    );
+    for (const order of activeOrders) {
+      for (const item of (order.items || [])) {
+        if (item.removed || item.paid) continue;
+        if (item.type !== 'pizzas' && item.type !== 'lanches') continue;
+        if (!item.timestamp) continue;
+        const elapsed = (now - new Date(item.timestamp).getTime()) / 60000;
+        if (elapsed < red) continue;
+        const key = `${order.id}:${item.id}`;
+        if (alertedItemsRef.current.has(key)) continue;
+        alertedItemsRef.current.add(key);
+        const tableKey = order.isComanda ? `c_${order.tableId}` : `t_${order.tableId}`;
+        setActiveAlertKeys(prev => new Set([...prev, tableKey]));
+        socket.emit('alert:item_exceeded', {
+          alertId: `item_${order.id}_${item.id}`,
+          tenantId,
+          tableId: order.tableId,
+          isComanda: !!order.isComanda,
+          itemName: item.name ?? 'Item',
+          minutesOver: Math.round(elapsed - red),
+        });
+      }
+    }
+    // Alerta 2: mesas/comandas ociosas além do inactivityMinutes
+    for (const tbl of tables) {
+      if (tbl.status === 'free' || !tbl.currentOrder) continue;
+      const idleKey = `t_${tbl.id}`;
+      if (alertedIdleRef.current.has(idleKey)) continue;
+      if (!shouldShowInactivityIcon(tbl.id, false)) continue;
+      alertedIdleRef.current.add(idleKey);
+      setActiveAlertKeys(prev => new Set([...prev, idleKey]));
+      socket.emit('alert:table_idle', {
+        alertId: `idle_t_${tbl.id}`,
+        tenantId,
+        tableId: tbl.id,
+        isComanda: false,
+        idleMinutes: getInactivityMinutes(tbl.id, false),
+      });
+    }
+    for (const cmd of comandas) {
+      if (cmd.status === 'free' || !cmd.currentOrder) continue;
+      const idleKey = `c_${cmd.id}`;
+      if (alertedIdleRef.current.has(idleKey)) continue;
+      if (!shouldShowInactivityIcon(cmd.id, true)) continue;
+      alertedIdleRef.current.add(idleKey);
+      setActiveAlertKeys(prev => new Set([...prev, idleKey]));
+      socket.emit('alert:table_idle', {
+        alertId: `idle_c_${cmd.id}`,
+        tenantId,
+        tableId: cmd.id,
+        isComanda: true,
+        idleMinutes: getInactivityMinutes(cmd.id, true),
+      });
+    }
+  };
+
+  useEffect(() => {
+    const timer = setInterval(() => alertCheckCbRef.current(), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const handler = (data: any) => {
+      if (!data?.alertId) return;
+      const { tableId, isComanda } = data;
+      const tableKey = isComanda ? `c_${tableId}` : `t_${tableId}`;
+      setActiveAlertKeys(prev => { const n = new Set(prev); n.delete(tableKey); return n; });
+      if (data.alertId?.startsWith('idle_')) {
+        alertedIdleRef.current.delete(tableKey);
+        setSnoozeMap(m => ({ ...m, [tableKey]: Date.now() + (pizzariaConfig?.inactivityMinutes ?? 30) * 60_000 }));
+      }
+    };
+    socket.on('alert:ack', handler);
+    return () => { socket.off('alert:ack', handler); };
+  }, [pizzariaConfig?.inactivityMinutes]);
 
   // Current active order for the selected table/comanda (used by item modals)
   const admCurrentOrder = React.useMemo(() => {
@@ -4622,6 +4714,7 @@ export default function Dashboard({
                                       {table.status === 'linked' && <LinkIcon size={12} className="text-blue-500" />}
                                       {shouldShowInactivityIcon(table.id, false) && <Clock size={11} className="text-amber-400 animate-pulse" />}
                                       {callingTables.has(table.id) && <BellRing size={13} className="text-orange-400 animate-bounce shrink-0" />}
+                                      {(pizzariaConfig?.alertModeEnabled ?? false) && activeAlertKeys.has(`t_${table.id}`) && <span className="text-[9px]">🔔</span>}
                                     </>);
                                   })()}
                                 </div>
@@ -7233,6 +7326,18 @@ export default function Dashboard({
                       <div>
                         <label className="text-[6px] uppercase font-bold opacity-45 mb-0.5 block leading-none">⏰ Inatividade (min)</label>
                         <input type="number" min={1} value={localInactivity} onChange={(e) => setLocalInactivity(Math.max(1, Number(e.target.value)))} className="w-full bg-amber-50 border border-amber-200 rounded-lg py-1 px-1.5 font-bold text-[8px] focus:ring-1 focus:ring-amber-400 outline-none" />
+                      </div>
+                      <div className="flex items-center justify-between pt-1.5 border-t border-[#141414]/8">
+                        <div>
+                          <p className="text-[7.5px] font-bold leading-none flex items-center gap-1">🔔 Modo Alerta</p>
+                          <p className="text-[6px] opacity-40 leading-tight mt-0.5">Notifica garçons ao exceder tempo ou inatividade.</p>
+                        </div>
+                        <button
+                          onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, alertModeEnabled: !(pizzariaConfig.alertModeEnabled ?? false) })}
+                          className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${(pizzariaConfig.alertModeEnabled ?? false) ? 'bg-green-500' : 'bg-[#141414]/20'}`}
+                        >
+                          <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${(pizzariaConfig.alertModeEnabled ?? false) ? 'translate-x-4' : ''}`} />
+                        </button>
                       </div>
                       <button onClick={() => { updatePizzeriaConfig({ ...pizzariaConfig, yellowMinutes: localYellow, orangeMinutes: localOrange, redMinutes: localRed, inactivityMinutes: localInactivity }); toast.success('Alertas salvos!'); }} className="w-full bg-[#141414] text-[#E4E3E0] py-1 rounded-lg font-bold hover:opacity-90 transition-opacity text-[7px] uppercase">
                         Salvar Alertas

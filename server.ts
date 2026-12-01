@@ -4312,6 +4312,18 @@ async function startServer() {
     });
     // ── End Chama Garçom ───────────────────────────────────────────────────
 
+    // ── Modo Alerta — relay de alertas de tempo/inatividade ───────────────
+    socket.on('alert:item_exceeded', (data: any) => {
+      if (data && typeof data === 'object') io.to(_room()).emit('alert:item_exceeded', data);
+    });
+    socket.on('alert:table_idle', (data: any) => {
+      if (data && typeof data === 'object') io.to(_room()).emit('alert:table_idle', data);
+    });
+    socket.on('alert:ack', (data: any) => {
+      if (data && typeof data === 'object') io.to(_room()).emit('alert:ack', data);
+    });
+    // ── End Modo Alerta ───────────────────────────────────────────────────
+
     // ── Envio de e-mail administrativo via Resend ──────────────────────────
     socket.on("send_admin_email", requireAdmin(async ({ to, subject, body }: { to: string; subject: string; body: string }) => {
       const toTrimmed = (to || '').trim();

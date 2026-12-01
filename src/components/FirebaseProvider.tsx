@@ -68,6 +68,7 @@ const defaultPizzeriaConfig: PizzeriaConfig = {
   infiniteTapEnabled: false,
   pixEnabled: false,
   pixApiKey: '',
+  alertModeEnabled: false,
 };
 
 function getStorage(): Storage | undefined {

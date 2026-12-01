@@ -73,6 +73,7 @@ export interface PizzeriaConfig {
   infiniteTapDocument?: string;
   pixEnabled?: boolean;
   pixApiKey?: string;
+  alertModeEnabled?: boolean;
 }
 
 export interface Order {
