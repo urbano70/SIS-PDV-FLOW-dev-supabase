@@ -84,6 +84,30 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const [activeAlertTables, setActiveAlertTables] = useState<Map<string, { alertId: string; type: 'item_exceeded' | 'table_idle'; message: string; tableId: number; isComanda: boolean }>>(new Map());
   const [alertModal, setAlertModal] = useState<{ key: string; alertId: string; type: 'item_exceeded' | 'table_idle'; message: string; tableId: number; isComanda: boolean } | null>(null);
   const alertVibIntervalsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
+  const alertAudiosRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  // Unlock AudioContext on first user interaction so oscillator fallback works if ever used
+  const audioUnlockedRef = useRef(false);
+  useEffect(() => {
+    const unlock = () => {
+      if (audioUnlockedRef.current) return;
+      audioUnlockedRef.current = true;
+      try {
+        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+        ctx.resume().catch(() => {});
+      } catch {}
+    };
+    document.addEventListener('touchstart', unlock, { once: true, passive: true });
+    document.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    return () => {
+      document.removeEventListener('touchstart', unlock);
+      document.removeEventListener('pointerdown', unlock);
+    };
+  }, []);
 
   // Fila de alertas "Chama Garçom" — suporta múltiplas mesas simultâneas
   const [callAlertQueue, setCallAlertQueue] = useState<{ tableId: number; id: string }[]>([]);
@@ -164,40 +188,56 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
 
   // Modo Alerta — listeners de alertas de tempo de item e inatividade de mesa
   useEffect(() => {
-    const playBeep = (freq1: number, freq2: number) => {
-      try {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-        const o1 = ctx.createOscillator(); o1.connect(ctx.destination); o1.frequency.value = freq1; o1.start(); o1.stop(ctx.currentTime + 0.2);
-        setTimeout(() => { try { const o2 = ctx.createOscillator(); o2.connect(ctx.destination); o2.frequency.value = freq2; o2.start(); o2.stop(ctx.currentTime + 0.2); } catch {} }, 300);
-      } catch {}
+    const startAlertAudio = (key: string) => {
+      if (alertAudiosRef.current.has(key)) return;
+      const audio = new Audio('/sounds/alert-mode.wav');
+      audio.loop = true;
+      const replay = () => { try { audio.currentTime = 0; audio.play().catch(() => {}); } catch {} };
+      audio.addEventListener('ended', replay);
+      (audio as any)._replayHandler = replay;
+      audio.play().catch(() => {});
+      alertAudiosRef.current.set(key, audio);
+    };
+    const stopAlertAudio = (key: string) => {
+      const audio = alertAudiosRef.current.get(key);
+      if (audio) {
+        if ((audio as any)._replayHandler) audio.removeEventListener('ended', (audio as any)._replayHandler);
+        audio.pause(); audio.currentTime = 0;
+        alertAudiosRef.current.delete(key);
+      }
     };
     const startVibration = (key: string) => {
+      if (alertVibIntervalsRef.current.has(key)) return;
       if (navigator.vibrate) {
-        navigator.vibrate([300, 150, 300]);
-        const vibInt = setInterval(() => { try { navigator.vibrate([300, 150, 300]); } catch {} }, 3000);
+        navigator.vibrate([300, 150, 300, 150, 300]);
+        const vibInt = setInterval(() => { try { navigator.vibrate([300, 150, 300, 150, 300]); } catch {} }, 3500);
         alertVibIntervalsRef.current.set(key, vibInt);
       }
+    };
+    const stopVibration = (key: string) => {
+      const vibInt = alertVibIntervalsRef.current.get(key);
+      if (vibInt !== undefined) { clearInterval(vibInt); alertVibIntervalsRef.current.delete(key); }
     };
     const handleItemExceeded = (data: { alertId: string; tableId: number; isComanda?: boolean; itemName: string; minutesOver: number }) => {
       const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
       const msg = `${data.isComanda ? 'Comanda' : 'Mesa'} ${data.tableId} — ${data.itemName} (+${data.minutesOver}min no preparo)`;
       setActiveAlertTables(prev => { const n = new Map(prev); n.set(tableKey, { alertId: data.alertId, type: 'item_exceeded', message: msg, tableId: data.tableId, isComanda: !!data.isComanda }); return n; });
+      startAlertAudio(tableKey);
       startVibration(tableKey);
-      playBeep(880, 660);
     };
     const handleTableIdle = (data: { alertId: string; tableId: number; isComanda?: boolean; idleMinutes: number }) => {
       const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
       const msg = `${data.isComanda ? 'Comanda' : 'Mesa'} ${data.tableId} — ${data.idleMinutes} min sem pedido`;
       setActiveAlertTables(prev => { const n = new Map(prev); n.set(tableKey, { alertId: data.alertId, type: 'table_idle', message: msg, tableId: data.tableId, isComanda: !!data.isComanda }); return n; });
+      startAlertAudio(tableKey);
       startVibration(tableKey);
-      playBeep(660, 440);
     };
     const handleAck = (data: { alertId: string; tableId: number; isComanda?: boolean }) => {
       const tableKey = data.isComanda ? `c_${data.tableId}` : `t_${data.tableId}`;
       setActiveAlertTables(prev => { const n = new Map(prev); n.delete(tableKey); return n; });
       setAlertModal(prev => prev?.key === tableKey ? null : prev);
-      const vibInt = alertVibIntervalsRef.current.get(tableKey);
-      if (vibInt !== undefined) { clearInterval(vibInt); alertVibIntervalsRef.current.delete(tableKey); }
+      stopAlertAudio(tableKey);
+      stopVibration(tableKey);
       if (navigator.vibrate) navigator.vibrate(0);
     };
     socket.on('alert:item_exceeded', handleItemExceeded);
@@ -207,6 +247,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       socket.off('alert:item_exceeded', handleItemExceeded);
       socket.off('alert:table_idle', handleTableIdle);
       socket.off('alert:ack', handleAck);
+      alertAudiosRef.current.forEach((_, k) => stopAlertAudio(k));
     };
   }, []);
 
