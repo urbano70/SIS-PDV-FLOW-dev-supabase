@@ -193,7 +193,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
           alertedItemsRef.current.add(iKey);
           const tableKey = order.isComanda ? `c_${order.tableId}` : `t_${order.tableId}`;
           triggerAlert(tableKey, `item_${order.id}_${item.id}`, 'item_exceeded',
-            `${order.isComanda ? 'Comanda' : 'Mesa'} ${order.tableId} — ${item.name ?? 'Item'} (+${Math.round((elapsed - red) / 60_000)}min no preparo)`,
+            `${item.name ?? 'Item'} (+${Math.round((elapsed - red) / 60_000)}min no preparo)`,
             Number(order.tableId), !!order.isComanda);
         }
       }
@@ -219,7 +219,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
         const isComanda = tableKey.startsWith('c_');
         const tableId = Number(tableKey.slice(2));
         triggerAlert(tableKey, `idle_${tableKey}`, 'table_idle',
-          `${isComanda ? 'Comanda' : 'Mesa'} ${tableId} — ${Math.round(elapsed / 60_000)} min sem pedido`,
+          `${Math.round(elapsed / 60_000)} min sem novo pedido`,
           tableId, isComanda);
       }
     };
@@ -1066,16 +1066,28 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
     <div className="h-screen flex flex-col bg-gray-50">
       {/* Modal de alerta Modo Alerta — aparece ao tocar na mesa com alerta ativo */}
       {alertModal && (
-        <div className="fixed inset-0 z-[700] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className={`${alertModal.type === 'item_exceeded' ? 'bg-red-600' : 'bg-amber-500'} text-white rounded-3xl p-6 w-full max-w-xs shadow-2xl text-center space-y-4`}>
-            <div className="text-4xl">{alertModal.type === 'item_exceeded' ? '⏰' : '🪑'}</div>
+        <dialog
+          ref={dialog => { if (dialog && !dialog.open) dialog.showModal(); }}
+          onCancel={() => setAlertModal(null)}
+          aria-labelledby="waiter-alert-heading"
+          aria-describedby="waiter-alert-kind waiter-alert-message"
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-stone-950 p-0 text-stone-50 shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
+        >
+          <div className={`h-2 ${alertModal.type === 'table_idle' ? 'bg-amber-400' : 'bg-rose-400'}`} />
+          <div className="space-y-6 p-5 sm:p-7">
             <div>
-              <p className="text-[10px] uppercase font-bold tracking-widest opacity-80 mb-1">
-                {alertModal.type === 'item_exceeded' ? 'Tempo de preparo excedido' : 'Mesa sem pedido'}
+              <p id="waiter-alert-kind" className={`mb-3 flex items-center gap-2 text-base font-semibold ${alertModal.type === 'table_idle' ? 'text-amber-300' : 'text-rose-300'}`}>
+                <Clock size={20} aria-hidden="true" className="shrink-0" />
+                {alertModal.type === 'table_idle' ? 'Alerta de inatividade' : 'Tempo de preparo excedido'}
               </p>
-              <p className="text-base font-bold leading-snug">{alertModal.message}</p>
+              <h2 id="waiter-alert-heading" className="break-words text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
+                {alertModal.isComanda ? 'Comanda' : 'Mesa'} {alertModal.tableId}
+              </h2>
+              <p id="waiter-alert-message" className="mt-2 break-words text-2xl font-semibold leading-snug text-stone-100">
+                {alertModal.message}
+              </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-3">
               <button
                 onClick={() => {
                   setAlertModal(null);
@@ -1083,9 +1095,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                   setIsComandaSelected(alertModal.isComanda);
                   setIsAddingItems(false);
                 }}
-                className="flex-1 bg-white/20 hover:bg-white/30 py-2.5 rounded-2xl font-bold text-sm active:scale-95 transition-all"
+                className="min-h-12 flex-[1_1_8rem] rounded-xl bg-stone-100 px-3 py-3 text-lg font-bold leading-tight text-stone-950 hover:bg-stone-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
               >
-                Ver mesa
+                {alertModal.isComanda ? 'Ver comanda' : 'Ver mesa'}
               </button>
               <button
                 onClick={() => {
@@ -1097,13 +1109,13 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                   if (navigator.vibrate) navigator.vibrate(0);
                   socket.emit('alert:ack', { alertId, tableId, isComanda, tenantId });
                 }}
-                className="flex-1 bg-white text-gray-800 hover:bg-gray-100 py-2.5 rounded-2xl font-black text-sm active:scale-95 transition-all"
+                className="min-h-12 flex-[1_1_8rem] rounded-xl border border-stone-500 bg-stone-900 px-3 py-3 text-lg font-bold leading-tight text-stone-100 hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
               >
-                OK ✓
+                Entendido
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
 
       {/* Fila de alertas Pedir Conta — card verde, acima do garçom */}
