@@ -36,6 +36,7 @@ import FinanceiroDashboard from './pages/FinanceiroDashboard';
 import AttendancePage from './pages/AttendancePage';
 import { ChamarGarcomPage } from './pages/ChamarGarcomPage';
 import { ClientePage } from './pages/ClientePage';
+import NativeQRScanner from './components/NativeQRScanner';
 import DashboardLockScreen from './components/DashboardLockScreen';
 import TrialExpiredScreen from './components/TrialExpiredScreen';
 import { brandingFromMetadata, getEstablishmentProfile } from './lib/establishment-profile';
@@ -367,7 +368,29 @@ function WaiterRoute({ ownerUser }: { ownerUser?: any }) {
   );
 }
 
-function WaiterRouteInner({ tenantId }: { tenantId?: string }) {
+function WaiterRouteInner({ tenantId: tenantIdProp }: { tenantId?: string }) {
+  // APK nativo: se não há tenant na URL nem salvo no localStorage, exibe scanner de QR
+  const [scannedTenantId, setScannedTenantId] = useState<string | null>(() => {
+    try { return localStorage.getItem('waiter_tenant_id') || null; } catch { return null; }
+  });
+  const isNative = typeof (window as any).Capacitor !== 'undefined' && (window as any).Capacitor.isNativePlatform?.();
+  const tenantId = tenantIdProp || scannedTenantId || undefined;
+  const needsQRScan = isNative && !tenantId;
+
+  if (needsQRScan) {
+    return (
+      <NativeQRScanner
+        onTenantFound={(id) => {
+          setScannedTenantId(id);
+        }}
+      />
+    );
+  }
+
+  return <WaiterRouteInnerConnected tenantId={tenantId} />;
+}
+
+function WaiterRouteInnerConnected({ tenantId }: { tenantId?: string }) {
   const { data, clockOffset, canMutate, currentWaiter } = useFirebase();
   const { tables, comandas, orders, menu, isCashRegisterOpen, pizzariaConfig, shiftStartedAt } = data;
   const [isApproved, setIsApproved] = useState(false);
