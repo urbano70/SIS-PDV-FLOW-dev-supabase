@@ -8671,10 +8671,13 @@ export default function Dashboard({
                           setXmlEmailLoading(true);
                           setXmlEmailResult(null);
                           try {
-                            const { data, error } = await supabase.functions.invoke('fiscal-xml-email', {
-                              body: { year: Number(xmlLoteAno), month: Number(xmlLoteMes), recipient },
+                            const r = await adminFetch('/api/fiscal/xml-email', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ tenant: tenantId, year: Number(xmlLoteAno), month: Number(xmlLoteMes), recipient }),
                             });
-                            if (error || !data?.ok) throw new Error(data?.error || error?.message || 'Envio não configurado.');
+                            const data = await r.json().catch(() => ({})) as any;
+                            if (!r.ok || !data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
                             setXmlEmailResult({ recipient: data.recipient, missing: Number(data.missing || 0) });
                             toast.success('ZIP enviado ao contador.', { description: data.missing ? 'O manifesto informa registros sem XML.' : undefined });
                           } catch (e: any) {

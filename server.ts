@@ -6341,6 +6341,137 @@ Enviado via FechaConta · fechaconta.app
     return res.send(Buffer.from(exportZip.bytes));
   });
 
+  // POST /api/fiscal/xml-email — envia ZIP do mês por e-mail via Resend
+  // Body: { tenant, year, month, recipient }
+  app.post("/api/fiscal/xml-email", express.json({ limit: '1kb' }), async (req, res) => {
+    const { tenant, year, month, recipient } = req.body || {};
+    if (!await requireAdminHttp(req, res, [tenant])) return;
+    if (!tenant || !year || !month || !recipient) return res.status(400).json({ error: 'tenant, year, month e recipient são obrigatórios' });
+    if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+
+    const EMAIL_RE = /^[^\s@<>(),;:\\"']+@[^\s@<>(),;:\"']+\.[^\s@<>(),;:\"']+$/;
+    const recipientTrimmed = String(recipient).trim().toLowerCase();
+    if (recipientTrimmed.length > 254 || !EMAIL_RE.test(recipientTrimmed))
+      return res.status(400).json({ error: 'Informe um e-mail de contador válido.' });
+
+    const anoN = Number(year);
+    const mesN = Number(month);
+    let window: ReturnType<typeof fiscalMonthWindow>;
+    try { window = fiscalMonthWindow(anoN, mesN); }
+    catch (error: any) { return res.status(400).json({ error: error.message }); }
+
+    let notes: any[];
+    try {
+      notes = await readTenantRows({
+        resource: 'fiscal_notes',
+        fetchPage: async (from, to) => {
+          const { data, error } = await db!.from('fiscal_notes')
+            .select('id,chave_acesso,xml_assinado,xml_proc_nfe,modelo,ambiente,status,autorizado_em,created_at')
+            .eq('tenant_id', tenant)
+            .order('created_at', { ascending: true })
+            .range(from, to);
+          if (error) throw error;
+          return data || [];
+        },
+        hasAdditionalRow: async (offset) => {
+          const { data, error } = await db!.from('fiscal_notes')
+            .select('id')
+            .eq('tenant_id', tenant)
+            .order('created_at', { ascending: true })
+            .range(offset, offset);
+          if (error) throw error;
+          return Boolean(data?.length);
+        },
+      });
+    } catch (error) {
+      if (error instanceof FiscalExportPaginationLimitError)
+        return res.status(413).json({ error: error.message });
+      return res.status(500).json({ error: 'Não foi possível ler os documentos fiscais.' });
+    }
+
+    let events: any[];
+    try {
+      events = await readTenantRows({
+        resource: 'fiscal_note_events',
+        fetchPage: async (from, to) => {
+          const { data, error } = await db!.from('fiscal_note_events')
+            .select('id,fiscal_note_id,chave_acesso,tp_evento,status,protocolo,dh_evento,xml_evento,created_at')
+            .eq('tenant_id', tenant)
+            .or(`and(dh_evento.gte.${window.start.toISOString()},dh_evento.lt.${window.end.toISOString()}),and(dh_evento.is.null,created_at.gte.${window.start.toISOString()},created_at.lt.${window.end.toISOString()})`)
+            .order('dh_evento', { ascending: true })
+            .range(from, to);
+          if (error) throw error;
+          return data || [];
+        },
+        hasAdditionalRow: async (offset) => {
+          const { data, error } = await db!.from('fiscal_note_events')
+            .select('id')
+            .eq('tenant_id', tenant)
+            .or(`and(dh_evento.gte.${window.start.toISOString()},dh_evento.lt.${window.end.toISOString()}),and(dh_evento.is.null,created_at.gte.${window.start.toISOString()},created_at.lt.${window.end.toISOString()})`)
+            .order('dh_evento', { ascending: true })
+            .range(offset, offset);
+          if (error) throw error;
+          return Boolean(data?.length);
+        },
+      });
+    } catch (error) {
+      if (error instanceof FiscalExportPaginationLimitError)
+        return res.status(413).json({ error: error.message });
+      return res.status(503).json({ error: 'Migração fiscal de eventos pendente; aplique 20261123_fiscal_xml_export.sql.' });
+    }
+
+    const selection = selectMonthlyFiscalExport(notes, events, anoN, mesN);
+    if (selection.notes.length === 0)
+      return res.status(404).json({ error: `Nenhum documento fiscal encontrado para ${String(mesN).padStart(2,'0')}/${anoN}` });
+
+    let exportZip: ReturnType<typeof buildFiscalXmlZip>;
+    try { exportZip = buildFiscalXmlZip(selection); }
+    catch (error: any) {
+      const message = error?.message || 'Não foi possível gerar o ZIP fiscal.';
+      return res.status(message.includes('limite seguro') ? 413 : 404).json({ error: message });
+    }
+
+    const resendKey = process.env.RESEND_API_KEY;
+    if (!resendKey) return res.status(503).json({ error: 'Envio não configurado: RESEND_API_KEY ausente no servidor.' });
+    const from = process.env.RESEND_FROM || 'FechaConta <noreply@fechaconta.app>';
+    const zipName = fiscalExportZipName(anoN, mesN);
+    const zipBase64 = Buffer.from(exportZip.bytes).toString('base64');
+
+    try {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${resendKey}` },
+        body: JSON.stringify({
+          from,
+          to: [recipientTrimmed],
+          subject: `XMLs fiscais — ${String(mesN).padStart(2, '0')}/${anoN}`,
+          text: `Exportação fiscal mensal do período ${String(mesN).padStart(2, '0')}/${anoN}. Registros sem XML são informados no manifesto do ZIP.`,
+          attachments: [{ filename: zipName, content: zipBase64 }],
+        }),
+      });
+      if (!r.ok) {
+        const payload = await r.json().catch(() => ({})) as any;
+        const detail = payload?.message || payload?.error || `HTTP ${r.status}`;
+        console.error('[fiscal-xml-email] Resend error:', detail);
+        return res.status(502).json({ error: `Provedor de e-mail recusou o envio: ${detail}` });
+      }
+      const payload = await r.json().catch(() => ({})) as any;
+      console.log(`[fiscal-xml-email] enviado para ${recipientTrimmed} id=${payload?.id}`);
+      return res.json({
+        ok: true,
+        recipient: recipientTrimmed,
+        year: anoN,
+        month: mesN,
+        notes: selection.notes.length,
+        events: selection.events.length,
+        missing: exportZip.missing.length,
+      });
+    } catch (e: any) {
+      console.error('[fiscal-xml-email] exception:', e.message);
+      return res.status(500).json({ error: `Erro de conexão com provedor de e-mail: ${e.message}` });
+    }
+  });
+
   // GET /api/fiscal/consultar/:chaveAcesso
   app.get("/api/fiscal/consultar/:chaveAcesso", async (req, res) => {
     const { chaveAcesso } = req.params;
