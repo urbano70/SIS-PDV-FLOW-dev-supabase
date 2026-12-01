@@ -93,6 +93,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const alertedIdleRef = useRef<Set<string>>(new Set());
   const waiterSnoozeRef = useRef<Map<string, number>>(new Map());
   const alertCheckCbRef = useRef<() => void>(() => {});
+  const alertSeedDoneRef = useRef(false);
 
   useEffect(() => {
     const AudioCtx: typeof AudioContext = window.AudioContext || (window as any).webkitAudioContext;
@@ -118,6 +119,40 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       ctx.close().catch(() => {});
     };
   }, []);
+
+  // Seed dos refs na primeira vez que orders chegar — evita re-alertar itens antigos após atualização do app
+  useEffect(() => {
+    if (alertSeedDoneRef.current || orders.length === 0) return;
+    alertSeedDoneRef.current = true;
+    if (!pizzariaConfig?.alertModeEnabled) return;
+    const now = Date.now();
+    const red = (pizzariaConfig.redMinutes ?? 30) * 60_000;
+    const idleMs = (pizzariaConfig.inactivityMinutes ?? 30) * 60_000;
+    for (const order of orders) {
+      for (const item of (order.items ?? [])) {
+        if (item.removed || item.paid || !item.timestamp) continue;
+        if (item.type !== 'pizzas' && item.type !== 'lanches') continue;
+        if (now - new Date(item.timestamp).getTime() >= red) {
+          alertedItemsRef.current.add(`${order.id}:${item.id}`);
+        }
+      }
+    }
+    const tableLastActivity = new Map<string, number>();
+    for (const order of orders) {
+      if (order.status === 'finalizada') continue;
+      const tableKey = order.isComanda ? `c_${order.tableId}` : `t_${order.tableId}`;
+      let lastAct = new Date(order.timestamp).getTime();
+      for (const item of (order.items ?? [])) {
+        const t = item.timestamp ? new Date(item.timestamp).getTime() : 0;
+        if (t > lastAct) lastAct = t;
+      }
+      const prev = tableLastActivity.get(tableKey) ?? 0;
+      if (lastAct > prev) tableLastActivity.set(tableKey, lastAct);
+    }
+    for (const [tableKey, lastAct] of tableLastActivity) {
+      if (now - lastAct >= idleMs) alertedIdleRef.current.add(tableKey);
+    }
+  }, [orders, pizzariaConfig]);
 
   // Atualiza callback a cada render para ter closure fresca de orders/pizzariaConfig
   useEffect(() => {
