@@ -84,10 +84,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const [activeAlertTables, setActiveAlertTables] = useState<Map<string, { alertId: string; type: 'item_exceeded' | 'table_idle'; message: string; tableId: number; isComanda: boolean }>>(new Map());
   const [alertModal, setAlertModal] = useState<{ key: string; alertId: string; type: 'item_exceeded' | 'table_idle'; message: string; tableId: number; isComanda: boolean } | null>(null);
   const alertVibIntervalsRef = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
-  // AudioContext compartilhado — criado no mount, desbloqueado no primeiro toque
-  const alertCtxRef = useRef<AudioContext | null>(null);
-  const alertBufferRef = useRef<AudioBuffer | null>(null);
-  const alertSourcesRef = useRef<Map<string, AudioBufferSourceNode>>(new Map());
+  // HTMLAudioElement com priming — tocado mudo no primeiro toque, depois pode tocar sem gesto
+  const alertAudioRef = useRef<HTMLAudioElement | null>(null);
+  const alertActiveKeysRef = useRef<Set<string>>(new Set());
   // Detecção local — não depende do Dashboard estar aberto
   const alertedItemsRef = useRef<Set<string>>(new Set());
   const alertedIdleRef = useRef<Set<string>>(new Set());
@@ -96,27 +95,28 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const alertSeedDoneRef = useRef(false);
 
   useEffect(() => {
-    const AudioCtx: typeof AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    alertCtxRef.current = ctx;
+    const audio = new Audio('/sounds/alert-mode.wav');
+    audio.loop = true;
+    alertAudioRef.current = audio;
 
-    fetch('/sounds/alert-mode.wav')
-      .then(r => r.arrayBuffer())
-      .then(buf => ctx.decodeAudioData(buf))
-      .then(decoded => { alertBufferRef.current = decoded; })
-      .catch(() => {});
-
-    const resume = () => { ctx.resume().catch(() => {}); };
-    document.addEventListener('touchstart', resume, { passive: true });
-    document.addEventListener('pointerdown', resume, { passive: true });
-    document.addEventListener('click', resume);
+    // Priming: toca mudo e pausa imediatamente no primeiro gesto
+    // Isso "desbloquia" o elemento para tocar sem gesto em qualquer momento futuro
+    let primed = false;
+    const prime = () => {
+      if (primed) return;
+      primed = true;
+      audio.muted = true;
+      audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => {});
+    };
+    document.addEventListener('touchstart', prime, { passive: true });
+    document.addEventListener('pointerdown', prime, { passive: true });
+    document.addEventListener('click', prime);
 
     return () => {
-      document.removeEventListener('touchstart', resume);
-      document.removeEventListener('pointerdown', resume);
-      document.removeEventListener('click', resume);
-      ctx.close().catch(() => {});
+      document.removeEventListener('touchstart', prime);
+      document.removeEventListener('pointerdown', prime);
+      document.removeEventListener('click', prime);
+      audio.pause();
     };
   }, []);
 
@@ -164,13 +164,14 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
 
       const triggerAlert = (tableKey: string, alertId: string, type: 'item_exceeded' | 'table_idle', message: string, tableId: number, isComanda: boolean) => {
         setActiveAlertTables(prev => { const n = new Map(prev); if (!n.has(tableKey)) n.set(tableKey, { alertId, type, message, tableId, isComanda }); return n; });
-        const ctx = alertCtxRef.current; const buf = alertBufferRef.current;
-        if (ctx && buf && !alertSourcesRef.current.has(tableKey)) {
-          ctx.resume().then(() => {
-            if (alertSourcesRef.current.has(tableKey)) return;
-            const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(ctx.destination); src.start(0);
-            alertSourcesRef.current.set(tableKey, src);
-          }).catch(() => {});
+        // Toca som somente se ainda não está tocando; priming garante que play() funciona sem gesto
+        const audio = alertAudioRef.current;
+        if (audio && !alertActiveKeysRef.current.has(tableKey)) {
+          alertActiveKeysRef.current.add(tableKey);
+          if (alertActiveKeysRef.current.size === 1) {
+            audio.currentTime = 0;
+            audio.play().catch(() => {});
+          }
         }
         if (navigator.vibrate && !alertVibIntervalsRef.current.has(tableKey)) {
           navigator.vibrate([300, 150, 300, 150, 300]);
@@ -309,8 +310,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   // ACK: um garçom confirma → todos os devices limpam o alerta
   useEffect(() => {
     const stopAlert = (key: string) => {
-      const src = alertSourcesRef.current.get(key);
-      if (src) { try { src.stop(0); src.disconnect(); } catch {} alertSourcesRef.current.delete(key); }
+      alertActiveKeysRef.current.delete(key);
+      const audio = alertAudioRef.current;
+      if (audio && alertActiveKeysRef.current.size === 0) { audio.pause(); audio.currentTime = 0; }
       const vi = alertVibIntervalsRef.current.get(key);
       if (vi !== undefined) { clearInterval(vi); alertVibIntervalsRef.current.delete(key); }
     };
@@ -329,7 +331,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
     socket.on('alert:ack', handleAck);
     return () => {
       socket.off('alert:ack', handleAck);
-      alertSourcesRef.current.forEach((_, k) => stopAlert(k));
+      alertActiveKeysRef.current.forEach(k => stopAlert(k));
     };
   }, [pizzariaConfig?.inactivityMinutes]);
 
