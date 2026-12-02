@@ -2080,16 +2080,16 @@ export default function Dashboard({
       return allItems.filter((item: any) => {
         const haystack = normalize(item.name + ' ' + (item.ingredients || ''));
         return tokens.every((tok: string) => haystack.includes(tok));
-      });
+      }).sort((a: any, b: any) => a.name.localeCompare(b.name, 'pt-BR'));
     }
     if (!effectiveCat) return [];
     if (selectedSubcategory) {
       const sub = (effectiveCat.subcategories || []).find((s: any) => s.id === selectedSubcategory);
-      return (sub?.items || []).filter((i: any) => i.visible !== false);
+      return [...(sub?.items || []).filter((i: any) => i.visible !== false)].sort((a: any, b: any) => a.name.localeCompare(b.name, 'pt-BR'));
     }
     const directItems = effectiveCat.items.filter((i: any) => i.visible !== false);
     const subItems = (effectiveCat.subcategories || []).filter((s: any) => s.visible !== false && !s.isAdicional).flatMap((s: any) => s.items.filter((i: any) => i.visible !== false));
-    return [...directItems, ...subItems];
+    return [...directItems, ...subItems].sort((a: any, b: any) => a.name.localeCompare(b.name, 'pt-BR'));
   }, [menu, selectedCategory, selectedSubcategory, searchTerm]);
 
   useEffect(() => {
@@ -5682,7 +5682,7 @@ export default function Dashboard({
                           </div>
                           {/* Items in subcategory */}
                           <div className="divide-y divide-[#141414]/5">
-                            {sub.items.map(item => renderItemRow(item, category.name, sub.id))}
+                            {[...sub.items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(item => renderItemRow(item, category.name, sub.id))}
                             {sub.items.length === 0 && (
                               <p className="px-8 py-4 text-sm opacity-40 italic">Nenhum item nesta subcategoria.</p>
                             )}
@@ -5698,7 +5698,7 @@ export default function Dashboard({
                               <span className="text-[10px] font-bold opacity-40 uppercase">Itens sem subcategoria</span>
                             </div>
                           )}
-                          {category.items.map(item => renderItemRow(item, category.name))}
+                          {[...category.items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(item => renderItemRow(item, category.name))}
                         </div>
                       )}
 
