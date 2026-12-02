@@ -2521,6 +2521,12 @@ export default function Dashboard({
     return 'outros';
   };
 
+  useEffect(() => {
+    if (!fiscalPrintChave) return;
+    const t = setTimeout(() => setFiscalPrintChave(null), 30_000);
+    return () => clearTimeout(t);
+  }, [fiscalPrintChave]);
+
   const autoPrintNfce = (chaveAcesso: string) => {
     const pc = printerConfig as any;
     if (!tenantId || !pc.fiscal || pc.fiscal === 'none' || !pc.autoPrintFiscal) return;
@@ -12625,8 +12631,7 @@ export default function Dashboard({
         <iframe
           key={fiscalPrintChave}
           src={`/danfe/${fiscalPrintModelo === '55' ? 'nfe' : 'nfce'}/${fiscalPrintChave}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`}
-          style={{ position: 'fixed', right: 0, bottom: 0, width: 0, height: 0, border: 0 }}
-          onLoad={() => setFiscalPrintChave(null)}
+          style={{ position: 'fixed', right: 0, bottom: 0, width: 1, height: 1, border: 0, opacity: 0 }}
         />
       )}
     </div>
