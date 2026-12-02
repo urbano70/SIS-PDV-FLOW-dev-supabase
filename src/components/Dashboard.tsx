@@ -9968,15 +9968,13 @@ export default function Dashboard({
                                 <span className="text-[9px] font-bold uppercase text-green-700">NFC-e Emitida</span>
                               </div>
                               <div className="flex gap-2">
-                                <a
-                                  href={`/danfe/nfce/${notaAutorizada.chave_acesso}?tenant=${encodeURIComponent(tenantId || '')}&autoprint=1`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
+                                <button
+                                  onClick={() => setFiscalPrintChave(notaAutorizada.chave_acesso)}
                                   className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[10px] font-bold uppercase transition-colors"
                                 >
                                   <FileText size={11} />
                                   Imprimir NFC-e
-                                </a>
+                                </button>
                                 <button
                                   onClick={() => reprintOrder(order)}
                                   className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl border border-[#141414]/20 hover:bg-gray-50 text-[#141414] text-[10px] font-bold uppercase transition-colors"
