@@ -21,6 +21,7 @@ import { TesteDeForgo } from './TesteDeForgo';
 import { getPizzaKitchenDetails } from '../lib/pizzaKitchenDetails';
 import { getDrinkProductionDetails } from '../lib/drinkPrintDetails';
 import { adminFetch, downloadAdminFile, fetchWithAdminAuth } from '../lib/admin-http';
+import { extrairDadosDanfe, type DadosDanfe } from '../lib/fiscal/danfe-nfce';
 import {
   createOrderRequestId,
   orderCommandMessage,
@@ -410,6 +411,122 @@ function buildEscPosKitchenTicket(
   // Corte parcial
   push(0x1D, 0x56, 0x41, 0x03);
 
+  return b;
+}
+
+function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): number[] {
+  const wide = paperWidth === '80mm';
+  const lineLen = wide ? 42 : 28;
+  const b: number[] = [];
+  const push = (...bytes: number[]) => b.push(...bytes);
+  const lf = () => push(0x0A);
+  const text = (s: string) => push(...escStr(s));
+  const dline = () => { push(0x1B, 0x61, 0x01); text('-'.repeat(lineLen)); lf(); push(0x1B, 0x61, 0x00); };
+  const BRL = (v: number) => 'R$ ' + v.toFixed(2).replace('.', ',');
+  const rAlign = (left: string, right: string) => {
+    const sp = lineLen - left.length - right.length;
+    return left + ' '.repeat(Math.max(1, sp)) + right;
+  };
+
+  push(0x1B, 0x40); // Init
+
+  // Cabeçalho (centralizado)
+  push(0x1B, 0x61, 0x01);
+  push(0x1B, 0x45, 0x01); text(d.razaoSocial.toUpperCase()); lf(); push(0x1B, 0x45, 0x00);
+  if (d.nomeFantasia) { text(d.nomeFantasia); lf(); }
+  text('CNPJ: ' + d.cnpjFormatado + '  IE: ' + d.ie); lf();
+  text(d.logradouro + ', ' + d.numero); lf();
+  text(d.bairro + ' - ' + d.municipio + '/' + d.uf); lf();
+  if (d.telefone) { text('FONE: ' + d.telefone); lf(); }
+  if (d.ambiente === 'homologacao') {
+    push(0x1B, 0x45, 0x01); text('*** SEM VALOR FISCAL - HOMOLOGACAO ***'); lf(); push(0x1B, 0x45, 0x00);
+  }
+  if (d.contingencia) {
+    push(0x1B, 0x45, 0x01); text('*** EMITIDA EM CONTINGENCIA ***'); lf(); push(0x1B, 0x45, 0x00);
+  }
+  dline();
+  push(0x1B, 0x45, 0x01);
+  text('DOCUMENTO AUXILIAR DA NFC-e'); lf();
+  text('NOTA FISCAL CONSUMIDOR ELETRONICA'); lf();
+  push(0x1B, 0x45, 0x00);
+  dline();
+
+  // Identificação
+  push(0x1B, 0x61, 0x00);
+  text('No. ' + String(d.nroNota).padStart(9, '0') + '  Serie ' + d.serie.padStart(3, '0')); lf();
+  text('Emissao: ' + d.dhEmissao); lf();
+  if (d.mesa) { text('Mesa: ' + d.mesa); lf(); }
+  dline();
+
+  // Itens
+  push(0x1B, 0x61, 0x01);
+  push(0x1B, 0x45, 0x01); text('ITENS'); lf(); push(0x1B, 0x45, 0x00);
+  push(0x1B, 0x61, 0x00);
+  dline();
+  d.itens.forEach(item => {
+    const header = String(item.seq).padStart(2, '0') + ' ' + item.descricao;
+    wordWrap(header, lineLen).forEach((l, i) => { text(i === 0 ? l : '   ' + l); lf(); });
+    const qtyStr = '   ' + item.quantidade + ' ' + item.unidade + ' x ' + BRL(item.valorUnitario);
+    text(rAlign(qtyStr, BRL(item.valorTotal))); lf();
+  });
+  dline();
+
+  // Totais
+  text(rAlign('Total Bruto:', BRL(d.totalProdutos))); lf();
+  if (d.desconto > 0) { text(rAlign('Descontos:', '-' + BRL(d.desconto))); lf(); }
+  push(0x1B, 0x45, 0x01); text(rAlign('TOTAL:', BRL(d.totalNota))); lf(); push(0x1B, 0x45, 0x00);
+  dline();
+
+  // Pagamentos
+  push(0x1B, 0x45, 0x01); text('FORMA DE PAGAMENTO'); lf(); push(0x1B, 0x45, 0x00);
+  d.pagamentos.forEach(p => { text(rAlign(p.descricao, BRL(p.valor))); lf(); });
+  if (d.troco > 0) { text(rAlign('Troco:', BRL(d.troco))); lf(); }
+  dline();
+
+  // Consumidor
+  if (d.cpfConsumidor || d.cnpjConsumidor || d.xNomeConsumidor) {
+    if (d.cpfConsumidor) { text('CPF: ' + d.cpfConsumidor); lf(); }
+    else if (d.cnpjConsumidor) { text('CNPJ: ' + d.cnpjConsumidor); lf(); }
+    if (d.xNomeConsumidor) { text('Nome: ' + d.xNomeConsumidor); lf(); }
+    dline();
+  }
+
+  // Protocolo
+  push(0x1B, 0x61, 0x01);
+  if (d.protocolo) {
+    push(0x1B, 0x45, 0x01); text('PROTOCOLO DE AUTORIZACAO'); lf(); push(0x1B, 0x45, 0x00);
+    text(d.protocolo); lf();
+    if (d.dhProtocolo) { text(d.dhProtocolo); lf(); }
+  }
+  dline();
+
+  // Chave de acesso
+  push(0x1B, 0x45, 0x01); text('CHAVE DE ACESSO'); lf(); push(0x1B, 0x45, 0x00);
+  wordWrap(d.chaveAcessoFormatada, lineLen).forEach(l => { text(l); lf(); });
+  lf();
+
+  // QR Code via ESC/POS
+  const qrUrl = d.qrCodeUrl || d.urlConsulta;
+  if (qrUrl) {
+    const qrBytes = Array.from(qrUrl).map(c => c.charCodeAt(0));
+    const storeLen = qrBytes.length + 3;
+    const pL = storeLen & 0xFF;
+    const pH = (storeLen >> 8) & 0xFF;
+    push(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00); // model 2
+    push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, wide ? 6 : 4); // size
+    push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30); // err corr L
+    push(0x1D, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30, ...qrBytes); // store
+    push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30); // print
+    lf();
+  }
+  if (d.urlConsulta) {
+    push(0x1B, 0x45, 0x01); text('Consulte em:'); lf(); push(0x1B, 0x45, 0x00);
+    wordWrap(d.urlConsulta, lineLen).forEach(l => { text(l); lf(); });
+  }
+
+  push(0x1B, 0x61, 0x00);
+  push(0x0A, 0x0A, 0x0A, 0x0A);
+  push(0x1D, 0x56, 0x41, 0x00); // corte total
   return b;
 }
 
@@ -1202,8 +1319,6 @@ export default function Dashboard({
   // e não deve limpar os convidados selecionados
   const admOpeningSubModal = React.useRef(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
-  const [fiscalPrintChave, setFiscalPrintChave] = useState<string | null>(null);
-  const [fiscalPrintModelo, setFiscalPrintModelo] = useState<'55' | '65'>('65');
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [targetTableId, setTargetTableId] = useState<number | null>(null);
@@ -2521,16 +2636,34 @@ export default function Dashboard({
     return 'outros';
   };
 
-  useEffect(() => {
-    if (!fiscalPrintChave) return;
-    const t = setTimeout(() => setFiscalPrintChave(null), 30_000);
-    return () => clearTimeout(t);
-  }, [fiscalPrintChave]);
+  const printDanfeFiscal = async (chaveAcesso: string, modelo: '55' | '65' = '65') => {
+    if (!tenantId) return;
+    const pc = printerConfig as any;
+    const fiscalPrinterName = pc.fiscal;
+    const fiscalPrinter = fiscalPrinterName && fiscalPrinterName !== 'none'
+      ? (printerConfig.registeredPrinters || []).find((p: any) => p.name === fiscalPrinterName)
+      : null;
+    if (!fiscalPrinter || modelo !== '65') {
+      window.open(`/danfe/${modelo === '55' ? 'nfe' : 'nfce'}/${chaveAcesso}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`, '_blank');
+      return;
+    }
+    try {
+      const r = await adminFetch(`/api/fiscal/danfe/${chaveAcesso}?tenant=${encodeURIComponent(tenantId)}`);
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      const dados = extrairDadosDanfe(d.intencao);
+      const data = buildEscPosDanfe(dados);
+      if (fiscalPrinter.ip) emitPrint({ ip: fiscalPrinter.ip, port: fiscalPrinter.port || 9100, data });
+      else emitPrint({ localName: fiscalPrinter.name, data });
+    } catch (e: any) {
+      toast.error('Erro ao imprimir NFC-e: ' + (e.message || 'Erro desconhecido'));
+    }
+  };
 
   const autoPrintNfce = (chaveAcesso: string) => {
     const pc = printerConfig as any;
     if (!tenantId || !pc.fiscal || pc.fiscal === 'none' || !pc.autoPrintFiscal) return;
-    setFiscalPrintChave(chaveAcesso);
+    printDanfeFiscal(chaveAcesso, '65');
   };
 
   const emitirNfceAuto = async (orderId: string | number, payMethod: string, cpf?: string, consolidarItem?: any, valorOverride?: number) => {
@@ -4928,7 +5061,7 @@ export default function Dashboard({
                                       )}
                                       {nota?.chave_acesso && (
                                         <button
-                                          onClick={() => { setFiscalPrintModelo(nota.modelo === '55' ? '55' : '65'); setFiscalPrintChave(nota.chave_acesso); }}
+                                          onClick={() => printDanfeFiscal(nota.chave_acesso, nota.modelo === '55' ? '55' : '65')}
                                           className="text-[9px] font-bold text-[#141414]/50 hover:text-[#141414] underline underline-offset-2 transition-colors"
                                         >
                                           Reimprimir
@@ -9974,7 +10107,7 @@ export default function Dashboard({
                               </div>
                               <div className="flex gap-2">
                                 <button
-                                  onClick={() => setFiscalPrintChave(notaAutorizada.chave_acesso)}
+                                  onClick={() => printDanfeFiscal(notaAutorizada.chave_acesso, '65')}
                                   className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-[10px] font-bold uppercase transition-colors"
                                 >
                                   <FileText size={11} />
@@ -12626,14 +12759,6 @@ export default function Dashboard({
         </div>
       )}
 
-      {/* Impressão fiscal NFC-e / NF-e via iframe (evita bloqueio de popup) */}
-      {fiscalPrintChave && tenantId && (
-        <iframe
-          key={fiscalPrintChave}
-          src={`/danfe/${fiscalPrintModelo === '55' ? 'nfe' : 'nfce'}/${fiscalPrintChave}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`}
-          style={{ position: 'fixed', right: 0, bottom: 0, width: 1, height: 1, border: 0, opacity: 0 }}
-        />
-      )}
     </div>
   );
 }
