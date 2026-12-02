@@ -1202,6 +1202,7 @@ export default function Dashboard({
   // e não deve limpar os convidados selecionados
   const admOpeningSubModal = React.useRef(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [fiscalPrintChave, setFiscalPrintChave] = useState<string | null>(null);
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [targetTableId, setTargetTableId] = useState<number | null>(null);
@@ -2520,8 +2521,9 @@ export default function Dashboard({
   };
 
   const autoPrintNfce = (chaveAcesso: string) => {
-    if (!tenantId || !(printerConfig as any).fiscal || !(printerConfig as any).autoPrintFiscal) return;
-    window.open(`/danfe/nfce/${chaveAcesso}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`, '_blank');
+    const pc = printerConfig as any;
+    if (!tenantId || !pc.fiscal || pc.fiscal === 'none' || !pc.autoPrintFiscal) return;
+    setFiscalPrintChave(chaveAcesso);
   };
 
   const emitirNfceAuto = async (orderId: string | number, payMethod: string, cpf?: string, consolidarItem?: any, valorOverride?: number) => {
@@ -9655,7 +9657,7 @@ export default function Dashboard({
                     String(o.tableId) === String(targetId) &&
                     o.isComanda === isComandaSelected &&
                     o.timestamp && o.timestamp.startsWith(today) &&
-                    o.status === 'finalizada'
+                    (o.status === 'finalizada' || o.status === 'aguardando_baixa')
                   ).reverse();
 
                   if (tableHistory.length === 0) {
@@ -12619,6 +12621,16 @@ export default function Dashboard({
             Versão {__BUILD_ID__.slice(0, 8)} · {__BUILD_TS__}
           </span>
         </div>
+      )}
+
+      {/* Impressão fiscal NFC-e via iframe (evita bloqueio de popup) */}
+      {fiscalPrintChave && tenantId && (
+        <iframe
+          key={fiscalPrintChave}
+          src={`/danfe/nfce/${fiscalPrintChave}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`}
+          style={{ position: 'fixed', right: 0, bottom: 0, width: 0, height: 0, border: 0 }}
+          onLoad={() => setFiscalPrintChave(null)}
+        />
       )}
     </div>
   );
