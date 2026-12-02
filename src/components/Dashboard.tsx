@@ -1203,6 +1203,7 @@ export default function Dashboard({
   const admOpeningSubModal = React.useRef(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [fiscalPrintChave, setFiscalPrintChave] = useState<string | null>(null);
+  const [fiscalPrintModelo, setFiscalPrintModelo] = useState<'55' | '65'>('65');
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [targetTableId, setTargetTableId] = useState<number | null>(null);
@@ -4920,14 +4921,12 @@ export default function Dashboard({
                                         <span className="text-[9px] font-bold uppercase px-2 py-1 rounded-lg bg-gray-100 text-gray-400">Sem NF</span>
                                       )}
                                       {nota?.chave_acesso && (
-                                        <a
-                                          href={`/danfe/${nota.modelo === '55' ? 'nfe' : 'nfce'}/${nota.chave_acesso}?tenant=${encodeURIComponent(tenantId || '')}&autoprint=1`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
+                                        <button
+                                          onClick={() => { setFiscalPrintModelo(nota.modelo === '55' ? '55' : '65'); setFiscalPrintChave(nota.chave_acesso); }}
                                           className="text-[9px] font-bold text-[#141414]/50 hover:text-[#141414] underline underline-offset-2 transition-colors"
                                         >
                                           Reimprimir
-                                        </a>
+                                        </button>
                                       )}
                                     </div>
                                     {tableIsFree && (
@@ -12621,11 +12620,11 @@ export default function Dashboard({
         </div>
       )}
 
-      {/* Impressão fiscal NFC-e via iframe (evita bloqueio de popup) */}
+      {/* Impressão fiscal NFC-e / NF-e via iframe (evita bloqueio de popup) */}
       {fiscalPrintChave && tenantId && (
         <iframe
           key={fiscalPrintChave}
-          src={`/danfe/nfce/${fiscalPrintChave}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`}
+          src={`/danfe/${fiscalPrintModelo === '55' ? 'nfe' : 'nfce'}/${fiscalPrintChave}?tenant=${encodeURIComponent(tenantId)}&autoprint=1`}
           style={{ position: 'fixed', right: 0, bottom: 0, width: 0, height: 0, border: 0 }}
           onLoad={() => setFiscalPrintChave(null)}
         />
