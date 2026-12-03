@@ -1,0 +1,27 @@
+{
+  "name": "FechaConta - Admin",
+  "short_name": "FC Admin",
+  "description": "Painel administrativo FechaConta",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f9f9f9",
+  "theme_color": "#141414",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon-fechaconta.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-fechaconta.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "categories": ["productivity"]
+}
