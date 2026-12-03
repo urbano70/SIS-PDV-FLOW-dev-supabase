@@ -22,6 +22,7 @@ import { getPizzaKitchenDetails } from '../lib/pizzaKitchenDetails';
 import { getDrinkProductionDetails } from '../lib/drinkPrintDetails';
 import { adminFetch, downloadAdminFile, fetchWithAdminAuth } from '../lib/admin-http';
 import { extrairDadosDanfe, type DadosDanfe } from '../lib/fiscal/danfe-nfce';
+import { nfceLogoEscPos } from '../lib/fiscal/nfce-logo-escpos';
 import {
   createOrderRequestId,
   orderCommandMessage,
@@ -436,6 +437,9 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
   push(0x1B, 0x40); // ESC @ Init
   push(0x1B, 0x4D, 0x00); // Font A (maior e mais legível)
   left();
+
+  // === LOGO NFC-e (raster GS v 0, superior esquerda) ===
+  if (wide) push(...nfceLogoEscPos());
 
   // === CABEÇALHO ===
   // Razão social em dupla altura para maior legibilidade
