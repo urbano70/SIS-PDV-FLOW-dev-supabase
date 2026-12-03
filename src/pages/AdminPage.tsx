@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { usePWA } from '../hooks/usePWA';
 import {
   Activity,
   ArrowUpRight,
@@ -1481,6 +1482,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   );
   const selected = filtered.find((t) => t.id === selectedId) || filtered[0];
   const page = sections[mainTab];
+  const { canInstall, install } = usePWA('admin');
   const openTenant = (id: string) => {
     setSearch('');
     setPlan('all');
@@ -1499,6 +1501,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             FechaConta
             <span className="adm-brand-divider" /> <small>Administração</small>
           </div>
+          {canInstall && (
+            <button className="adm-exit" onClick={install} title="Instalar como app">
+              Instalar app
+            </button>
+          )}
           <button className="adm-exit" onClick={onLogout}>
             <LogOut size={16} />
             Sair
