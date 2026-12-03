@@ -416,96 +416,123 @@ function buildEscPosKitchenTicket(
 
 function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): number[] {
   const wide = paperWidth === '80mm';
-  const lineLen = wide ? 42 : 28;
+  const lineLen = wide ? 42 : 32;
   const b: number[] = [];
   const push = (...bytes: number[]) => b.push(...bytes);
   const lf = () => push(0x0A);
   const text = (s: string) => push(...escStr(s));
-  const dline = () => { push(0x1B, 0x61, 0x01); text('-'.repeat(lineLen)); lf(); push(0x1B, 0x61, 0x00); };
-  const BRL = (v: number) => 'R$ ' + v.toFixed(2).replace('.', ',');
-  const rAlign = (left: string, right: string) => {
-    const sp = lineLen - left.length - right.length;
-    return left + ' '.repeat(Math.max(1, sp)) + right;
+  const center = () => push(0x1B, 0x61, 0x01);
+  const left = () => push(0x1B, 0x61, 0x00);
+  const bold = (on: boolean) => push(0x1B, 0x45, on ? 0x01 : 0x00);
+  const dline = () => { center(); text('-'.repeat(lineLen)); lf(); left(); };
+  const val = (v: number) => v.toFixed(2).replace('.', ',');
+  const rAlign = (l: string, r: string) => {
+    const sp = lineLen - l.length - r.length;
+    return l + ' '.repeat(Math.max(1, sp)) + r;
   };
 
-  push(0x1B, 0x40); // Init
+  push(0x1B, 0x40); // ESC @ Init
+  left();
 
-  // Cabeçalho (centralizado)
-  push(0x1B, 0x61, 0x01);
-  push(0x1B, 0x45, 0x01); text(d.razaoSocial.toUpperCase()); lf(); push(0x1B, 0x45, 0x00);
-  if (d.nomeFantasia) { text(d.nomeFantasia); lf(); }
-  text('CNPJ: ' + d.cnpjFormatado + '  IE: ' + d.ie); lf();
-  text(d.logradouro + ', ' + d.numero); lf();
-  text(d.bairro + ' - ' + d.municipio + '/' + d.uf); lf();
+  // === CABEÇALHO ===
+  text(d.razaoSocial.toUpperCase()); lf();
+  if (d.nomeFantasia) { text(d.nomeFantasia.toUpperCase()); lf(); }
+  text('CNPJ: ' + d.cnpjFormatado + ' IE: ' + d.ie); lf();
   if (d.telefone) { text('FONE: ' + d.telefone); lf(); }
+  text(d.logradouro + ', ' + d.numero); lf();
+  text(d.bairro + ', ' + d.municipio + ', ' + d.uf); lf();
+
+  // Título (centralizado)
+  center();
+  text('Documento Auxiliar da Nota Fiscal de'); lf();
+  text('Consumidor Eletronica'); lf();
+
+  // Mesa (centralizado, negrito)
+  if (d.mesa) { bold(true); text('MESAS ' + d.mesa); lf(); bold(false); }
+
+  // Homologação
   if (d.ambiente === 'homologacao') {
-    push(0x1B, 0x45, 0x01); text('*** SEM VALOR FISCAL - HOMOLOGACAO ***'); lf(); push(0x1B, 0x45, 0x00);
+    bold(true); text('*** SEM VALOR FISCAL - HOMOLOGACAO ***'); lf(); bold(false);
   }
-  if (d.contingencia) {
-    push(0x1B, 0x45, 0x01); text('*** EMITIDA EM CONTINGENCIA ***'); lf(); push(0x1B, 0x45, 0x00);
-  }
-  dline();
-  push(0x1B, 0x45, 0x01);
-  text('DOCUMENTO AUXILIAR DA NFC-e'); lf();
-  text('NOTA FISCAL CONSUMIDOR ELETRONICA'); lf();
-  push(0x1B, 0x45, 0x00);
+
   dline();
 
-  // Identificação
-  push(0x1B, 0x61, 0x00);
-  text('No. ' + String(d.nroNota).padStart(9, '0') + '  Serie ' + d.serie.padStart(3, '0')); lf();
-  text('Emissao: ' + d.dhEmissao); lf();
-  if (d.mesa) { text('Mesa: ' + d.mesa); lf(); }
+  // === HEADER DOS ITENS ===
+  left();
+  text(wide ? 'Cod|Descric |Qtde|Un|Vl.Unit |Vl.Total' : 'Cod|Descric|Qtd|Un|Vl.Un|Total'); lf();
   dline();
 
-  // Itens
-  push(0x1B, 0x61, 0x01);
-  push(0x1B, 0x45, 0x01); text('ITENS'); lf(); push(0x1B, 0x45, 0x00);
-  push(0x1B, 0x61, 0x00);
-  dline();
+  // === ITENS ===
+  left();
   d.itens.forEach(item => {
-    const header = String(item.seq).padStart(2, '0') + ' ' + item.descricao;
-    wordWrap(header, lineLen).forEach((l, i) => { text(i === 0 ? l : '   ' + l); lf(); });
-    const qtyStr = '   ' + item.quantidade + ' ' + item.unidade + ' x ' + BRL(item.valorUnitario);
-    text(rAlign(qtyStr, BRL(item.valorTotal))); lf();
+    // Código + Descrição com wrap
+    const descLine = item.codigo + ' ' + item.descricao.toUpperCase();
+    wordWrap(descLine, lineLen).forEach((l, i) => { text(i === 0 ? l : '   ' + l); lf(); });
+    // Linha de quantidade direita: "   qty un   vlunit   vltotal"
+    const qtyStr = item.quantidade.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3 })
+      + ' ' + item.unidade.padEnd(3)
+      + '  ' + val(item.valorUnitario).padStart(7)
+      + '  ' + val(item.valorTotal).padStart(7);
+    text(qtyStr.padStart(lineLen)); lf();
   });
+
   dline();
 
-  // Totais
-  text(rAlign('Total Bruto:', BRL(d.totalProdutos))); lf();
-  if (d.desconto > 0) { text(rAlign('Descontos:', '-' + BRL(d.desconto))); lf(); }
-  push(0x1B, 0x45, 0x01); text(rAlign('TOTAL:', BRL(d.totalNota))); lf(); push(0x1B, 0x45, 0x00);
+  // === TOTAIS ===
+  left();
+  text(rAlign('Qtde. total de itens', String(d.itens.length))); lf();
+  if (d.desconto > 0) { text(rAlign('Desconto:', '-' + val(d.desconto))); lf(); }
+  center();
+  bold(true); text('VALOR TOTAL R$ ' + val(d.totalNota)); lf(); bold(false);
+  left();
+
+  // === PAGAMENTOS ===
+  text(rAlign('FORMA PAGAMENTO', 'VALOR PAGO')); lf();
+  d.pagamentos.forEach(p => { text(rAlign(p.descricao, val(p.valor))); lf(); });
+  if (d.troco > 0) { text(rAlign('Troco:', val(d.troco))); lf(); }
+
+  // === CONSULTA / CHAVE DE ACESSO ===
+  center();
+  text('Consulte pela Chave de Acesso em'); lf();
+  const consultUrl = d.urlConsulta || d.qrCodeUrl;
+  if (consultUrl) {
+    wordWrap(consultUrl, lineLen).forEach(l => { text(l); lf(); });
+  }
+  wordWrap(d.chaveAcessoFormatada, lineLen).forEach(l => { text(l); lf(); });
+
+  // === IDENTIFICAÇÃO NFC-e ===
+  left();
+  text('NFC-e n\xBA ' + d.nroNota + ' Serie ' + d.serie + ' ' + d.dhEmissao); lf();
+
+  // Protocolo (se autorizado)
+  if (d.protocolo) {
+    center();
+    text('Protocolo: ' + d.protocolo); lf();
+    if (d.dhProtocolo) { text(d.dhProtocolo); lf(); }
+    left();
+  }
+
+  // Contingência
+  if (d.contingencia) {
+    center();
+    bold(true); text('EMITIDA EM CONTINGENCIA'); lf(); bold(false);
+    text('Pendente de autorizacao'); lf();
+    left();
+  }
+
   dline();
 
-  // Pagamentos
-  push(0x1B, 0x45, 0x01); text('FORMA DE PAGAMENTO'); lf(); push(0x1B, 0x45, 0x00);
-  d.pagamentos.forEach(p => { text(rAlign(p.descricao, BRL(p.valor))); lf(); });
-  if (d.troco > 0) { text(rAlign('Troco:', BRL(d.troco))); lf(); }
-  dline();
-
-  // Consumidor
+  // === CONSUMIDOR ===
+  center();
   if (d.cpfConsumidor || d.cnpjConsumidor || d.xNomeConsumidor) {
+    if (d.xNomeConsumidor) { text(d.xNomeConsumidor.toUpperCase()); lf(); }
     if (d.cpfConsumidor) { text('CPF: ' + d.cpfConsumidor); lf(); }
     else if (d.cnpjConsumidor) { text('CNPJ: ' + d.cnpjConsumidor); lf(); }
-    if (d.xNomeConsumidor) { text('Nome: ' + d.xNomeConsumidor); lf(); }
-    dline();
+  } else {
+    text('CONSUMIDOR NAO IDENTIFICADO'); lf();
   }
 
-  // Protocolo
-  push(0x1B, 0x61, 0x01);
-  if (d.protocolo) {
-    push(0x1B, 0x45, 0x01); text('PROTOCOLO DE AUTORIZACAO'); lf(); push(0x1B, 0x45, 0x00);
-    text(d.protocolo); lf();
-    if (d.dhProtocolo) { text(d.dhProtocolo); lf(); }
-  }
-  dline();
-
-  // Chave de acesso
-  push(0x1B, 0x45, 0x01); text('CHAVE DE ACESSO'); lf(); push(0x1B, 0x45, 0x00);
-  wordWrap(d.chaveAcessoFormatada, lineLen).forEach(l => { text(l); lf(); });
-  lf();
-
-  // QR Code via ESC/POS
+  // === QR CODE (ESC/POS GS ( k) ===
   const qrUrl = d.qrCodeUrl || d.urlConsulta;
   if (qrUrl) {
     const qrBytes = Array.from(qrUrl).map(c => c.charCodeAt(0));
@@ -519,12 +546,13 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
     push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30); // print
     lf();
   }
-  if (d.urlConsulta) {
-    push(0x1B, 0x45, 0x01); text('Consulte em:'); lf(); push(0x1B, 0x45, 0x00);
-    wordWrap(d.urlConsulta, lineLen).forEach(l => { text(l); lf(); });
+
+  // === TRIBUTOS ===
+  left();
+  if (d.vTotTrib !== undefined && d.vTotTrib > 0) {
+    text('Tributos Totais Incidentes (Lei F) R$ ' + val(d.vTotTrib)); lf();
   }
 
-  push(0x1B, 0x61, 0x00);
   push(0x0A, 0x0A, 0x0A, 0x0A);
   push(0x1D, 0x56, 0x41, 0x00); // corte total
   return b;

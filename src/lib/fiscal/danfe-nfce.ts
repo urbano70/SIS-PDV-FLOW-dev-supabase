@@ -63,6 +63,7 @@ export interface DadosDanfe {
 
   ambiente: 'homologacao' | 'producao';
   observacoes?: string;
+  vTotTrib?: number; // Tributos Totais Incidentes (Lei F)
 }
 
 const TPAG: Record<string, string> = {
@@ -111,6 +112,12 @@ function extrairQrCode(xml?: string): string {
 function extrairUrlConsulta(xml?: string): string {
   if (!xml) return '';
   return xml.match(/<urlChave>([^<]+)<\/urlChave>/)?.[1] ?? '';
+}
+
+function extrairVTotTrib(xml?: string): number | undefined {
+  if (!xml) return undefined;
+  const m = xml.match(/<vTotTrib>([^<]+)<\/vTotTrib>/);
+  return m ? parseFloat(m[1]) : undefined;
 }
 
 function extrairDhEmi(xml?: string): string {
@@ -182,5 +189,6 @@ export function extrairDadosDanfe(intencao: IntencaoFiscal): DadosDanfe {
     urlConsulta: extrairUrlConsulta(intencao.xmlAssinado),
     ambiente:    intencao.ambiente,
     observacoes: intencao.observacoes,
+    vTotTrib:    extrairVTotTrib(intencao.xmlAssinado),
   };
 }
