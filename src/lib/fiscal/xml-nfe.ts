@@ -66,6 +66,12 @@ function xmlItemNFe(item: ItemNota, idx: number, crt: string, ufEmitente?: strin
     ? `<PIS><PISNT><CST>${item.piscofins.cst}</CST></PISNT></PIS><COFINS><COFINSNT><CST>${item.piscofins.cst}</CST></COFINSNT></COFINS>`
     : `<PIS><PISAliq><CST>${item.piscofins.cst}</CST><vBC>${dec(item.valorTotal, 2)}</vBC><pPIS>${dec(item.piscofins.pPIS ?? 0, 4)}</pPIS><vPIS>${dec(item.piscofins.vPIS ?? 0, 2)}</vPIS></PISAliq></PIS><COFINS><COFINSAliq><CST>${item.piscofins.cst}</CST><vBC>${dec(item.valorTotal, 2)}</vBC><pCOFINS>${dec(item.piscofins.pCOFINS ?? 0, 4)}</pCOFINS><vCOFINS>${dec(item.piscofins.vCOFINS ?? 0, 2)}</vCOFINS></COFINSAliq></COFINS>`;
 
+  // Lei 12.741/2012 — tributos totais por item: ICMS (regime normal) + PIS + COFINS
+  const vICMSItem = isSimples ? 0 : item.valorTotal * 0.12;
+  const vPISItem = cstNT ? 0 : (item.piscofins.vPIS ?? 0);
+  const vCOFINSItem = cstNT ? 0 : (item.piscofins.vCOFINS ?? 0);
+  const vTotTribItem = vICMSItem + vPISItem + vCOFINSItem;
+
   return `<det nItem="${nItem}">` +
     `<prod>` +
     `<cProd>${esc(item.codigo)}</cProd>` +
@@ -84,7 +90,7 @@ function xmlItemNFe(item: ItemNota, idx: number, crt: string, ufEmitente?: strin
     `<vUnTrib>${dec(item.valorUnitario, 10)}</vUnTrib>` +
     `<indTot>1</indTot>` +
     `</prod>` +
-    `<imposto><vTotTrib>0.00</vTotTrib>${impostoICMS}${pis}</imposto>` +
+    `<imposto><vTotTrib>${dec(vTotTribItem, 2)}</vTotTrib>${impostoICMS}${pis}</imposto>` +
     `</det>`;
 }
 
@@ -179,6 +185,12 @@ export function gerarXmlNFe(intencao: IntencaoFiscal, opts: OpcoesNFe = {}): str
   const tpAmb = TP_AMB[intencao.ambiente];
   const dhEmi = new Date(new Date().getTime() - 4 * 60 * 60 * 1000).toISOString().split('.')[0] + '-04:00';
   const total = items.reduce((s, i) => s + i.valorTotal, 0);
+  const isSimples = emit.crt === '1' || emit.crt === '2';
+  const vTotTrib = items.reduce((s, it) => {
+    const vICMS = isSimples ? 0 : it.valorTotal * 0.12;
+    const ntPisCof = ['04', '05', '06', '07', '08', '09'].includes(it.piscofins.cst ?? '');
+    return s + vICMS + (ntPisCof ? 0 : (it.piscofins.vPIS ?? 0)) + (ntPisCof ? 0 : (it.piscofins.vCOFINS ?? 0));
+  }, 0);
 
   const natOp  = opts.natOp  ?? 'VENDA DE MERCADORIA';
   const ufDestinatario = intencao.ufDestinatario || intencao.endDestinatario?.uf;
@@ -242,7 +254,7 @@ export function gerarXmlNFe(intencao: IntencaoFiscal, opts: OpcoesNFe = {}): str
     `<vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>` +
     `<vProd>${dec(total, 2)}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc>` +
     `<vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
-    `<vOutro>0.00</vOutro><vNF>${dec(total, 2)}</vNF><vTotTrib>0.00</vTotTrib>` +
+    `<vOutro>0.00</vOutro><vNF>${dec(total, 2)}</vNF><vTotTrib>${dec(vTotTrib, 2)}</vTotTrib>` +
     `</ICMSTot></total>` +
     `<transp><modFrete>9</modFrete></transp>` +
     xmlPagamentosNFe(pagamentos) +
