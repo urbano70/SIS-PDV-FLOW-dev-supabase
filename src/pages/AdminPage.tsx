@@ -240,64 +240,52 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="white"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
+    <div className="adm-login-wrap">
+      <div className="adm-login-box">
+        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+          <div style={{ width: 44, height: 44, background: '#4f46e5', borderRadius: 14, display: 'grid', placeItems: 'center', margin: '0 auto 14px' }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
           </div>
-          <h1 className="text-white text-xl font-bold">Modo Dev</h1>
-          <p className="text-gray-500 text-sm mt-1">FechaConta — Painel Administrativo</p>
+          <h1 style={{ color: '#fff', fontSize: 20, fontWeight: 700, margin: 0 }}>Modo Dev</h1>
+          <p style={{ color: '#6b7280', fontSize: 13, marginTop: 4 }}>FechaConta — Painel Administrativo</p>
         </div>
-        <form onSubmit={handleSubmit} className="bg-[#111] rounded-2xl border border-white/5 p-6 space-y-4">
+        <form onSubmit={handleSubmit} style={{ background: '#111', borderRadius: 16, border: '1px solid rgba(255,255,255,0.06)', padding: '20px 20px 24px', display: 'grid', gap: 14 }}>
           <div>
-            <label className="block text-xs text-gray-400 mb-1 uppercase tracking-wide">Usuário</label>
+            <label style={{ display: 'block', fontSize: 11, color: '#9ca3af', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Usuário</label>
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              autoFocus
+              autoComplete="username"
               required
-              className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
+              style={{ width: '100%', padding: '12px 12px', background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, color: '#fff', fontSize: 16, boxSizing: 'border-box' }}
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-400 mb-1 uppercase tracking-wide">Senha</label>
+            <label style={{ display: 'block', fontSize: 11, color: '#9ca3af', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.07em' }}>Senha</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               required
-              className="w-full px-3 py-2.5 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
+              style={{ width: '100%', padding: '12px 12px', background: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, color: '#fff', fontSize: 16, boxSizing: 'border-box' }}
             />
           </div>
-          {error && <p className="text-red-400 text-xs">{error}</p>}
+          {error && <p style={{ color: '#f87171', fontSize: 13, margin: 0 }}>{error}</p>}
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition-colors"
+            style={{ padding: '13px', background: '#4f46e5', color: '#fff', borderRadius: 10, fontSize: 15, fontWeight: 600, opacity: loading ? 0.5 : 1, marginTop: 2 }}
           >
             {loading ? 'Aguarde…' : 'Entrar'}
           </button>
         </form>
-        <div className="mt-6 text-center">
-          <button
-            type="button"
-            onClick={() => navigate('/login')}
-            className="text-xs text-gray-600 hover:text-gray-400 transition-colors"
-          >
+        <div style={{ marginTop: 20, textAlign: 'center' }}>
+          <button type="button" onClick={() => navigate('/login')} style={{ fontSize: 12, color: '#6b7280' }}>
             ← Voltar ao modo Cliente
           </button>
         </div>

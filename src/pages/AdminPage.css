@@ -660,14 +660,24 @@
     font-size: 14px;
   }
   .adm-top .adm-bound {
-    min-height: 56px;
+    min-height: 52px;
+    gap: 8px;
   }
   .adm-brand {
-    font-size: 19px;
+    font-size: 17px;
     gap: 7px;
+    flex: 1;
+    min-width: 0;
   }
+  .adm-brand-divider,
   .adm-brand small {
-    font-size: 11px;
+    display: none;
+  }
+  .adm-exit {
+    font-size: 12px;
+    gap: 5px;
+    min-height: 40px;
+    white-space: nowrap;
   }
   .adm-nav .adm-bound {
     display: grid;
@@ -692,7 +702,7 @@
     padding: 14px;
   }
   .adm-tenant-list {
-    max-height: 156px;
+    max-height: 38vh;
   }
   .adm-detail-tabs {
     padding-inline: 3px;
@@ -701,7 +711,7 @@
     padding-inline: 8px;
   }
   .adm-detail .overflow-y-auto {
-    max-height: 65vh;
+    max-height: none;
   }
   .adm-plan,
   .adm-metric {
@@ -725,6 +735,21 @@
     margin-inline: 14px;
   }
 }
+/* ── Login ─────────────────────────────────────────────────────────────────── */
+.adm-login-wrap {
+  min-height: 100dvh;
+  background: #0a0a0a;
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(32px, 8vh, 80px) 16px clamp(32px, 6vh, 60px);
+}
+.adm-login-box {
+  width: 100%;
+  max-width: 380px;
+}
+
 .adm-dialog {
   position: fixed;
   inset: 0;
