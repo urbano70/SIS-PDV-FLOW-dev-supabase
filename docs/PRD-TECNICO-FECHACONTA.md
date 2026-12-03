@@ -1077,6 +1077,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Entrada UI.** Configurações → Dados: confirmação de importação, `Exportar`, `Importar`, `Atualizar Cardápio`, `Corrigir Mesas`, `Seed DB`, `Auditoria` [src/components/Dashboard.tsx:L8158-L8235].
 
+**Importação — dois formatos.** O handler detecta automaticamente o formato pelo campo `tabelas`: (1) Formato manual/legado (chaves no nível raiz): `menu`, `stock`, `pizzaFlavors`, `pizzaCrusts`, `stockLog`, `pizzariaConfig`, `printerConfig`, `finEmployees`, `finPayments`, `finExpenses`. (2) Formato servidor — versão 2 (gerado pelo backup automático em `src/lib/backup.ts`): dados em `tabelas.*`; normaliza `menu_item_id`→`menuItemId` e `min_quantity`→`minQuantity`; extrai `pizzariaConfig`, `printerConfig` e `stockLog` de linhas `config` pelo sufixo do `id`; mapeia `pizza_crusts` de `{id,name}` para array de strings. Backups baixados do painel administrativo (formato servidor) são compatíveis com o botão Importar das Configurações [src/components/Dashboard.tsx:L8250].
+
 <a id="ficha-dash-12"></a>
 
 #### DASH-12 — Fiscal: configuração do estabelecimento e coordenação de emissão
