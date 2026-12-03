@@ -63,6 +63,11 @@ export default function DanfeNFCe({ dados, largura = '80mm' }: Props) {
           <div className="alerta-hom">SEM VALOR FISCAL — HOMOLOGAÇÃO</div>
         )}
 
+        {/* ── LOGO NFC-e (superior esquerda) ────────────────── */}
+        <div style={{ marginBottom: 3 }}>
+          <img src="/nfce-logo.png" alt="NFC-e" style={{ height: 28, width: 'auto', display: 'block' }} />
+        </div>
+
         {/* ── CABEÇALHO ─────────────────────────────────────── */}
         <div className="center bold" style={{ fontSize: 10, marginBottom: 1 }}>
           {dados.razaoSocial}
@@ -256,7 +261,7 @@ export default function DanfeNFCe({ dados, largura = '80mm' }: Props) {
 
         {/* ── TRIBUTOS ──────────────────────────────────────── */}
         <div style={{ fontSize: 7, textAlign: 'center', marginTop: 2 }}>
-          Tributos Totais Incidentes (Lei F) R$ 0,00
+          Tributos Totais Incidentes (Lei F) R$ {BRL(dados.vTotTrib ?? 0)}
         </div>
 
         <div style={{ height: 6 }} />
