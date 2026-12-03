@@ -7503,18 +7503,21 @@ Enviado via FechaConta · fechaconta.app
   });
 
   app.post('/api/auth/activate', express.json(), async (req, res) => {
-    const { userId, code } = req.body || {};
-    if (!userId || !code) return res.status(400).json({ error: 'userId e code são obrigatórios' });
+    const { userId, email, code } = req.body || {};
+    if (!code) return res.status(400).json({ error: 'code é obrigatório' });
+    if (!userId && !email) return res.status(400).json({ error: 'userId ou email é obrigatório' });
     if (!db) return res.status(503).json({ error: 'DB não disponível' });
     try {
       const { data: listData, error: listErr } = await (db.auth as any).admin.listUsers({ perPage: 500 });
       if (listErr) return res.status(500).json({ error: listErr.message });
-      const user = (listData?.users || []).find((u: any) => u.id === userId);
+      const user = userId
+        ? (listData?.users || []).find((u: any) => u.id === userId)
+        : (listData?.users || []).find((u: any) => u.email?.toLowerCase() === (email || '').toLowerCase());
       if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
       const storedCode = user.user_metadata?.activation_code;
       if (!storedCode) return res.status(404).json({ error: 'Nenhum código gerado. Contate o administrador.' });
       if (String(storedCode) !== String(code)) return res.status(400).json({ error: 'Código incorreto' });
-      const { error: confirmErr } = await (db.auth as any).admin.updateUserById(userId, {
+      const { error: confirmErr } = await (db.auth as any).admin.updateUserById(user.id, {
         email_confirm: true,
         user_metadata: { activation_code: null },
       });
@@ -7812,6 +7815,55 @@ Enviado via FechaConta · fechaconta.app
       }
     });
 
+
+    app.post('/api/dev/create-user', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { email, password, name, plan } = req.body || {};
+      if (!email || !password || !name)
+        return res.status(400).json({ error: 'email, password e name são obrigatórios' });
+      if (!db) return res.status(503).json({ error: 'DB não disponível' });
+      try {
+        const { data, error: createErr } = await (db.auth as any).admin.createUser({
+          email,
+          password,
+          email_confirm: false,
+          user_metadata: { establishment_name: name, plan: plan || 'free' },
+        });
+        if (createErr) return res.status(400).json({ error: createErr.message });
+        const userId = data.user.id;
+        const code = String(Math.floor(1000 + Math.random() * 9000));
+        const { error: updateErr } = await (db.auth as any).admin.updateUserById(userId, {
+          user_metadata: { activation_code: code },
+        });
+        if (updateErr) return res.status(500).json({ error: updateErr.message });
+        console.log(`[dev-create-user] usuário ${email} criado com código ${code}`);
+        return res.json({ ok: true, userId, code, email });
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
+      }
+    });
+
+    app.post('/api/dev/generate-code', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { userId } = req.body || {};
+      if (!userId) return res.status(400).json({ error: 'userId é obrigatório' });
+      if (!db) return res.status(503).json({ error: 'DB não disponível' });
+      try {
+        const users = await listDevUsers();
+        const user = users.find((u: any) => u.id === userId);
+        if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
+        if (user.email_confirmed_at) return res.status(400).json({ error: 'Usuário já está ativado' });
+        const code = String(Math.floor(1000 + Math.random() * 9000));
+        const { error: updateErr } = await (db.auth as any).admin.updateUserById(userId, {
+          user_metadata: { activation_code: code },
+        });
+        if (updateErr) return res.status(500).json({ error: updateErr.message });
+        console.log(`[dev-generate-code] código ${code} gerado para ${user.email}`);
+        return res.json({ ok: true, code });
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
+      }
+    });
 
     app.get('/api/dev/server', (req, res) => {
       if (!requireDevToken(req, res)) return;

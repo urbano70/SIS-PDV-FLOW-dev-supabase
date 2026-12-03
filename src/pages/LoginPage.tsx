@@ -13,7 +13,7 @@ export default function LoginPage() {
   const isReset = searchParams.get('mode') === 'reset';
   const planParam = searchParams.get('plan'); // 'free' | 'pro'
 
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot' | 'reset'>(
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot' | 'reset' | 'pending' | 'activate'>(
     isReset ? 'reset' : planParam ? 'signup' : 'login'
   );
   const [email, setEmail] = useState(() => localStorage.getItem(REMEMBER_KEY) || '');
@@ -61,23 +61,10 @@ export default function LoginPage() {
         const signUpData = await signUpOwner(email, password, establishmentName, selectedPlan);
         const userId = signUpData?.user?.id;
         if (!userId) throw new Error('Erro ao criar conta. Tente novamente.');
-        const actResp = await fetch('/api/auth/request-activation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, name: establishmentName }),
-        });
-        let realUserId = userId;
-        let actErrMsg = '';
-        try {
-          const d = await actResp.json();
-          if (d.userId) realUserId = d.userId;
-          if (!actResp.ok && d.error) actErrMsg = d.error;
-        } catch {}
-        if (!actResp.ok && !actErrMsg) actErrMsg = `Erro ${actResp.status} ao gerar código de ativação.`;
-        setPendingUserId(realUserId);
+        setPendingUserId(userId);
         setActivationCode('');
-        setActivationError(actErrMsg);
-        setActivationPopup(true);
+        setActivationError('');
+        setMode('pending');
 
       } else if (mode === 'forgot') {
         await sendPasswordReset(email);
@@ -112,18 +99,28 @@ export default function LoginPage() {
     }
     setActivationLoading(true);
     try {
+      const body = pendingUserId
+        ? { userId: pendingUserId, code: activationCode }
+        : { email, code: activationCode };
       const r = await fetch('/api/auth/activate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: pendingUserId, code: activationCode }),
+        body: JSON.stringify(body),
       });
       const d = await r.json();
       if (!r.ok) {
         setActivationError(d.error || 'Código inválido.');
         return;
       }
-      await signInOwner(email, password);
-      navigate('/portal');
+      if (pendingUserId && password) {
+        await signInOwner(email, password);
+        navigate('/portal');
+      } else {
+        setSuccessMsg('Conta ativada com sucesso! Faça login para continuar.');
+        setActivationCode('');
+        setPendingUserId('');
+        setMode('login');
+      }
     } catch (err: any) {
       setActivationError(err?.message || 'Erro ao ativar conta.');
     } finally {
@@ -136,26 +133,81 @@ export default function LoginPage() {
     signup: 'Criar conta',
     forgot: 'Recuperar senha',
     reset: 'Nova senha',
+    activate: 'Ativar conta',
   };
 
-  return (
-    <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center p-4">
-      {/* Activation Code Popup */}
-      {activationPopup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-2xl border border-[#141414]/10 shadow-xl p-8 w-full max-w-sm">
+  if (mode === 'pending') {
+    return (
+      <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center p-4">
+        <div className="w-full max-w-md">
+          <div className="mb-8 flex justify-center">
+            <div className="rounded-xl bg-[#030505] px-4 py-3"><FechaContaBrand /></div>
+          </div>
+          <div className="bg-white rounded-2xl border border-[#141414]/10 shadow-sm p-8 text-center space-y-4">
+            <div className="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b45309" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              </svg>
+            </div>
+            <h2 className="font-serif italic text-xl font-bold text-[#141414]">Conta criada!</h2>
+            <p className="text-sm text-[#141414]/60 leading-relaxed">
+              Sua conta foi registrada com sucesso. Estamos aguardando a confirmação do pagamento.
+              Assim que confirmarmos, você receberá o código de ativação.
+            </p>
+            <p className="text-xs text-[#141414]/40">
+              Em caso de dúvidas, entre em contato com o suporte.
+            </p>
+            <button
+              type="button"
+              onClick={() => { setMode('activate'); setActivationError(''); }}
+              className="w-full py-3 bg-[#141414] text-[#E4E3E0] rounded-xl font-bold hover:opacity-90 transition-opacity"
+            >
+              Já tenho meu código de ativação
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMode('login'); reset(); }}
+              className="w-full text-sm text-[#141414]/50 hover:text-[#141414] underline underline-offset-2 transition-colors"
+            >
+              Voltar ao login
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === 'activate') {
+    return (
+      <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center p-4">
+        <div className="w-full max-w-md">
+          <div className="mb-8 flex justify-center">
+            <div className="rounded-xl bg-[#030505] px-4 py-3"><FechaContaBrand /></div>
+          </div>
+          <div className="bg-white rounded-2xl border border-[#141414]/10 shadow-sm p-8">
             <div className="text-center mb-6">
               <div className="w-12 h-12 bg-[#141414] rounded-full flex items-center justify-center mx-auto mb-4">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
                 </svg>
               </div>
-              <h2 className="font-serif italic text-xl font-bold text-[#141414]">Código de Ativação</h2>
+              <h2 className="font-serif italic text-xl font-bold text-[#141414]">Ativar conta</h2>
               <p className="text-sm text-[#141414]/60 mt-2">
-                Sua conta foi criada. Informe o código de 4 dígitos gerado pelo administrador para ativar o acesso.
+                Informe seu e-mail e o código de 4 dígitos recebido do administrador.
               </p>
             </div>
             <form onSubmit={handleActivate} className="space-y-4">
+              <div>
+                <label className="block text-sm font-semibold text-[#141414] mb-1">E-mail</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="seu@email.com"
+                  required
+                  className="w-full px-4 py-3 rounded-xl border border-[#141414]/20 bg-[#F5F5F3] text-[#141414] placeholder-[#141414]/30 focus:outline-none focus:ring-2 focus:ring-[#141414]/20"
+                />
+              </div>
               <div>
                 <label className="block text-sm font-semibold text-[#141414] mb-1">Código de ativação</label>
                 <input
@@ -178,15 +230,27 @@ export default function LoginPage() {
               )}
               <button
                 type="submit"
-                disabled={activationLoading || activationCode.length !== 4}
+                disabled={activationLoading || activationCode.length !== 4 || !email}
                 className="w-full py-3 bg-[#141414] text-[#E4E3E0] rounded-xl font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {activationLoading ? 'Verificando...' : 'Ativar conta'}
               </button>
+              <button
+                type="button"
+                onClick={() => { setMode('login'); reset(); setActivationCode(''); }}
+                className="w-full text-sm text-[#141414]/50 hover:text-[#141414] underline underline-offset-2 transition-colors"
+              >
+                Voltar ao login
+              </button>
             </form>
           </div>
         </div>
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center p-4">
 
       <div className="w-full max-w-md">
         <div className="mb-8 flex justify-center">
@@ -437,15 +501,26 @@ export default function LoginPage() {
         </p>
 
         {mode === 'login' && (
-          <p className="text-center mt-4">
-            <button
-              type="button"
-              onClick={() => navigate('/admin')}
-              className="text-[10px] text-[#141414]/15 hover:text-[#141414]/30 transition-colors"
-            >
-              modo dev
-            </button>
-          </p>
+          <>
+            <p className="text-center mt-4">
+              <button
+                type="button"
+                onClick={() => { setMode('activate'); setActivationCode(''); setActivationError(''); }}
+                className="text-sm text-[#141414]/50 hover:text-[#141414] underline underline-offset-2 transition-colors"
+              >
+                Ativar minha conta
+              </button>
+            </p>
+            <p className="text-center mt-2">
+              <button
+                type="button"
+                onClick={() => navigate('/admin')}
+                className="text-[10px] text-[#141414]/15 hover:text-[#141414]/30 transition-colors"
+              >
+                modo dev
+              </button>
+            </p>
+          </>
         )}
       </div>
     </div>
