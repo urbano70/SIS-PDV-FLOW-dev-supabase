@@ -6706,11 +6706,13 @@ Enviado via FechaConta · fechaconta.app
     return res.json({ ok: true });
   });
 
-  // GET /api/backup/list — lista backups disponíveis no Storage
+  // GET /api/backup/list — lista backups do tenant autenticado
   app.get("/api/backup/list", async (req, res) => {
-    if (!await requireAdminHttp(req, res, [], false)) return;
+    const authorization = await requireAdminHttp(req, res, [], false);
+    if (!authorization) return;
     if (!db) return res.status(503).json({ error: 'DB não disponível' });
-    const { data, error } = await db.storage.from('backups').list('', {
+    const tenantId = authorization.userId;
+    const { data, error } = await db.storage.from('backups').list(tenantId, {
       limit: 30, sortBy: { column: 'created_at', order: 'desc' },
     });
     if (error) return res.status(500).json({ error: error.message });
@@ -6721,24 +6723,70 @@ Enviado via FechaConta · fechaconta.app
     }))});
   });
 
-  // GET /api/backup/download/:nome — URL assinada para baixar um backup
+  // GET /api/backup/download/:nome — URL assinada para baixar backup do tenant autenticado
   app.get("/api/backup/download/:nome", async (req, res) => {
-    if (!await requireAdminHttp(req, res, [], false)) return;
+    const authorization = await requireAdminHttp(req, res, [], false);
+    if (!authorization) return;
     if (!db) return res.status(503).json({ error: 'DB não disponível' });
+    const tenantId = authorization.userId;
     const { data, error } = await db.storage
       .from('backups')
-      .createSignedUrl(req.params.nome, 300); // válida por 5 min
+      .createSignedUrl(`${tenantId}/${req.params.nome}`, 300);
     if (error) return res.status(404).json({ error: error.message });
     return res.json({ url: data.signedUrl });
   });
 
-  // POST /api/backup/now — dispara backup imediato (admin)
+  // POST /api/backup/now — dispara backup imediato do tenant autenticado
   app.post("/api/backup/now", express.json(), async (req, res) => {
-    if (!await requireAdminHttp(req, res, [], false)) return;
+    const authorization = await requireAdminHttp(req, res, [], false);
+    if (!authorization) return;
     if (!db) return res.status(503).json({ error: 'DB não disponível' });
     try {
       const { executarBackup } = await import('./src/lib/backup.ts');
-      const resultado = await executarBackup(db);
+      const resultado = await executarBackup(db, authorization.userId);
+      return res.json(resultado);
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
+  // ── Backup endpoints para painel dev (por tenant) ─────────────────────────────
+
+  // GET /api/dev/tenants/:id/backups — lista backups de um tenant
+  app.get("/api/dev/tenants/:id/backups", async (req, res) => {
+    if (!requireDevToken(req, res)) return;
+    if (!db) return res.status(503).json({ error: 'DB não disponível' });
+    const tenantId = req.params.id;
+    const { data, error } = await db.storage.from('backups').list(tenantId, {
+      limit: 30, sortBy: { column: 'created_at', order: 'desc' },
+    });
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ backups: (data || []).map(f => ({
+      nome: f.name,
+      tamanho: f.metadata?.size ?? 0,
+      criadoEm: f.created_at,
+    }))});
+  });
+
+  // GET /api/dev/tenants/:id/backups/download/:nome — URL assinada (dev)
+  app.get("/api/dev/tenants/:id/backups/download/:nome", async (req, res) => {
+    if (!requireDevToken(req, res)) return;
+    if (!db) return res.status(503).json({ error: 'DB não disponível' });
+    const { id: tenantId, nome } = req.params;
+    const { data, error } = await db.storage
+      .from('backups')
+      .createSignedUrl(`${tenantId}/${nome}`, 300);
+    if (error) return res.status(404).json({ error: error.message });
+    return res.json({ url: data.signedUrl });
+  });
+
+  // POST /api/dev/tenants/:id/backups/now — backup imediato de um tenant (dev)
+  app.post("/api/dev/tenants/:id/backups/now", express.json(), async (req, res) => {
+    if (!requireDevToken(req, res)) return;
+    if (!db) return res.status(503).json({ error: 'DB não disponível' });
+    try {
+      const { executarBackup } = await import('./src/lib/backup.ts');
+      const resultado = await executarBackup(db, req.params.id);
       return res.json(resultado);
     } catch (e: any) {
       return res.status(500).json({ error: e.message });
