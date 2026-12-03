@@ -310,10 +310,104 @@ interface PendingActivation {
   createdAt: string;
 }
 
+// Planos disponíveis — adicione novos itens aqui para expandir as opções
+const PLANS = [
+  { value: 'free', label: 'Gratuito (Trial)' },
+  { value: 'pro', label: 'Pro — R$ 99/mês' },
+];
+
 function planLabel(plan: string) {
   plan = plan.toLowerCase();
   if (plan === 'pro' || plan === 'premium') return { text: 'Pro', cls: 'bg-indigo-500/20 text-indigo-300' };
   return { text: 'Gratuito', cls: 'bg-emerald-500/20 text-emerald-400' };
+}
+
+function CreateUserPanel({ onCreated }: { onCreated: () => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [plan, setPlan] = useState('free');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{ code: string; email: string } | null>(null);
+  const [err, setErr] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr(''); setResult(null); setCopied(false);
+    setLoading(true);
+    try {
+      const r = await devFetch('/api/dev/create-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password, name: name.trim(), plan }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setErr(d.error || 'Erro ao criar usuário.'); return; }
+      setResult({ code: d.code, email: d.email });
+      setEmail(''); setPassword(''); setName(''); setPlan('free');
+      onCreated();
+    } catch { setErr('Erro de conexão.'); }
+    finally { setLoading(false); }
+  };
+
+  const copy = () => {
+    if (result) navigator.clipboard.writeText(result.code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  };
+
+  return (
+    <section className="adm-panel" style={{ marginBottom: 16 }}>
+      <div className="adm-panel-head">
+        <h2>Cadastrar novo usuário</h2>
+      </div>
+      {result ? (
+        <div style={{ padding: '12px 0' }}>
+          <p style={{ color: '#a3e635', fontSize: 12, marginBottom: 8 }}>
+            Usuário <strong>{result.email}</strong> criado com sucesso.
+          </p>
+          <p style={{ fontSize: 11, color: '#9ca3af', marginBottom: 6 }}>
+            Código de ativação — repasse ao cliente:
+          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontFamily: 'monospace', fontSize: 28, fontWeight: 700, letterSpacing: '0.3em', color: '#fff', background: '#1a1a2e', padding: '6px 16px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)' }}>
+              {result.code}
+            </span>
+            <button className="adm-link" onClick={copy}>{copied ? '✓ Copiado' : 'Copiar'}</button>
+          </div>
+          <button className="adm-link" style={{ marginTop: 10 }} onClick={() => setResult(null)}>
+            Cadastrar outro
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={handleCreate} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px', paddingTop: 8 }}>
+          <div style={{ gridColumn: '1 / -1' }}>
+            <label className="adm-label">Nome do estabelecimento</label>
+            <input className="adm-input" value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Pizzaria do João" required />
+          </div>
+          <div>
+            <label className="adm-label">E-mail</label>
+            <input className="adm-input" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="cliente@email.com" required />
+          </div>
+          <div>
+            <label className="adm-label">Senha inicial</label>
+            <input className="adm-input" type="text" value={password} onChange={e => setPassword(e.target.value)} placeholder="mínimo 6 caracteres" minLength={6} required />
+          </div>
+          <div>
+            <label className="adm-label">Plano</label>
+            <select className="adm-input" value={plan} onChange={e => setPlan(e.target.value)}>
+              {PLANS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>
+          </div>
+          {err && <p style={{ gridColumn: '1 / -1', color: '#f87171', fontSize: 12 }}>{err}</p>}
+          <div style={{ gridColumn: '1 / -1', marginTop: 4 }}>
+            <button type="submit" disabled={loading} className="adm-btn-primary">
+              {loading ? 'Criando...' : 'Criar e gerar código'}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
 }
 
 function EmailPreviewModal({ activation, onClose }: { activation: PendingActivation; onClose: () => void }) {
@@ -383,7 +477,7 @@ function EmailPreviewModal({ activation, onClose }: { activation: PendingActivat
   );
 }
 
-function ActivationsPanel({ tenants }: { tenants: Tenant[] }) {
+function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh: () => void }) {
   const { data, error, refresh } = useDevResource<{ activations: PendingActivation[] }>(
     '/api/dev/pending-activations',
     30000,
@@ -391,11 +485,38 @@ function ActivationsPanel({ tenants }: { tenants: Tenant[] }) {
   const codes = new Map(data?.activations.map((a) => [a.userId, a]));
   const [emailPreview, setEmailPreview] = useState<PendingActivation | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
+  const [genLoading, setGenLoading] = useState<string>('');
+  const [genCodes, setGenCodes] = useState<Record<string, string>>({});
+  const [genCopied, setGenCopied] = useState<string>('');
   const active = tenants.filter((t) => t.activatedAt).length;
   const visible = tenants.filter((t) => filter === 'all' || (filter === 'active') === Boolean(t.activatedAt));
+
+  const handleGenCode = async (tenantId: string) => {
+    setGenLoading(tenantId);
+    try {
+      const r = await devFetch('/api/dev/generate-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: tenantId }),
+      });
+      const d = await r.json();
+      if (r.ok && d.code) {
+        setGenCodes(prev => ({ ...prev, [tenantId]: d.code }));
+        refresh();
+      }
+    } finally { setGenLoading(''); }
+  };
+
+  const copyCode = (tenantId: string, code: string) => {
+    navigator.clipboard.writeText(code).then(() => { setGenCopied(tenantId); setTimeout(() => setGenCopied(''), 2000); });
+  };
+
   return (
     <div className="adm-stack">
       {emailPreview && <EmailPreviewModal activation={emailPreview} onClose={() => setEmailPreview(null)} />}
+
+      <CreateUserPanel onCreated={() => { onRefresh(); refresh(); }} />
+
       <div className="adm-metrics">
         <Metric label="Empresas ativadas" value={active} icon={ShieldCheck} />
         <Metric label="Aguardando ativação" value={tenants.length - active} icon={Clock3} />
@@ -414,25 +535,46 @@ function ActivationsPanel({ tenants }: { tenants: Tenant[] }) {
           </select>
         </div>
         {error && <Notice error />}
-        {visible.map((t) => (
-          <div className="adm-row" key={t.id}>
-            <div>
-              <strong>{t.name || t.email}</strong>
-              <small>{t.email}</small>
+        {visible.map((t) => {
+          const shownCode = genCodes[t.id] || codes.get(t.id)?.code;
+          return (
+            <div className="adm-row" key={t.id} style={{ flexWrap: 'wrap', gap: 6 }}>
+              <div>
+                <strong>{t.name || t.email}</strong>
+                <small>{t.email}</small>
+              </div>
+              <div className="adm-row-end">
+                <span className={'adm-pill ' + (t.activatedAt ? 'good' : 'pending')}>
+                  {t.activatedAt ? 'Ativada' : 'Pendente'}
+                </span>
+                <small>{fmtDate(t.activatedAt || t.createdAt)}</small>
+                {!t.activatedAt && (
+                  shownCode ? (
+                    <>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: 15, color: '#a3e635', letterSpacing: '0.2em' }}>{shownCode}</span>
+                      <button className="adm-link" onClick={() => copyCode(t.id, shownCode)}>
+                        {genCopied === t.id ? '✓' : 'Copiar'}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="adm-link"
+                      disabled={genLoading === t.id}
+                      onClick={() => handleGenCode(t.id)}
+                    >
+                      {genLoading === t.id ? 'Gerando...' : 'Gerar código'}
+                    </button>
+                  )
+                )}
+                {codes.has(t.id) && (
+                  <button className="adm-link" onClick={() => setEmailPreview(codes.get(t.id)!)}>
+                    Preparar e-mail
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="adm-row-end">
-              <span className={'adm-pill ' + (t.activatedAt ? 'good' : 'pending')}>
-                {t.activatedAt ? 'Ativada' : 'Pendente'}
-              </span>
-              <small>{fmtDate(t.activatedAt || t.createdAt)}</small>
-              {codes.has(t.id) && (
-                <button className="adm-link" onClick={() => setEmailPreview(codes.get(t.id)!)}>
-                  Preparar e-mail
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
         {!visible.length && <p className="adm-message">Nenhuma empresa nesta situação.</p>}
         {error && (
           <button className="adm-link" onClick={refresh}>
@@ -1144,7 +1286,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             ) : mainTab === 'overview' ? (
               <Overview tenants={tenants} select={openTenant} />
             ) : mainTab === 'activations' ? (
-              <ActivationsPanel tenants={tenants} />
+              <ActivationsPanel tenants={tenants} onRefresh={directory.refresh} />
             ) : (
               <div className="adm-directory">
                 <aside className="adm-panel adm-sidebar">
