@@ -5221,9 +5221,9 @@ export default function Dashboard({
 
               <PlaygroundOperatorAccessCard tenantId={tenantId} enabled={!!pizzariaConfig.parquinhoEnabled} />
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start">
                 {/* Column 1: Onboarding with QR Code (Primary Highlight, Dark Cosmic Theme) */}
-                <div className="lg:col-span-4 bg-[#141414] text-[#E4E3E0] p-6 rounded-2xl border-2 border-[#141414] shadow-lg flex flex-col items-center justify-center text-center space-y-4 hover:shadow-xl transition-shadow lg:sticky lg:top-24">
+                <div className="bg-[#141414] text-[#E4E3E0] p-6 rounded-2xl border-2 border-[#141414] shadow-lg flex flex-col items-center justify-center text-center space-y-4 hover:shadow-xl transition-shadow md:sticky md:top-24">
                   <span className="bg-[#E4E3E0]/15 text-[#E4E3E0] text-[9px] tracking-wider uppercase font-bold px-2.5 py-1 rounded-full">
                     Acesso & Onboarding
                   </span>
@@ -5258,7 +5258,7 @@ export default function Dashboard({
                 </div>
 
                 {/* Column 2: Pending and Inactive Waiters */}
-                <div className="lg:col-span-4 space-y-6">
+                <div className="space-y-6">
                   <section className="bg-white border-2 border-[#141414] rounded-2xl p-4 lg:p-6 shadow-sm">
                     {/* Waiter plan limit badge */}
                     {(() => {
@@ -5346,7 +5346,7 @@ export default function Dashboard({
                 </div>
 
                 {/* Column 3: Active Waiters */}
-                <div className="lg:col-span-4">
+                <div className="md:col-span-2 lg:col-span-1">
                   <section className="bg-white border border-[#141414]/10 rounded-2xl p-4 lg:p-6 shadow-sm">
                     <h3 className="font-serif italic text-base lg:text-lg mb-4 flex items-center justify-between">
                       <span>Equipe Ativa</span>
