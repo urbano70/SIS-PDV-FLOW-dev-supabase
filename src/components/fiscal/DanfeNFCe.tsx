@@ -63,34 +63,29 @@ export default function DanfeNFCe({ dados, largura = '80mm' }: Props) {
           <div className="alerta-hom">SEM VALOR FISCAL — HOMOLOGAÇÃO</div>
         )}
 
-        {/* ── LOGO NFC-e (superior esquerda) ────────────────── */}
-        <div style={{ marginBottom: 3 }}>
-          <img src="/nfce-logo.png" alt="NFC-e" style={{ height: 28, width: 'auto', display: 'block' }} />
-        </div>
-
-        {/* ── CABEÇALHO ─────────────────────────────────────── */}
-        <div className="center bold" style={{ fontSize: 10, marginBottom: 1 }}>
-          {dados.razaoSocial}
-        </div>
-        {dados.nomeFantasia && (
-          <div className="center" style={{ fontSize: 8 }}>{dados.nomeFantasia}</div>
-        )}
-
-        <div className="center" style={{ fontSize: 8 }}>
-          CNPJ: {dados.cnpjFormatado}&nbsp;&nbsp;IE: {dados.ie}
-        </div>
-
-        {dados.telefone && (
-          <div className="center" style={{ fontSize: 8 }}>
-            FONE: {dados.telefone}
+        {/* ── LOGO + CABEÇALHO ─────────────────────────────── */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 2 }}>
+          <img src="/nfce-logo.png" alt="NFC-e" style={{ height: 42, width: 'auto', flexShrink: 0, marginTop: 6, marginRight: 5 }} />
+          <div style={{ flex: 1 }}>
+            <div className="center bold" style={{ fontSize: 10, marginBottom: 1 }}>
+              {dados.razaoSocial}
+            </div>
+            {dados.nomeFantasia && (
+              <div className="center" style={{ fontSize: 8 }}>{dados.nomeFantasia}</div>
+            )}
+            <div className="center" style={{ fontSize: 8 }}>
+              CNPJ: {dados.cnpjFormatado}&nbsp;&nbsp;IE: {dados.ie}
+            </div>
+            {dados.telefone && (
+              <div className="center" style={{ fontSize: 8 }}>FONE: {dados.telefone}</div>
+            )}
+            <div className="center" style={{ fontSize: 8 }}>
+              {dados.logradouro}, {dados.numero}
+            </div>
+            <div className="center" style={{ fontSize: 8 }}>
+              {dados.bairro}, {dados.municipio}, {dados.uf}
+            </div>
           </div>
-        )}
-
-        <div className="center" style={{ fontSize: 8 }}>
-          {dados.logradouro}, {dados.numero}
-        </div>
-        <div className="center" style={{ fontSize: 8 }}>
-          {dados.bairro}, {dados.municipio}, {dados.uf}
         </div>
 
         <div className="center" style={{ fontSize: 8, margin: '3px 0 1px' }}>
