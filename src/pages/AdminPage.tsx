@@ -82,7 +82,7 @@ interface ServerStats {
   platform: string;
   samples: Sample[];
 }
-type TenantTab = 'orders' | 'notes' | 'cashiers' | 'waiters' | 'backups';
+type TenantTab = 'orders' | 'notes' | 'cashiers' | 'waiters' | 'backups' | 'ficha';
 interface BackupFile {
   nome: string;
   tamanho: number;
@@ -765,13 +765,165 @@ function ServerPanel() {
   );
 }
 
+// ── Ficha do Cliente ─────────────────────────────────────────────────────────
+const FICHA_KEY = (id: string) => `fechaconta_admin_ficha_${id}`;
+
+interface Melhoria { id: string; texto: string; feita: boolean; }
+interface FichaData {
+  dataImplantacao: string;
+  pagamentoImplantacao: string;
+  dataTreinamento: string;
+  melhorias: Melhoria[];
+}
+
+const fichaDefault = (): FichaData => ({ dataImplantacao: '', pagamentoImplantacao: '', dataTreinamento: '', melhorias: [] });
+
+function loadFicha(tenantId: string): FichaData {
+  try {
+    const raw = localStorage.getItem(FICHA_KEY(tenantId));
+    if (!raw) return fichaDefault();
+    return { ...fichaDefault(), ...JSON.parse(raw) };
+  } catch { return fichaDefault(); }
+}
+
+function saveFicha(tenantId: string, data: FichaData) {
+  try { localStorage.setItem(FICHA_KEY(tenantId), JSON.stringify(data)); } catch { /* silencioso */ }
+}
+
+function FichaCliente({ tenantId }: { tenantId: string }) {
+  const [ficha, setFicha] = useState<FichaData>(() => loadFicha(tenantId));
+  const [novaM, setNovaM] = useState('');
+
+  useEffect(() => { setFicha(loadFicha(tenantId)); setNovaM(''); }, [tenantId]);
+
+  const update = (patch: Partial<FichaData>) => {
+    setFicha(prev => { const next = { ...prev, ...patch }; saveFicha(tenantId, next); return next; });
+  };
+
+  const addMelhoria = () => {
+    const texto = novaM.trim();
+    if (!texto) return;
+    const next = { ...ficha, melhorias: [...ficha.melhorias, { id: Date.now().toString(), texto, feita: false }] };
+    saveFicha(tenantId, next);
+    setFicha(next);
+    setNovaM('');
+  };
+
+  const toggleMelhoria = (id: string) =>
+    update({ melhorias: ficha.melhorias.map(m => m.id === id ? { ...m, feita: !m.feita } : m) });
+
+  const removeMelhoria = (id: string) =>
+    update({ melhorias: ficha.melhorias.filter(m => m.id !== id) });
+
+  const feitas = ficha.melhorias.filter(m => m.feita).length;
+
+  return (
+    <div className="p-5 space-y-4">
+      <div className="bg-[#111] border border-white/5 rounded-2xl p-5 space-y-4">
+        <h4 className="text-white font-semibold text-sm">Implantação & Treinamento</h4>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Data de implantação</label>
+            <input
+              type="date"
+              value={ficha.dataImplantacao}
+              onChange={e => update({ dataImplantacao: e.target.value })}
+              className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Pagamento da implantação</label>
+            <input
+              type="text"
+              value={ficha.pagamentoImplantacao}
+              onChange={e => update({ pagamentoImplantacao: e.target.value })}
+              placeholder="Ex: R$ 300,00 — Pix 15/01"
+              className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Data do treinamento</label>
+            <input
+              type="date"
+              value={ficha.dataTreinamento}
+              onChange={e => update({ dataTreinamento: e.target.value })}
+              className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-[#111] border border-white/5 rounded-2xl p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h4 className="text-white font-semibold text-sm">Melhorias a Implementar</h4>
+          {ficha.melhorias.length > 0 && (
+            <span className="text-xs text-gray-600">{feitas}/{ficha.melhorias.length} concluídas</span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={novaM}
+            onChange={e => setNovaM(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') addMelhoria(); }}
+            placeholder="Descrever melhoria…"
+            className="flex-1 px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
+          />
+          <button
+            type="button"
+            onClick={addMelhoria}
+            disabled={!novaM.trim()}
+            className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-lg text-sm font-semibold transition-colors"
+          >
+            + Adicionar
+          </button>
+        </div>
+        {ficha.melhorias.length === 0 ? (
+          <p className="text-gray-600 text-sm py-1">Nenhuma melhoria cadastrada.</p>
+        ) : (
+          <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+            {ficha.melhorias.map(m => (
+              <div
+                key={m.id}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors ${m.feita ? 'bg-emerald-500/5 border-emerald-500/20' : 'bg-[#1A1A1A] border-white/5'}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleMelhoria(m.id)}
+                  title={m.feita ? 'Desmarcar' : 'Marcar como feita'}
+                  className={`w-5 h-5 rounded flex items-center justify-center shrink-0 border transition-colors ${m.feita ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-white/20 hover:border-indigo-400'}`}
+                >
+                  {m.feita && <span className="text-[10px] font-bold leading-none">✓</span>}
+                </button>
+                <span className={`flex-1 text-sm ${m.feita ? 'line-through text-gray-500' : 'text-gray-200'}`}>
+                  {m.texto}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeMelhoria(m.id)}
+                  title="Remover"
+                  className="text-gray-600 hover:text-red-400 text-base px-1.5 py-0.5 rounded transition-colors leading-none"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <p className="text-gray-700 text-[10px] pb-1">Dados salvos localmente neste navegador.</p>
+    </div>
+  );
+}
+
 // ── Tenant Detail ─────────────────────────────────────────────────────────────
 function TenantDetail({ tenant }: { tenant: Tenant }) {
   const [tab, setTab] = useState<TenantTab>('orders');
   const base = '/api/dev/tenants/' + encodeURIComponent(tenant.id);
   const team = useDevResource<{ waiters: Waiter[] }>(base + '/waiters', 15000);
   const result = useDevResource<{ orders?: Order[]; notes?: FiscalNote[]; cashiers?: Cashier[] }>(
-    tab === 'waiters' || tab === 'backups' ? null : base + '/' + tab,
+    tab === 'waiters' || tab === 'backups' || tab === 'ficha' ? null : base + '/' + tab,
     tab === 'orders' ? 4000 : 30000,
     tab === 'orders',
   );
@@ -812,6 +964,7 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
     { key: 'cashiers', label: 'Caixas' },
     { key: 'waiters', label: 'Garçons' },
     { key: 'backups', label: 'Backups' },
+    { key: 'ficha', label: 'Ficha' },
   ];
 
   const orderTotal = (o: Order) => {
@@ -885,7 +1038,9 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
-        {resource.error && !resource.data ? null : loading ? (
+        {tab === 'ficha' ? (
+          <FichaCliente tenantId={tenant.id} />
+        ) : resource.error && !resource.data ? null : loading ? (
           <div className="p-5 text-gray-500 text-sm">Carregando…</div>
         ) : tab === 'orders' ? (
           orders.length === 0 ? (

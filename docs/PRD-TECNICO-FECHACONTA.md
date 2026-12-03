@@ -144,7 +144,7 @@ Rotas React observadas em `src/App.tsx`:
 - `/kds-scan` → `KdsScanPage`.
 - `/dev/infinitetap/teste` → `InfiniteTapTestPage`, ferramenta de desenvolvimento sem prova de produção.
 
-Menu Dashboard: **Visão Geral**, **Garçons**, **Estoque**, **Produtos**, **Relatórios**, **Configurações** e **Abrir KDS** condicional. Configurações: **Salão**, **Operação**, **Impressão**, **Dados**, **Fiscal**. Gestão Empresarial: **Geral**, **Colaboradores** com **Remuneração/Presença**, **Despesas**. Cliente: views **home**, **cardápio**, **comanda**, **avaliação**. Administração dev: **Visão geral**, **Estabelecimentos**, **Ativações**, **Servidor**, **E-mail**.
+Menu Dashboard: **Visão Geral**, **Garçons**, **Estoque**, **Produtos**, **Relatórios**, **Configurações** e **Abrir KDS** condicional. Configurações: **Salão**, **Operação**, **Impressão**, **Dados**, **Fiscal**. Gestão Empresarial: **Geral**, **Colaboradores** com **Remuneração/Presença**, **Despesas**. Cliente: views **home**, **cardápio**, **comanda**, **avaliação**. Administração dev: **Visão geral**, **Estabelecimentos**, **Ativações**, **Servidor**, **E-mail**. Na aba Estabelecimentos, cada empresa tem sub-abas: **Pedidos**, **Notas Fiscais**, **Caixas**, **Garçons**, **Backups**, **Ficha**. A sub-aba Ficha contém data de implantação, pagamento da implantação, data do treinamento e lista de melhorias por cliente (marcáveis como feitas); dados persistidos em `localStorage` do navegador admin, chave `fechaconta_admin_ficha_{tenantId}`.
 
 ## 5. Catálogo completo de domínios e subseções
 
