@@ -7824,6 +7824,38 @@ Enviado via FechaConta · fechaconta.app
       return res.json({ waiters: data || [] });
     });
 
+    // GET /api/dev/tenants/:id/ficha — lê ficha do cliente
+    app.get('/api/dev/tenants/:id/ficha', async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { id } = req.params;
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      const { data, error } = await db.from('admin_fichas_clientes')
+        .select('*')
+        .eq('tenant_id', id)
+        .maybeSingle();
+      if (error) return res.status(503).json({ error: error.message });
+      return res.json({ ficha: data || null });
+    });
+
+    // PUT /api/dev/tenants/:id/ficha — salva/atualiza ficha do cliente
+    app.put('/api/dev/tenants/:id/ficha', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { id } = req.params;
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      const { dataImplantacao, pagamentoImplantacao, dataTreinamento, melhorias } = req.body || {};
+      if (!Array.isArray(melhorias)) return res.status(400).json({ error: 'melhorias deve ser array' });
+      const { error } = await db.from('admin_fichas_clientes').upsert({
+        tenant_id: id,
+        data_implantacao: dataImplantacao || null,
+        pagamento_implantacao: pagamentoImplantacao || null,
+        data_treinamento: dataTreinamento || null,
+        melhorias,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'tenant_id' });
+      if (error) return res.status(503).json({ error: error.message });
+      return res.json({ ok: true });
+    });
+
     app.post('/api/dev/confirm-user', express.json(), async (req, res) => {
       if (!requireDevToken(req, res)) return;
       const { email } = req.body || {};
