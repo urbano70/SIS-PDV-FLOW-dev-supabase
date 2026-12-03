@@ -766,8 +766,6 @@ function ServerPanel() {
 }
 
 // ── Ficha do Cliente ─────────────────────────────────────────────────────────
-const FICHA_KEY = (id: string) => `fechaconta_admin_ficha_${id}`;
-
 interface Melhoria { id: string; texto: string; feita: boolean; }
 interface FichaData {
   dataImplantacao: string;
@@ -778,34 +776,64 @@ interface FichaData {
 
 const fichaDefault = (): FichaData => ({ dataImplantacao: '', pagamentoImplantacao: '', dataTreinamento: '', melhorias: [] });
 
-function loadFicha(tenantId: string): FichaData {
-  try {
-    const raw = localStorage.getItem(FICHA_KEY(tenantId));
-    if (!raw) return fichaDefault();
-    return { ...fichaDefault(), ...JSON.parse(raw) };
-  } catch { return fichaDefault(); }
-}
-
-function saveFicha(tenantId: string, data: FichaData) {
-  try { localStorage.setItem(FICHA_KEY(tenantId), JSON.stringify(data)); } catch { /* silencioso */ }
+function fichaFromDb(row: any): FichaData {
+  if (!row) return fichaDefault();
+  return {
+    dataImplantacao: row.data_implantacao ?? '',
+    pagamentoImplantacao: row.pagamento_implantacao ?? '',
+    dataTreinamento: row.data_treinamento ?? '',
+    melhorias: Array.isArray(row.melhorias) ? row.melhorias : [],
+  };
 }
 
 function FichaCliente({ tenantId }: { tenantId: string }) {
-  const [ficha, setFicha] = useState<FichaData>(() => loadFicha(tenantId));
+  const [ficha, setFicha] = useState<FichaData>(fichaDefault);
   const [novaM, setNovaM] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const saveTimer = React.useRef<number | undefined>(undefined);
 
-  useEffect(() => { setFicha(loadFicha(tenantId)); setNovaM(''); }, [tenantId]);
+  useEffect(() => {
+    setLoading(true);
+    setFicha(fichaDefault());
+    setNovaM('');
+    setSaveStatus('idle');
+    devFetch('/api/dev/tenants/' + encodeURIComponent(tenantId) + '/ficha')
+      .then(r => r.json())
+      .then(d => { setFicha(fichaFromDb(d.ficha)); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [tenantId]);
+
+  const persistFicha = React.useCallback((data: FichaData) => {
+    clearTimeout(saveTimer.current);
+    setSaveStatus('saving');
+    saveTimer.current = window.setTimeout(async () => {
+      try {
+        const r = await devFetch('/api/dev/tenants/' + encodeURIComponent(tenantId) + '/ficha', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dataImplantacao: data.dataImplantacao || null,
+            pagamentoImplantacao: data.pagamentoImplantacao || null,
+            dataTreinamento: data.dataTreinamento || null,
+            melhorias: data.melhorias,
+          }),
+        });
+        setSaveStatus(r.ok ? 'saved' : 'error');
+        if (r.ok) window.setTimeout(() => setSaveStatus('idle'), 2000);
+      } catch { setSaveStatus('error'); }
+    }, 800);
+  }, [tenantId]);
 
   const update = (patch: Partial<FichaData>) => {
-    setFicha(prev => { const next = { ...prev, ...patch }; saveFicha(tenantId, next); return next; });
+    setFicha(prev => { const next = { ...prev, ...patch }; persistFicha(next); return next; });
   };
 
   const addMelhoria = () => {
     const texto = novaM.trim();
     if (!texto) return;
-    const next = { ...ficha, melhorias: [...ficha.melhorias, { id: Date.now().toString(), texto, feita: false }] };
-    saveFicha(tenantId, next);
-    setFicha(next);
+    update({ melhorias: [...ficha.melhorias, { id: Date.now().toString(), texto, feita: false }] });
     setNovaM('');
   };
 
@@ -817,10 +845,17 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
 
   const feitas = ficha.melhorias.filter(m => m.feita).length;
 
+  if (loading) return <div className="p-5 text-gray-500 text-sm">Carregando…</div>;
+
   return (
     <div className="p-5 space-y-4">
       <div className="bg-[#111] border border-white/5 rounded-2xl p-5 space-y-4">
-        <h4 className="text-white font-semibold text-sm">Implantação & Treinamento</h4>
+        <div className="flex items-center justify-between">
+          <h4 className="text-white font-semibold text-sm">Implantação & Treinamento</h4>
+          <span className={`text-[10px] transition-opacity ${saveStatus === 'idle' ? 'opacity-0' : 'opacity-100'} ${saveStatus === 'error' ? 'text-red-400' : saveStatus === 'saved' ? 'text-emerald-400' : 'text-gray-500'}`}>
+            {saveStatus === 'saving' ? 'Salvando…' : saveStatus === 'saved' ? 'Salvo ✓' : saveStatus === 'error' ? 'Erro ao salvar' : ''}
+          </span>
+        </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Data de implantação</label>
@@ -911,8 +946,6 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
           </div>
         )}
       </div>
-
-      <p className="text-gray-700 text-[10px] pb-1">Dados salvos localmente neste navegador.</p>
     </div>
   );
 }
