@@ -206,10 +206,10 @@ const TO_CP437 = new Map<number, number>([
   [0x00CC,0x8D],[0x00CD,0xA1],[0x00CE,0x8C],[0x00CF,0x8B], // Ì→ì  Í→í  Î→î  Ï→ï
   [0x00D2,0x95],[0x00D3,0xA2],[0x00D4,0x93],               // Ò→ò  Ó→ó  Ô→ô
   [0x00D9,0x97],[0x00DA,0xA3],[0x00DB,0x96],               // Ù→ù  Ú→ú  Û→û
-  // ã e Ã não existem no CP437 — fallback para 'a'
-  [0x00E3,0x61],[0x00C3,0x61],                             // ã→a  Ã→a
-  // õ e Õ não existem no CP437 — fallback para 'o'
-  [0x00F5,0x6F],[0x00D5,0x6F],                             // õ→o  Õ→o
+  // ã e Ã existem no CP850 (ESC t 2) — bytes nativos corretos
+  [0x00E3,0xC6],[0x00C3,0xC7],                             // ã=0xC6  Ã=0xC7 (CP850)
+  // õ e Õ não existem no CP850 — fallback maiúsculo para manter caixa alta
+  [0x00F5,0x6F],[0x00D5,0x4F],                             // õ→o  Õ→O
   [0x00B0,0xF8],                                           // °
 ]);
 // Multi-char fallbacks for Unicode chars that need more than one ASCII byte
@@ -275,7 +275,8 @@ function buildEscPosKitchenTicket(
   const timeStr = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const waiterName = itemList[0]?.waiterName || 'SISTEMA';
 
-  push(0x1B, 0x40); // Init — mantém CP437 (padrão de fábrica)
+  push(0x1B, 0x40); // ESC @ init
+  push(0x1B, 0x74, 0x02); // ESC t 2 — CP850 (suporta ã, Ã, õ, etc.)
 
   // Header — centered
   push(0x1B, 0x61, 0x01);
@@ -434,7 +435,8 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
     return l + ' '.repeat(Math.max(1, sp)) + r;
   };
 
-  push(0x1B, 0x40); // ESC @ Init
+  push(0x1B, 0x40); // ESC @ init
+  push(0x1B, 0x74, 0x02); // ESC t 2 — CP850
   push(0x1B, 0x4D, 0x00); // Font A (maior e mais legível)
   left();
 
@@ -1944,6 +1946,7 @@ export default function Dashboard({
     const now = new Date();
 
     push(0x1B, 0x40); // init
+    push(0x1B, 0x74, 0x02); // CP850
     push(0x1B, 0x61, 0x01); // center
     push(0x1B, 0x45, 0x01); text(printerConfig.establishmentName || 'FECHACONTA PDV'); lf();
     push(0x1B, 0x45, 0x00);
@@ -4408,7 +4411,7 @@ export default function Dashboard({
                       const center = () => push(0x1B, 0x61, 0x01);
                       const left = () => push(0x1B, 0x61, 0x00);
                       const bold = (on: boolean) => push(0x1B, 0x45, on ? 0x01 : 0x00);
-                      push(0x1B, 0x40);
+                      push(0x1B, 0x40); push(0x1B, 0x74, 0x02); // init + CP850
                       center(); bold(true); text((printerConfig.establishmentName || 'ESTABELECIMENTO').toUpperCase()); lf(); bold(false);
                       if (printerConfig.address) { text(printerConfig.address); lf(); }
                       if (printerConfig.phone) { text(`Tel: ${printerConfig.phone}`); lf(); }
@@ -9919,7 +9922,7 @@ export default function Dashboard({
                       const center = () => push(0x1B, 0x61, 0x01);
                       const left = () => push(0x1B, 0x61, 0x00);
                       const bold = (on: boolean) => push(0x1B, 0x45, on ? 0x01 : 0x00);
-                      push(0x1B, 0x40);
+                      push(0x1B, 0x40); push(0x1B, 0x74, 0x02); // init + CP850
                       center(); bold(true); text((printerConfig.establishmentName || 'ESTABELECIMENTO').toUpperCase()); lf(); bold(false);
                       if (printerConfig.address) { text(printerConfig.address); lf(); }
                       lf(); bold(true); text('*** REIMPRESSAO ***'); lf(); bold(false); ln(); left();
