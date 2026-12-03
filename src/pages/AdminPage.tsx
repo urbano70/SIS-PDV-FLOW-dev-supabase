@@ -82,7 +82,12 @@ interface ServerStats {
   platform: string;
   samples: Sample[];
 }
-type TenantTab = 'orders' | 'notes' | 'cashiers' | 'waiters';
+type TenantTab = 'orders' | 'notes' | 'cashiers' | 'waiters' | 'backups';
+interface BackupFile {
+  nome: string;
+  tamanho: number;
+  criadoEm: string | null;
+}
 type MainTab = 'overview' | 'tenants' | 'server' | 'activations' | 'email';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -766,20 +771,47 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
   const base = '/api/dev/tenants/' + encodeURIComponent(tenant.id);
   const team = useDevResource<{ waiters: Waiter[] }>(base + '/waiters', 15000);
   const result = useDevResource<{ orders?: Order[]; notes?: FiscalNote[]; cashiers?: Cashier[] }>(
-    tab === 'waiters' ? null : base + '/' + tab,
+    tab === 'waiters' || tab === 'backups' ? null : base + '/' + tab,
     tab === 'orders' ? 4000 : 30000,
     tab === 'orders',
   );
+  const [genBackup, setGenBackup] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
+  const backups = useDevResource<{ backups: BackupFile[] }>(
+    tab === 'backups' ? base + '/backups' : null,
+    30000,
+  );
   const { orders = [], notes = [], cashiers = [] } = result.data || {};
   const waiters = team.data?.waiters || [];
-  const resource = tab === 'waiters' ? team : result;
+  const resource = tab === 'waiters' ? team : tab === 'backups' ? backups : result;
   const loading = !resource.data && !resource.error;
+
+  const handleDownloadBackup = async (nome: string) => {
+    try {
+      const r = await devFetch(base + '/backups/download/' + encodeURIComponent(nome));
+      const j = await r.json();
+      if (j.url) window.open(j.url, '_blank');
+    } catch { /* silencioso */ }
+  };
+
+  const handleGenBackupNow = async () => {
+    setGenBackup('loading');
+    try {
+      await devFetch(base + '/backups/now', { method: 'POST' });
+      setGenBackup('done');
+      backups.refresh();
+      setTimeout(() => setGenBackup('idle'), 3000);
+    } catch {
+      setGenBackup('error');
+      setTimeout(() => setGenBackup('idle'), 3000);
+    }
+  };
 
   const tabs: { key: TenantTab; label: string }[] = [
     { key: 'orders', label: 'Pedidos' },
     { key: 'notes', label: 'Notas Fiscais' },
     { key: 'cashiers', label: 'Caixas' },
     { key: 'waiters', label: 'Garçons' },
+    { key: 'backups', label: 'Backups' },
   ];
 
   const orderTotal = (o: Order) => {
@@ -969,6 +1001,45 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
               ))}
             </div>
           )
+        ) : tab === 'backups' ? (
+          <div className="p-5">
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-gray-500 text-xs">Backups automáticos diários · últimos 7 dias</p>
+              <button
+                onClick={handleGenBackupNow}
+                disabled={genBackup === 'loading'}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+              >
+                {genBackup === 'loading' ? 'Gerando…' : genBackup === 'done' ? '✓ Gerado' : genBackup === 'error' ? 'Erro' : '+ Gerar agora'}
+              </button>
+            </div>
+            {(backups.data?.backups || []).length === 0 ? (
+              <div className="text-gray-600 text-sm">Nenhum backup encontrado. Clique em "Gerar agora" para criar o primeiro.</div>
+            ) : (
+              <div className="grid gap-2">
+                {(backups.data.backups || []).map((b) => (
+                  <div
+                    key={b.nome}
+                    className="flex items-center justify-between bg-[#1A1A1A] rounded-lg px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-white text-xs font-mono">{b.nome}</p>
+                      <p className="text-gray-500 text-xs mt-0.5">
+                        {fmtDate(b.criadoEm)} · {fmtBytes(b.tamanho)}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDownloadBackup(b.nome)}
+                      className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold px-2 py-1 rounded transition-colors"
+                      title="Baixar backup"
+                    >
+                      ↓ Baixar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         ) : null}
       </div>
     </div>
