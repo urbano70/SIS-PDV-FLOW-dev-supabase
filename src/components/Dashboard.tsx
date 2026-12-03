@@ -8247,7 +8247,53 @@ export default function Dashboard({
                       )}
                     </AnimatePresence>
 
-                    <input ref={importFileRef} type="file" accept=".json" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = (ev) => { try { const parsed = JSON.parse(ev.target?.result as string); if (!parsed.menu && !parsed.stock) { toast.error('Arquivo inválido.', { description: 'O arquivo não contém dados de cardápio ou estoque.' }); return; } setPendingImport({ menu: parsed.menu ?? [], stock: parsed.stock ?? [], stockLog: parsed.stockLog ?? [], pizzaFlavors: parsed.pizzaFlavors ?? [], pizzaCrusts: parsed.pizzaCrusts ?? [], pizzariaConfig: parsed.pizzariaConfig ?? null, printerConfig: parsed.printerConfig ?? null, finEmployees: parsed.finEmployees ?? [], finPayments: parsed.finPayments ?? [], finExpenses: parsed.finExpenses ?? [], fileName: file.name, version: parsed.version }); } catch { toast.error('Erro ao ler o arquivo.', { description: 'Verifique se é um JSON válido exportado pelo sistema.' }); } }; reader.readAsText(file); e.target.value = ''; }} />
+                    <input ref={importFileRef} type="file" accept=".json" className="hidden" onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = (ev) => {
+                        try {
+                          const parsed = JSON.parse(ev.target?.result as string);
+                          let menu: any[], stock: any[], stockLog: any[], pizzaFlavors: any[], pizzaCrusts: any[];
+                          let pizzariaConfig: any, printerConfig: any, finEmployees: any[], finPayments: any[], finExpenses: any[];
+                          if (parsed.tabelas) {
+                            // Formato servidor (versão 2): dados aninhados em tabelas.*
+                            const tab = parsed.tabelas;
+                            const configs: any[] = tab.config ?? [];
+                            menu = tab.menu ?? [];
+                            stock = (tab.stock ?? []).map((r: any) => ({ ...r, menuItemId: r.menu_item_id ?? r.menuItemId, minQuantity: r.min_quantity ?? r.minQuantity }));
+                            pizzaFlavors = tab.pizza_flavors ?? [];
+                            pizzaCrusts = (tab.pizza_crusts ?? []).map((r: any) => typeof r === 'string' ? r : r.name);
+                            const cfgPizzaria = configs.find((r: any) => String(r.id).endsWith(':pizzaria'));
+                            const cfgPrinter = configs.find((r: any) => String(r.id).endsWith(':printerConfig'));
+                            const cfgStockLog = configs.find((r: any) => String(r.id).endsWith(':stockLog'));
+                            pizzariaConfig = cfgPizzaria?.data ?? null;
+                            printerConfig = cfgPrinter?.data ?? null;
+                            stockLog = cfgStockLog?.data?.stockLog ?? [];
+                            finEmployees = tab.fin_employees ?? [];
+                            finPayments = tab.fin_payments ?? [];
+                            finExpenses = tab.fin_expenses ?? [];
+                            if (!menu.length && !stock.length) { toast.error('Arquivo inválido.', { description: 'O backup não contém dados de cardápio ou estoque.' }); return; }
+                          } else {
+                            // Formato manual (chaves no nível raiz)
+                            if (!parsed.menu && !parsed.stock) { toast.error('Arquivo inválido.', { description: 'O arquivo não contém dados de cardápio ou estoque.' }); return; }
+                            menu = parsed.menu ?? [];
+                            stock = parsed.stock ?? [];
+                            stockLog = parsed.stockLog ?? [];
+                            pizzaFlavors = parsed.pizzaFlavors ?? [];
+                            pizzaCrusts = parsed.pizzaCrusts ?? [];
+                            pizzariaConfig = parsed.pizzariaConfig ?? null;
+                            printerConfig = parsed.printerConfig ?? null;
+                            finEmployees = parsed.finEmployees ?? [];
+                            finPayments = parsed.finPayments ?? [];
+                            finExpenses = parsed.finExpenses ?? [];
+                          }
+                          setPendingImport({ menu, stock, stockLog, pizzaFlavors, pizzaCrusts, pizzariaConfig, printerConfig, finEmployees, finPayments, finExpenses, fileName: file.name, version: parsed.versao?.toString() ?? parsed.version });
+                        } catch { toast.error('Erro ao ler o arquivo.', { description: 'Verifique se é um JSON válido exportado pelo sistema.' }); }
+                      };
+                      reader.readAsText(file);
+                      e.target.value = '';
+                    }} />
 
                     <div className="grid grid-cols-3 gap-1.5">
                       <button title="Gera um arquivo .json com todo o conteúdo do sistema: cardápio, insumos, pedidos, garçons e dados financeiros. Use para fazer backup manual ou transferir dados para outro dispositivo." onClick={async () => { try { let finEmployees: any[] = []; let finPayments: any[] = []; let finExpenses: any[] = []; if (tenantId) { const [eR, pR, xR] = await Promise.all([ supabase.from('fin_employees').select('*').eq('tenant_id', tenantId).order('name'), supabase.from('fin_payments').select('*').eq('tenant_id', tenantId).order('paid_at', { ascending: false }), supabase.from('fin_expenses').select('*').eq('tenant_id', tenantId).order('due_date'), ]); finEmployees = eR.data || []; finPayments = pR.data || []; finExpenses = xR.data || []; } const data = { version: '2.0', exportedAt: new Date().toISOString(), menu, pizzaFlavors, pizzaCrusts, stock, stockLog, printerConfig, pizzariaConfig, orders, waiters, finEmployees, finPayments, finExpenses }; const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `fechaconta_backup_${new Date().toISOString().split('T')[0]}.json`; a.click(); URL.revokeObjectURL(url); const totalItems = menu.reduce((acc: number, cat: any) => acc + (cat.items?.length ?? 0) + (cat.subcategories || []).reduce((s: number, sub: any) => s + (sub.items?.length ?? 0), 0), 0); toast.success('Backup completo exportado!', { description: `${menu.length} categorias · ${totalItems} produtos · ${orders.length} pedidos · ${waiters.length} garçons · ${finEmployees.length} colaboradores` }); } catch { toast.error('Erro ao exportar dados.'); } }} className="flex items-center justify-center space-x-1 py-1.5 bg-blue-50 text-blue-700 rounded-lg border border-blue-100 hover:bg-blue-100 transition-colors">
