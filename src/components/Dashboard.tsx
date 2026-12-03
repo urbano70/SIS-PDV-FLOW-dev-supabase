@@ -424,6 +424,8 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
   const center = () => push(0x1B, 0x61, 0x01);
   const left = () => push(0x1B, 0x61, 0x00);
   const bold = (on: boolean) => push(0x1B, 0x45, on ? 0x01 : 0x00);
+  // GS ! n: 0x00=normal, 0x01=dupla altura, 0x11=dupla altura+largura
+  const size = (n: number) => push(0x1D, 0x21, n);
   const dline = () => { center(); text('-'.repeat(lineLen)); lf(); left(); };
   const val = (v: number) => v.toFixed(2).replace('.', ',');
   const rAlign = (l: string, r: string) => {
@@ -432,10 +434,12 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
   };
 
   push(0x1B, 0x40); // ESC @ Init
+  push(0x1B, 0x4D, 0x00); // Font A (maior e mais legível)
   left();
 
   // === CABEÇALHO ===
-  text(d.razaoSocial.toUpperCase()); lf();
+  // Razão social em dupla altura para maior legibilidade
+  bold(true); size(0x01); text(d.razaoSocial.toUpperCase()); lf(); size(0x00); bold(false);
   if (d.nomeFantasia) { text(d.nomeFantasia.toUpperCase()); lf(); }
   text('CNPJ: ' + d.cnpjFormatado + ' IE: ' + d.ie); lf();
   if (d.telefone) { text('FONE: ' + d.telefone); lf(); }
@@ -447,8 +451,8 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
   text('Documento Auxiliar da Nota Fiscal de'); lf();
   text('Consumidor Eletronica'); lf();
 
-  // Mesa (centralizado, negrito)
-  if (d.mesa) { bold(true); text('MESAS ' + d.mesa); lf(); bold(false); }
+  // Mesa: dupla altura+largura, negrito
+  if (d.mesa) { bold(true); size(0x11); text('MESAS ' + d.mesa); lf(); size(0x00); bold(false); }
 
   // Homologação
   if (d.ambiente === 'homologacao') {
@@ -483,7 +487,7 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
   text(rAlign('Qtde. total de itens', String(d.itens.length))); lf();
   if (d.desconto > 0) { text(rAlign('Desconto:', '-' + val(d.desconto))); lf(); }
   center();
-  bold(true); text('VALOR TOTAL R$ ' + val(d.totalNota)); lf(); bold(false);
+  bold(true); size(0x01); text('VALOR TOTAL R$ ' + val(d.totalNota)); lf(); size(0x00); bold(false);
   left();
 
   // === PAGAMENTOS ===
@@ -532,7 +536,7 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
     text('CONSUMIDOR NAO IDENTIFICADO'); lf();
   }
 
-  // === QR CODE (ESC/POS GS ( k) ===
+  // === QR CODE (ESC/POS GS ( k) — center explícito antes do print ===
   const qrUrl = d.qrCodeUrl || d.urlConsulta;
   if (qrUrl) {
     const qrBytes = Array.from(qrUrl).map(c => c.charCodeAt(0));
@@ -542,7 +546,8 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
     push(0x1D, 0x28, 0x6B, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00); // model 2
     push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x43, wide ? 6 : 4); // size
     push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x45, 0x30); // err corr L
-    push(0x1D, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30, ...qrBytes); // store
+    push(0x1D, 0x28, 0x6B, pL, pH, 0x31, 0x50, 0x30, ...qrBytes); // store data
+    center(); // alinhamento central antes de imprimir o QR
     push(0x1D, 0x28, 0x6B, 0x03, 0x00, 0x31, 0x51, 0x30); // print
     lf();
   }
