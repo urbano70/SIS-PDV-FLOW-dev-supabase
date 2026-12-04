@@ -10,9 +10,15 @@
   color: var(--pdv-paper, #f3f3ea);
   border-radius: 1rem;
 }
+.settings-header-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .settings-heading { border-inline-start: 3px solid var(--pdv-lime, #8ff607); padding-inline-start: 1rem; }
 .settings-heading h2 { font-size: clamp(1.65rem, 4cqi, 2.5rem); font-weight: 750; letter-spacing: -.045em; line-height: 1.05; }
 .settings-heading p { margin-top: .35rem; font-size: .875rem; color: #c3cabf; }
+.settings-ficha-info { display: flex; gap: 1.25rem; align-items: flex-start; flex-shrink: 0; }
+.settings-ficha-item { text-align: right; }
+.settings-ficha-label { display: block; font-size: .6875rem; color: #8fa489; text-transform: uppercase; letter-spacing: .06em; font-weight: 650; line-height: 1.2; }
+.settings-ficha-value { display: block; font-size: .9375rem; color: var(--pdv-paper, #f3f3ea); font-weight: 700; letter-spacing: -.02em; margin-top: .15rem; }
+.settings-ficha-days { display: block; font-size: .75rem; color: var(--pdv-lime, #8ff607); font-weight: 650; margin-top: .1rem; }
 .settings-categories { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45rem; margin-top: 1.25rem; }
 .settings-categories button {
   display: flex; align-items: center; justify-content: center; gap: .5rem;
@@ -47,6 +53,9 @@
   .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container settings (max-width: 37rem) {
+  .settings-header-top { flex-direction: column; gap: .75rem; }
+  .settings-ficha-info { flex-direction: column; gap: .5rem; }
+  .settings-ficha-item { text-align: left; }
   .settings-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .settings-categories button { flex-direction: column; gap: .25rem; font-size: .875rem; }
   .settings-environment { align-items: flex-start; flex-direction: column; gap: .75rem; }
