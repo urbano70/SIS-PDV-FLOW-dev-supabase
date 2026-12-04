@@ -29,6 +29,8 @@ export default function LoginPage() {
 
   const [selectedPlan, setSelectedPlan] = useState<string>(planParam || 'free');
 
+  const [accountDisabled, setAccountDisabled] = useState(false);
+
   const [activationPopup, setActivationPopup] = useState(false);
   const [pendingUserId, setPendingUserId] = useState('');
   const [activationCode, setActivationCode] = useState('');
@@ -84,7 +86,11 @@ export default function LoginPage() {
         setTimeout(() => navigate('/portal'), 2000);
       }
     } catch (err: any) {
-      setError(err?.message || 'Ocorreu um erro. Tente novamente.');
+      if (err?.message === 'ACCOUNT_DISABLED') {
+        setAccountDisabled(true);
+      } else {
+        setError(err?.message || 'Ocorreu um erro. Tente novamente.');
+      }
     } finally {
       setLoading(false);
     }
@@ -243,6 +249,38 @@ export default function LoginPage() {
                 Voltar ao login
               </button>
             </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (accountDisabled) {
+    return (
+      <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center p-4">
+        <div className="w-full max-w-md">
+          <div className="mb-8 flex justify-center">
+            <div className="rounded-xl bg-[#030505] px-4 py-3"><FechaContaBrand /></div>
+          </div>
+          <div className="bg-white rounded-2xl border border-[#141414]/10 shadow-sm p-8 text-center space-y-5">
+            <div className="w-14 h-14 bg-amber-50 border border-amber-200 rounded-full flex items-center justify-center mx-auto">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#b45309" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+            </div>
+            <div>
+              <h2 className="font-serif italic text-xl font-bold text-[#141414] mb-2">Acesso temporariamente indisponível</h2>
+              <p className="text-sm text-[#141414]/60 leading-relaxed">
+                Parece que há informações pendentes em sua conta. Por favor, entre em contato com o suporte para resolver isso.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAccountDisabled(false)}
+              className="w-full text-sm text-[#141414]/40 hover:text-[#141414]/70 underline underline-offset-2 transition-colors"
+            >
+              Voltar ao login
+            </button>
           </div>
         </div>
       </div>

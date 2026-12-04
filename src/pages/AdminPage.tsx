@@ -33,6 +33,8 @@ interface Tenant {
   lastSignIn: string | null;
   isOnline: boolean;
   activatedAt: string | null;
+  disabled?: boolean;
+  disabledReason?: string | null;
 }
 interface Order {
   id: string;
@@ -482,6 +484,12 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
   const [genLoading, setGenLoading] = useState<string>('');
   const [genCodes, setGenCodes] = useState<Record<string, string>>({});
   const [genCopied, setGenCopied] = useState<string>('');
+  const [disableTarget, setDisableTarget] = useState<Tenant | null>(null);
+  const [disablePassword, setDisablePassword] = useState('');
+  const [disableReason, setDisableReason] = useState('');
+  const [disableLoading, setDisableLoading] = useState(false);
+  const [disableError, setDisableError] = useState('');
+  const [toggleLoading, setToggleLoading] = useState<string>('');
   const active = tenants.filter((t) => t.activatedAt).length;
   const visible = tenants.filter((t) => filter === 'all' || (filter === 'active') === Boolean(t.activatedAt));
 
@@ -505,9 +513,77 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
     navigator.clipboard.writeText(code).then(() => { setGenCopied(tenantId); setTimeout(() => setGenCopied(''), 2000); });
   };
 
+  const handleDisableConfirm = async () => {
+    if (!disableTarget) return;
+    setDisableError('');
+    setDisableLoading(true);
+    try {
+      const vr = await devFetch('/api/dev/verify-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: disablePassword }),
+      });
+      if (!vr.ok) { setDisableError('Senha incorreta.'); return; }
+      const r = await devFetch('/api/dev/tenants/' + encodeURIComponent(disableTarget.id) + '/disable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: disableReason.trim() || null }),
+      });
+      if (!r.ok) { setDisableError('Erro ao desativar.'); return; }
+      setDisableTarget(null);
+      setDisablePassword('');
+      setDisableReason('');
+      onRefresh();
+    } finally { setDisableLoading(false); }
+  };
+
+  const handleEnable = async (tenant: Tenant) => {
+    setToggleLoading(tenant.id);
+    try {
+      await devFetch('/api/dev/tenants/' + encodeURIComponent(tenant.id) + '/enable', { method: 'POST' });
+      onRefresh();
+    } finally { setToggleLoading(''); }
+  };
+
   return (
     <div className="adm-stack">
       {emailPreview && <EmailPreviewModal activation={emailPreview} onClose={() => setEmailPreview(null)} />}
+
+      {/* Modal de desativação */}
+      {disableTarget && (
+        <dialog
+          ref={el => { if (el && !el.open) el.showModal(); }}
+          onCancel={() => { setDisableTarget(null); setDisablePassword(''); setDisableReason(''); setDisableError(''); }}
+          style={{ background: '#111', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, padding: 24, color: '#fff', maxWidth: 400, width: '100%' }}
+        >
+          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Desativar estabelecimento</h3>
+          <p style={{ fontSize: 12, color: '#aaa', marginBottom: 16 }}>{disableTarget.name || disableTarget.email}</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <input
+              type="password"
+              placeholder="Senha do admin"
+              value={disablePassword}
+              onChange={e => setDisablePassword(e.target.value)}
+              className="adm-input"
+              autoFocus
+            />
+            <input
+              type="text"
+              placeholder="Motivo (opcional)"
+              value={disableReason}
+              onChange={e => setDisableReason(e.target.value)}
+              className="adm-input"
+            />
+            {disableError && <p style={{ fontSize: 12, color: '#f87171' }}>{disableError}</p>}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
+              <button className="adm-btn" onClick={() => { setDisableTarget(null); setDisablePassword(''); setDisableReason(''); setDisableError(''); }}>Cancelar</button>
+              <button className="adm-btn-danger" disabled={disableLoading || !disablePassword} onClick={handleDisableConfirm}>
+                {disableLoading ? 'Desativando…' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
 
       <CreateUserPanel onCreated={() => { onRefresh(); refresh(); }} />
 
@@ -538,8 +614,8 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
                 <small>{t.email}</small>
               </div>
               <div className="adm-row-end">
-                <span className={'adm-pill ' + (t.activatedAt ? 'good' : 'pending')}>
-                  {t.activatedAt ? 'Ativada' : 'Pendente'}
+                <span className={'adm-pill ' + (t.disabled ? 'bad' : t.activatedAt ? 'good' : 'pending')}>
+                  {t.disabled ? 'Desativada' : t.activatedAt ? 'Ativada' : 'Pendente'}
                 </span>
                 <small>{fmtDate(t.activatedAt || t.createdAt)}</small>
                 {!t.activatedAt && (
@@ -564,6 +640,26 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
                   <button className="adm-link" onClick={() => setEmailPreview(codes.get(t.id)!)}>
                     Preparar e-mail
                   </button>
+                )}
+                {t.activatedAt && (
+                  t.disabled ? (
+                    <button
+                      className="adm-link"
+                      style={{ color: '#4ade80', opacity: 0.8 }}
+                      disabled={toggleLoading === t.id}
+                      onClick={() => handleEnable(t)}
+                    >
+                      {toggleLoading === t.id ? '…' : 'Reativar'}
+                    </button>
+                  ) : (
+                    <button
+                      className="adm-link"
+                      style={{ color: '#f87171', opacity: 0.6, fontSize: 11 }}
+                      onClick={() => { setDisableTarget(t); setDisableError(''); }}
+                    >
+                      Desativar
+                    </button>
+                  )
                 )}
               </div>
             </div>
@@ -760,10 +856,11 @@ interface FichaData {
   dataImplantacao: string;
   pagamentoImplantacao: string;
   dataTreinamento: string;
+  dataVencimentoMensalidade: string;
   melhorias: Melhoria[];
 }
 
-const fichaDefault = (): FichaData => ({ dataImplantacao: '', pagamentoImplantacao: '', dataTreinamento: '', melhorias: [] });
+const fichaDefault = (): FichaData => ({ dataImplantacao: '', pagamentoImplantacao: '', dataTreinamento: '', dataVencimentoMensalidade: '', melhorias: [] });
 
 function fichaFromDb(row: any): FichaData {
   if (!row) return fichaDefault();
@@ -771,6 +868,7 @@ function fichaFromDb(row: any): FichaData {
     dataImplantacao: row.data_implantacao ?? '',
     pagamentoImplantacao: row.pagamento_implantacao ?? '',
     dataTreinamento: row.data_treinamento ?? '',
+    dataVencimentoMensalidade: row.data_vencimento_mensalidade ?? '',
     melhorias: Array.isArray(row.melhorias) ? row.melhorias : [],
   };
 }
@@ -806,6 +904,7 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
             dataImplantacao: data.dataImplantacao || null,
             pagamentoImplantacao: data.pagamentoImplantacao || null,
             dataTreinamento: data.dataTreinamento || null,
+            dataVencimentoMensalidade: data.dataVencimentoMensalidade || null,
             melhorias: data.melhorias,
           }),
         });
@@ -871,6 +970,15 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
               type="date"
               value={ficha.dataTreinamento}
               onChange={e => update({ dataTreinamento: e.target.value })}
+              className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Vencimento da mensalidade</label>
+            <input
+              type="date"
+              value={ficha.dataVencimentoMensalidade}
+              onChange={e => update({ dataVencimentoMensalidade: e.target.value })}
               className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500"
             />
           </div>
