@@ -95,10 +95,10 @@ type MainTab = 'overview' | 'tenants' | 'server' | 'activations' | 'email';
 const TOKEN_KEY = 'fechaconta_dev_token';
 
 function devFetch(path: string, init: RequestInit = {}) {
-  const token = sessionStorage.getItem(TOKEN_KEY) || '';
+  const token = localStorage.getItem(TOKEN_KEY) || '';
   return fetch(path, { ...init, headers: { ...(init.headers || {}), 'x-dev-token': token } }).then((r) => {
     if (r.status === 401) {
-      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
       window.dispatchEvent(new Event('dev-unauthorized'));
     }
     return r;
@@ -229,7 +229,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
       if (!r.ok || !d.token) {
         setError(d.error || 'Credenciais inválidas');
       } else {
-        sessionStorage.setItem(TOKEN_KEY, d.token);
+        localStorage.setItem(TOKEN_KEY, d.token);
         onLogin(d.token);
       }
     } catch {
@@ -1625,18 +1625,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 // ── Root Component ────────────────────────────────────────────────────────────
 export default function AdminPage() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || '');
 
   const handleLogin = (t: string) => setToken(t);
 
   const handleLogout = () => {
-    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
     setToken('');
   };
 
   useEffect(() => {
     const handler = () => {
-      sessionStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(TOKEN_KEY);
       setToken('');
     };
     window.addEventListener('dev-unauthorized', handler);

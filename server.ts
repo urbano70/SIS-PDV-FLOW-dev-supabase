@@ -8,7 +8,7 @@ import fs from "fs";
 import os from "os";
 import { startDevTelemetry } from "./src/server/dev-telemetry.ts";
 import net from "net";
-import { randomUUID, createHash } from "crypto";
+import { randomUUID, createHash, createHmac } from "crypto";
 import { createServer as createViteServer } from "vite";
 import { PDFDocument, rgb, StandardFonts, degrees } from "pdf-lib";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
@@ -7699,13 +7699,37 @@ Enviado via FechaConta · fechaconta.app
 
   // ── Dev Admin API ────────────────────────────────────────────────────────────
   {
-    const devTokens = new Set<string>();
     const DEV_USER = process.env.ADMIN_DEV_USER || 'urbanodev';
     const DEV_PASS = process.env.ADMIN_DEV_PASS || '';
+    const DEV_TOKEN_TTL = 30 * 24 * 60 * 60; // 30 dias em segundos
+
+    // Token assinado com HMAC-SHA256: sobrevive a restarts do servidor.
+    // Formato: "{uuid}.{exp_unix}.{hmac_hex}"
+    const makeDevToken = (): string => {
+      const nonce = randomUUID();
+      const exp = Math.floor(Date.now() / 1000) + DEV_TOKEN_TTL;
+      const payload = `${nonce}.${exp}`;
+      const sig = createHmac('sha256', DEV_PASS || 'fallback').update(payload).digest('hex');
+      return `${payload}.${sig}`;
+    };
+
+    const verifyDevToken = (raw: string): boolean => {
+      if (!raw) return false;
+      const lastDot = raw.lastIndexOf('.');
+      if (lastDot < 0) return false;
+      const payload = raw.slice(0, lastDot);
+      const sig = raw.slice(lastDot + 1);
+      const parts = payload.split('.');
+      if (parts.length < 2) return false;
+      const exp = parseInt(parts[parts.length - 1], 10);
+      if (!Number.isFinite(exp) || Math.floor(Date.now() / 1000) > exp) return false;
+      const expected = createHmac('sha256', DEV_PASS || 'fallback').update(payload).digest('hex');
+      return sig === expected;
+    };
 
     const requireDevToken = (req: any, res: any): boolean => {
       const token = req.headers['x-dev-token'];
-      if (!token || !devTokens.has(String(token))) {
+      if (!token || !verifyDevToken(String(token))) {
         res.status(401).json({ error: 'Token inválido' });
         return false;
       }
@@ -7717,10 +7741,7 @@ Enviado via FechaConta · fechaconta.app
       if (!DEV_PASS || username !== DEV_USER || password !== DEV_PASS) {
         return res.status(401).json({ error: 'Credenciais inválidas' });
       }
-      const token = randomUUID();
-      devTokens.add(token);
-      setTimeout(() => devTokens.delete(token), 24 * 60 * 60 * 1000);
-      return res.json({ token });
+      return res.json({ token: makeDevToken() });
     });
 
     async function listDevUsers() {
