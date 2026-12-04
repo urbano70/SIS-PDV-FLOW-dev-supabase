@@ -53,6 +53,7 @@ export interface PizzeriaConfig {
   servicoGarcomAtivo?: boolean;
   taxaServico?: number;
   waiterCanPay?: boolean;
+  waiterCanPayAndClose?: boolean;
   numTables?: number;
   comandasEnabled?: boolean;
   numComandas?: number;

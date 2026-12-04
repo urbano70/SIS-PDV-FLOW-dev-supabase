@@ -3424,8 +3424,9 @@ async function startServer() {
           }
         });
       };
+      const waiterCanPayAndClose = _st().pizzariaConfig?.waiterCanPayAndClose === true;
       if (fullyPaid) {
-        if (isAdminPayment) {
+        if (isAdminPayment || (!isAdminPayment && waiterCanPayAndClose)) {
           stagedOrder.status = 'finalizada';
           stageEntities(_st().tables, stagedTables, 'free', true);
           stageEntities(_st().comandas, stagedComandas, 'free', true);
@@ -3452,7 +3453,7 @@ async function startServer() {
       writeAudit(tenantId, 'payment', payActor,
         `Pagamento R$ ${Number(paidAmount).toFixed(2)} (${payment.method}) — Mesa ${stagedOrder.tableId ?? '?'}`,
         { orderId: stagedOrder.id, amount: paidAmount, method: payment.method });
-      if (isAdminPayment && fullyPaid) {
+      if (fullyPaid && (isAdminPayment || waiterCanPayAndClose)) {
         stagedTables.forEach((table: any) => invalidateClientSession(tenantId, table.id, false));
         stagedComandas.forEach((comanda: any) => invalidateClientSession(tenantId, comanda.id, true));
       }
