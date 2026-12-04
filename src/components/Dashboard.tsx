@@ -20,7 +20,7 @@ import { useFirebase } from './FirebaseProvider';
 import { TesteDeForgo } from './TesteDeForgo';
 import { getPizzaKitchenDetails } from '../lib/pizzaKitchenDetails';
 import { getDrinkProductionDetails } from '../lib/drinkPrintDetails';
-import { adminFetch, downloadAdminFile, fetchWithAdminAuth } from '../lib/admin-http';
+import { adminFetch, downloadAdminFile, fetchWithAdminAuth, getAdminAccessToken } from '../lib/admin-http';
 import { extrairDadosDanfe, type DadosDanfe } from '../lib/fiscal/danfe-nfce';
 import { nfceLogoEscPos } from '../lib/fiscal/nfce-logo-escpos';
 import {
@@ -1622,6 +1622,7 @@ export default function Dashboard({
   const [qrMesaModal, setQrMesaModal] = useState<{ num: number } | null>(null);
   const [qrMesaSelected, setQrMesaSelected] = useState<number>(1);
   const [settingsTab, setSettingsTab] = useState<'salon' | 'operation' | 'print' | 'data' | 'fiscal'>('salon');
+  const [fichaInfo, setFichaInfo] = useState<{ dataImplantacao: string | null; diaVencimento: number | null } | null>(null);
   const [fiscalConfig, setFiscalConfig] = useState<any>(null);
   const [fiscalConfigLoading, setFiscalConfigLoading] = useState(false);
   const [fiscalConfigSaving, setFiscalConfigSaving] = useState(false);
@@ -2824,6 +2825,18 @@ export default function Dashboard({
       setNfeLoading(false);
     }
   };
+
+  // Busca dados da ficha (implantação + vencimento) ao abrir Configurações
+  useEffect(() => {
+    if (activeTab !== 'settings' || fichaInfo !== null) return;
+    getAdminAccessToken().then(token => {
+      if (!token) return;
+      return fetch('/api/tenant/ficha-info', { headers: { Authorization: `Bearer ${token}` } });
+    }).then(r => r?.json()).then(d => {
+      if (d?.ficha) setFichaInfo({ dataImplantacao: d.ficha.data_implantacao || null, diaVencimento: d.ficha.dia_vencimento_mensalidade ?? null });
+      else setFichaInfo({ dataImplantacao: null, diaVencimento: null });
+    }).catch(() => setFichaInfo({ dataImplantacao: null, diaVencimento: null }));
+  }, [activeTab]);
 
   // Carrega fiscalConfig em background assim que tenantId fica disponível.
   // Necessário para que a lógica de emissão automática após pagamento funcione
@@ -7121,9 +7134,42 @@ export default function Dashboard({
             >
               <div className="settings-sheet">
                 <header className="settings-header">
-                  <div className="settings-heading">
-                    <h2>Configurações</h2>
-                    <p>Estabelecimento · Periféricos · Sistema</p>
+                  <div className="settings-header-top">
+                    <div className="settings-heading">
+                      <h2>Configurações</h2>
+                      <p>Estabelecimento · Periféricos · Sistema</p>
+                    </div>
+                    {fichaInfo && (fichaInfo.dataImplantacao || fichaInfo.diaVencimento != null) && (
+                      <div className="settings-ficha-info">
+                        {fichaInfo.dataImplantacao && (
+                          <div className="settings-ficha-item">
+                            <span className="settings-ficha-label">Data de implantação</span>
+                            <span className="settings-ficha-value">{fichaInfo.dataImplantacao.split('-').reverse().join('/')}</span>
+                          </div>
+                        )}
+                        {fichaInfo.diaVencimento != null && (() => {
+                          const dia = fichaInfo.diaVencimento!;
+                          const today = new Date();
+                          const d = today.getDate();
+                          const m = today.getMonth();
+                          const y = today.getFullYear();
+                          const lastCur = new Date(y, m + 1, 0).getDate();
+                          const lastNxt = new Date(y, m + 2, 0).getDate();
+                          const diaThisMonth = Math.min(dia, lastCur);
+                          const diaNextMonth = Math.min(dia, lastNxt);
+                          const nextDate = diaThisMonth >= d ? new Date(y, m, diaThisMonth) : new Date(y, m + 1, diaNextMonth);
+                          const diff = Math.round((nextDate.getTime() - new Date(y, m, d).getTime()) / 86400000);
+                          const diffLabel = diff === 0 ? 'Hoje!' : diff === 1 ? 'Daqui a 1 dia' : `Daqui a ${diff} dias`;
+                          return (
+                            <div className="settings-ficha-item">
+                              <span className="settings-ficha-label">Vencimento da mensalidade</span>
+                              <span className="settings-ficha-value">Dia {dia}</span>
+                              <span className="settings-ficha-days">{diffLabel}</span>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
                   </div>
                   <div className="settings-categories" role="group" aria-label="Categorias de configuração">
                     {([

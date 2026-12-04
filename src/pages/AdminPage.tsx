@@ -856,11 +856,11 @@ interface FichaData {
   dataImplantacao: string;
   pagamentoImplantacao: string;
   dataTreinamento: string;
-  dataVencimentoMensalidade: string;
+  diaVencimentoMensalidade: string;
   melhorias: Melhoria[];
 }
 
-const fichaDefault = (): FichaData => ({ dataImplantacao: '', pagamentoImplantacao: '', dataTreinamento: '', dataVencimentoMensalidade: '', melhorias: [] });
+const fichaDefault = (): FichaData => ({ dataImplantacao: '', pagamentoImplantacao: '', dataTreinamento: '', diaVencimentoMensalidade: '', melhorias: [] });
 
 function fichaFromDb(row: any): FichaData {
   if (!row) return fichaDefault();
@@ -868,7 +868,7 @@ function fichaFromDb(row: any): FichaData {
     dataImplantacao: row.data_implantacao ?? '',
     pagamentoImplantacao: row.pagamento_implantacao ?? '',
     dataTreinamento: row.data_treinamento ?? '',
-    dataVencimentoMensalidade: row.data_vencimento_mensalidade ?? '',
+    diaVencimentoMensalidade: row.dia_vencimento_mensalidade != null ? String(row.dia_vencimento_mensalidade) : '',
     melhorias: Array.isArray(row.melhorias) ? row.melhorias : [],
   };
 }
@@ -904,7 +904,7 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
             dataImplantacao: data.dataImplantacao || null,
             pagamentoImplantacao: data.pagamentoImplantacao || null,
             dataTreinamento: data.dataTreinamento || null,
-            dataVencimentoMensalidade: data.dataVencimentoMensalidade || null,
+            diaVencimentoMensalidade: data.diaVencimentoMensalidade ? parseInt(data.diaVencimentoMensalidade) || null : null,
             melhorias: data.melhorias,
           }),
         });
@@ -974,13 +974,21 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
             />
           </div>
           <div>
-            <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Vencimento da mensalidade</label>
+            <label className="block text-xs text-gray-500 uppercase tracking-wide mb-1.5">Dia do vencimento</label>
             <input
-              type="date"
-              value={ficha.dataVencimentoMensalidade}
-              onChange={e => update({ dataVencimentoMensalidade: e.target.value })}
-              className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500"
+              type="number"
+              min="1"
+              max="31"
+              value={ficha.diaVencimentoMensalidade}
+              onChange={e => {
+                const v = e.target.value.replace(/\D/g, '').slice(0, 2);
+                const n = parseInt(v);
+                if (v === '' || (n >= 1 && n <= 31)) update({ diaVencimentoMensalidade: v });
+              }}
+              placeholder="Ex: 10"
+              className="w-full px-3 py-2 bg-[#1A1A1A] border border-white/10 rounded-lg text-white text-sm placeholder-gray-600 focus:outline-none focus:border-indigo-500"
             />
+            <p className="text-[10px] text-gray-600 mt-1">Todo dia {ficha.diaVencimentoMensalidade || '—'} do mês</p>
           </div>
         </div>
       </div>

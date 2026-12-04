@@ -4525,6 +4525,25 @@ Enviado via FechaConta · fechaconta.app
     }
   });
 
+  // GET /api/tenant/ficha-info — retorna dados da ficha para o próprio tenant (via JWT)
+  app.get('/api/tenant/ficha-info', async (req, res) => {
+    if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (!token) return res.status(401).json({ error: 'Não autenticado' });
+    try {
+      const { data: { user }, error: authErr } = await (db.auth as any).getUser(token);
+      if (authErr || !user) return res.status(401).json({ error: 'Token inválido' });
+      const { data, error } = await db.from('admin_fichas_clientes')
+        .select('data_implantacao, dia_vencimento_mensalidade')
+        .eq('tenant_id', user.id)
+        .maybeSingle();
+      if (error) return res.status(503).json({ error: error.message });
+      return res.json({ ficha: data || null });
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
+
   const authProxyBase = (process.env.SUPABASE_URL || 'https://iagflqaopurjnnzkunph.supabase.co').replace(/\/$/, '');
   const authProxyAnonKey = process.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhZ2ZscWFvcHVyam5uemt1bnBoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAwMDk1MjcsImV4cCI6MjA5NTU4NTUyN30.A6OxNQ3gRUMzr-KLicnm83mG3SrT7U4J8CP6EjMZRmo';
   const redactAuthError = (value: unknown): string => String(value || 'Falha no Auth')
@@ -7870,14 +7889,15 @@ Enviado via FechaConta · fechaconta.app
       if (!requireDevToken(req, res)) return;
       const { id } = req.params;
       if (!db) return res.status(503).json({ error: 'Banco indisponível' });
-      const { dataImplantacao, pagamentoImplantacao, dataTreinamento, dataVencimentoMensalidade, melhorias } = req.body || {};
+      const { dataImplantacao, pagamentoImplantacao, dataTreinamento, diaVencimentoMensalidade, melhorias } = req.body || {};
       if (!Array.isArray(melhorias)) return res.status(400).json({ error: 'melhorias deve ser array' });
+      const diaNum = diaVencimentoMensalidade != null ? parseInt(diaVencimentoMensalidade) : null;
       const { error } = await db.from('admin_fichas_clientes').upsert({
         tenant_id: id,
         data_implantacao: dataImplantacao || null,
         pagamento_implantacao: pagamentoImplantacao || null,
         data_treinamento: dataTreinamento || null,
-        data_vencimento_mensalidade: dataVencimentoMensalidade || null,
+        dia_vencimento_mensalidade: (diaNum && diaNum >= 1 && diaNum <= 31) ? diaNum : null,
         melhorias,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'tenant_id' });
