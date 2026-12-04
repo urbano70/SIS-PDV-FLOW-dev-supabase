@@ -7164,7 +7164,7 @@ export default function Dashboard({
                             <div className="settings-ficha-item">
                               <span className="settings-ficha-label">Vencimento da mensalidade</span>
                               <span className="settings-ficha-value">Dia {dia}</span>
-                              <span className="settings-ficha-days">{diffLabel}</span>
+                              <span className={`settings-ficha-days${diff <= 5 ? ' urgent' : ''}`}>{diffLabel}</span>
                             </div>
                           );
                         })()}
