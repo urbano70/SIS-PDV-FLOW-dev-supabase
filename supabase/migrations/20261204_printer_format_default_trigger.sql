@@ -41,7 +41,7 @@ BEGIN
   SELECT data INTO v_modelo_cfg
   FROM config
   WHERE id = v_modelo_tid || ':printerConfig'
-    AND tenant_id = v_modelo_tid::uuid
+    AND tenant_id::text = v_modelo_tid
   LIMIT 1;
 
   IF v_modelo_cfg IS NULL THEN
@@ -99,7 +99,7 @@ BEGIN
   v_config_id := NEW.id::text || ':printerConfig';
 
   INSERT INTO config (id, tenant_id, data)
-  VALUES (v_config_id, NEW.id, v_fmt)
+  VALUES (v_config_id, NEW.id::text, v_fmt)
   ON CONFLICT (id) DO UPDATE
     SET data = config.data || v_fmt;
 
