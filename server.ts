@@ -4698,6 +4698,10 @@ Enviado via FechaConta · fechaconta.app
         return;
       }
       const payload = await issueAuthGrant('password', { email, password });
+      if (payload?.user?.user_metadata?.disabled === true) {
+        res.status(403).json({ error: 'ACCOUNT_DISABLED', code: 'ACCOUNT_DISABLED' });
+        return;
+      }
       const cleanPayload = await migrateGrantBeforeResponse(payload);
       res.json({
         access_token: cleanPayload.access_token,
@@ -7771,6 +7775,8 @@ Enviado via FechaConta · fechaconta.app
           plan: u.user_metadata?.plan || 'free', createdAt: u.created_at,
           activatedAt: u.email_confirmed_at || null, lastSignIn: u.last_sign_in_at || null,
           isOnline: connected.has(u.id),
+          disabled: u.user_metadata?.disabled === true,
+          disabledReason: u.user_metadata?.disabled_reason || null,
         })) });
       } catch {
         return res.status(503).json({ error: 'Não foi possível consultar o diretório.' });
@@ -7864,18 +7870,70 @@ Enviado via FechaConta · fechaconta.app
       if (!requireDevToken(req, res)) return;
       const { id } = req.params;
       if (!db) return res.status(503).json({ error: 'Banco indisponível' });
-      const { dataImplantacao, pagamentoImplantacao, dataTreinamento, melhorias } = req.body || {};
+      const { dataImplantacao, pagamentoImplantacao, dataTreinamento, dataVencimentoMensalidade, melhorias } = req.body || {};
       if (!Array.isArray(melhorias)) return res.status(400).json({ error: 'melhorias deve ser array' });
       const { error } = await db.from('admin_fichas_clientes').upsert({
         tenant_id: id,
         data_implantacao: dataImplantacao || null,
         pagamento_implantacao: pagamentoImplantacao || null,
         data_treinamento: dataTreinamento || null,
+        data_vencimento_mensalidade: dataVencimentoMensalidade || null,
         melhorias,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'tenant_id' });
       if (error) return res.status(503).json({ error: error.message });
       return res.json({ ok: true });
+    });
+
+    // POST /api/dev/verify-password — verifica senha do admin antes de ações sensíveis
+    app.post('/api/dev/verify-password', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { password } = req.body || {};
+      if (!password || typeof password !== 'string') return res.status(400).json({ error: 'password obrigatório' });
+      const ok = password === (process.env.ADMIN_DEV_PASS || '');
+      return res.status(ok ? 200 : 401).json({ ok });
+    });
+
+    // POST /api/dev/tenants/:id/disable — desativa um tenant
+    app.post('/api/dev/tenants/:id/disable', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { id } = req.params;
+      const { reason } = req.body || {};
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      try {
+        const { data: listData } = await (db.auth as any).admin.listUsers({ perPage: 500 });
+        const user = (listData?.users || []).find((u: any) => u.id === id);
+        if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
+        const currentMeta = user.user_metadata || {};
+        const { error } = await (db.auth as any).admin.updateUserById(id, {
+          user_metadata: { ...currentMeta, disabled: true, disabled_reason: reason || null, disabled_at: new Date().toISOString() },
+        });
+        if (error) return res.status(500).json({ error: error.message });
+        return res.json({ ok: true });
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
+      }
+    });
+
+    // POST /api/dev/tenants/:id/enable — reativa um tenant
+    app.post('/api/dev/tenants/:id/enable', express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      const { id } = req.params;
+      if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+      try {
+        const { data: listData } = await (db.auth as any).admin.listUsers({ perPage: 500 });
+        const user = (listData?.users || []).find((u: any) => u.id === id);
+        if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
+        const currentMeta = { ...user.user_metadata || {} };
+        delete currentMeta.disabled;
+        delete currentMeta.disabled_reason;
+        delete currentMeta.disabled_at;
+        const { error } = await (db.auth as any).admin.updateUserById(id, { user_metadata: currentMeta });
+        if (error) return res.status(500).json({ error: error.message });
+        return res.json({ ok: true });
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
+      }
     });
 
     app.post('/api/dev/confirm-user', express.json(), async (req, res) => {

@@ -330,6 +330,31 @@
   color: #ffdc95;
   background: #493824;
 }
+.adm-pill.bad {
+  color: #fca5a5;
+  background: #3b1c1c;
+}
+.adm-btn {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(255,255,255,0.08);
+  color: #ccc;
+  cursor: pointer;
+}
+.adm-btn:hover { background: rgba(255,255,255,0.13); }
+.adm-btn-danger {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #7f1d1d;
+  color: #fca5a5;
+  cursor: pointer;
+}
+.adm-btn-danger:hover:not(:disabled) { background: #991b1b; }
+.adm-btn-danger:disabled { opacity: 0.5; cursor: default; }
 .adm-link {
   color: var(--accent);
   font-size: 12px;
