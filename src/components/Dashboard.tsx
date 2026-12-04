@@ -7574,6 +7574,21 @@ export default function Dashboard({
                       <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${(pizzariaConfig.waiterCanPay ?? true) ? 'translate-x-4' : ''}`} />
                     </button>
                   </div>
+                  {/* Garçom pode pagar e já dar baixa */}
+                  {(pizzariaConfig.waiterCanPay ?? true) && (
+                  <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2 ml-3">
+                    <div className="flex items-center gap-1.5">
+                      <Wallet size={10} className="opacity-50" />
+                      <div>
+                        <p className="text-[8px] font-bold leading-none">Garçom pode pagar e já dar baixa</p>
+                        <p className="text-[6.5px] opacity-40 leading-tight mt-0.5">{(pizzariaConfig.waiterCanPayAndClose ?? false) ? 'Mesa libera automaticamente ao pagar.' : 'Pagamento fica pendente no caixa.'}</p>
+                      </div>
+                    </div>
+                    <button onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, waiterCanPayAndClose: !(pizzariaConfig.waiterCanPayAndClose ?? false) })} className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${(pizzariaConfig.waiterCanPayAndClose ?? false) ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
+                      <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${(pizzariaConfig.waiterCanPayAndClose ?? false) ? 'translate-x-4' : ''}`} />
+                    </button>
+                  </div>
+                  )}
                   {/* Garçom pode cancelar item */}
                   <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
                     <div className="flex items-center gap-1.5">

@@ -618,7 +618,7 @@ Condicionantes relevantes:
 - `CERT_ENCRYPTION_KEY` condiciona cifragem do A1; sem ela o código indica fallback que requer decisão operacional.
 - `AGENT_SECRET`/pareamento e hardware condicionam agente/impressão.
 - `RESEND_API_KEY`/`RESEND_FROM` condicionam ativação/admin e rota fiscal, mas e-mail fiscal permanece adiado.
-- Flags `pizzariaConfig`: `enabled`, `comandasEnabled`, `numTables`, `numComandas`, `kdsEnabled`, `kdsScanToken`, `waiterCanPay`, `waiterCanCancelItem`, `pixEnabled`, `pixApiKey`, `infiniteTapEnabled`, `infiniteTapHandle`, `infiniteTapDocument`, `parquinhoEnabled`, `parquinhoPrice`, `clientSessionTimeoutMin`, `cashRegisters`, tempos de alerta e fiscal.
+- Flags `pizzariaConfig`: `enabled`, `comandasEnabled`, `numTables`, `numComandas`, `kdsEnabled`, `kdsScanToken`, `waiterCanPay`, `waiterCanPayAndClose`, `waiterCanCancelItem`, `pixEnabled`, `pixApiKey`, `infiniteTapEnabled`, `infiniteTapHandle`, `infiniteTapDocument`, `parquinhoEnabled`, `parquinhoPrice`, `clientSessionTimeoutMin`, `cashRegisters`, tempos de alerta e fiscal.
 - `PDV_TEST_RESET_ON_DEPLOY` deve continuar desabilitado; não inferir o valor live.
 - Não documentar integração Stone; InfinitePay PIX/InfiniteTap são capacidades codificadas dependentes de configuração/dispositivo, não prova de liquidação.
 - SEFAZ, certificado, bucket, RLS, RPC, migrações, Resend, agent, Bluetooth, BarcodeDetector, Capacitor e APK são não verificados em execução.
@@ -1707,6 +1707,7 @@ Selecionar uma mesa/comanda, mostrar o pedido ativo, manter vínculos e liberar 
 
 **Fechamento/baixa/liberação**
 - `pay_items` de garçom integral coloca pedido e mesa/comanda em `aguardando_baixa`; `confirm_baixa` do caixa/admin muda para `finalizada`, libera vínculos e invalida sessão pública [server.ts:L3427-L3459] [server.ts:L3822-L3875].
+- Se `pizzariaConfig.waiterCanPayAndClose === true`, pagamento integral do garçom comporta-se como admin: pedido vai a `finalizada`, mesa/comanda é liberada imediatamente e sessão pública é invalidada — sem etapa de `confirm_baixa` [server.ts:L3427-L3461]. A flag é exibida como sub-toggle de "Garçom pode pagar" em Dashboard > Configurações > Operação [src/components/Dashboard.tsx:L7577-L7591].
 - `close_table` finaliza o pedido e libera a cadeia de entidades vinculadas, persistindo pedido antes de emitir snapshots [server.ts:L4020-L4087].
 - `force_release_table` é admin-only e só libera uma entidade explicitamente vinculada ao pedido quando o pedido não existe; não deve inferir mesa por ID antigo [server.ts:L3887-L3915].
 - O carregamento/restart reconcilia somente vínculos sem pedido ativo; o teste de preservação exige que pedidos, pagamentos, entregas, mesas, comandas e sessões permaneçam intactos e que não haja delete/seed de reset [server-tests/test-table-reset.cjs:L160-L193].
