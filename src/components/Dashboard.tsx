@@ -7581,7 +7581,7 @@ export default function Dashboard({
                       <Wallet size={10} className="opacity-50" />
                       <div>
                         <p className="text-[8px] font-bold leading-none">Garçom pode pagar e já dar baixa</p>
-                        <p className="text-[6.5px] opacity-40 leading-tight mt-0.5">{(pizzariaConfig.waiterCanPayAndClose ?? false) ? 'Mesa libera automaticamente ao pagar.' : 'Pagamento fica pendente no caixa.'}</p>
+                        <p className="text-[6.5px] opacity-40 leading-tight mt-0.5">{(pizzariaConfig.waiterCanPayAndClose ?? false) ? 'Mesa libera automaticamente ao pagar.' : 'Ao ligar: mesa libera automaticamente, sem baixa do caixa.'}</p>
                       </div>
                     </div>
                     <button onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, waiterCanPayAndClose: !(pizzariaConfig.waiterCanPayAndClose ?? false) })} className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${(pizzariaConfig.waiterCanPayAndClose ?? false) ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
