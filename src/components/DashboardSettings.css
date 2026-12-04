@@ -19,11 +19,8 @@
 .settings-ficha-label { display: block; font-size: .6875rem; color: #8fa489; text-transform: uppercase; letter-spacing: .06em; font-weight: 650; line-height: 1.2; }
 .settings-ficha-value { display: block; font-size: .9375rem; color: var(--pdv-paper, #f3f3ea); font-weight: 700; letter-spacing: -.02em; margin-top: .15rem; }
 .settings-ficha-days { display: block; font-size: .75rem; color: var(--pdv-lime, #8ff607); font-weight: 650; margin-top: .1rem; }
-<<<<<<< HEAD
 .settings-ficha-days.urgent { color: #f87171; animation: ficha-pulse 1.6s ease-in-out infinite; }
 @keyframes ficha-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-=======
->>>>>>> origin/main
 .settings-categories { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45rem; margin-top: 1.25rem; }
 .settings-categories button {
   display: flex; align-items: center; justify-content: center; gap: .5rem;
