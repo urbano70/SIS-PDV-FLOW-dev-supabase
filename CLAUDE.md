@@ -26,8 +26,10 @@ Não refazer auditoria completa do sistema quando bastar analisar o fluxo afetad
 
 ## Regras de PR e branch
 
-- **Sempre** criar PR e fazer squash merge para main após qualquer alteração
 - Branch de desenvolvimento: `claude/confident-gates-pqhfl3`
+- Após implementar: fazer commit, push e **criar o PR — mas NÃO fazer merge automaticamente**
+- Avisar o usuário que o PR está aberto e aguardar confirmação explícita ("pode mergear") antes de fazer o squash merge para main
+- **Migration SQL**: nunca orientar o usuário a rodar uma migration enquanto o PR correspondente não tiver sido aprovado para merge. Só indicar a migration quando o usuário confirmar o merge.
 - Antes de tocar código que não seja fiscal e que afete fluxo de pedidos/mesas ou a aplicação, **avisar o usuário primeiro**
 
 ## Regras de preservação
