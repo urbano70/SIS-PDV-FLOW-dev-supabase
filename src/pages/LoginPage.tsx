@@ -20,6 +20,8 @@ export default function LoginPage() {
   );
   const [email, setEmail] = useState(() => localStorage.getItem(REMEMBER_KEY) || '');
   const [password, setPassword] = useState(() => localStorage.getItem(REMEMBER_PWD_KEY) || '');
+  const [signupConfirmation, setSignupConfirmation] = useState('');
+  const signupPasswordsMatch = signupConfirmation.length > 0 && signupConfirmation === password;
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [establishmentName, setEstablishmentName] = useState('');
@@ -48,6 +50,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     reset();
+    if (mode === 'signup' && !signupPasswordsMatch) return;
     setLoading(true);
     try {
       if (mode === 'login') {
@@ -65,6 +68,7 @@ export default function LoginPage() {
         const signUpData = await signUpOwner(email, password, establishmentName, selectedPlan);
         const userId = signUpData?.user?.id;
         if (!userId) throw new Error('Erro ao criar conta. Tente novamente.');
+        setSignupConfirmation('');
         setPendingUserId(userId);
         setActivationCode('');
         setActivationError('');
@@ -300,7 +304,7 @@ export default function LoginPage() {
               <div className="access-tabs" role="group" aria-label="Acesso ao estabelecimento">
                 <button
                   type="button"
-                  onClick={() => { setMode('login'); reset(); }}
+                  onClick={() => { setSignupConfirmation(''); setMode('login'); reset(); }}
                   aria-pressed={mode === 'login'}
                 >
                   Entrar
@@ -386,10 +390,11 @@ export default function LoginPage() {
 
                 {/* Password — login and signup */}
                 {(mode === 'login' || mode === 'signup') && (
-                  <div>
+                  <div className="access-password-field">
                     <label htmlFor="access-password" className="block text-sm font-semibold text-[#141414] mb-1">Senha</label>
                     <div className="relative">
                       <input id="access-password"
+                        autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={e => setPassword(e.target.value)}
@@ -407,6 +412,28 @@ export default function LoginPage() {
                       </button>
                     </div>
                   </div>
+                )}
+
+                {mode === 'signup' && (
+                  <>
+                    <div className="access-password-field">
+                      <label htmlFor="access-repeat-password" className="block text-sm font-semibold text-[#141414] mb-1">Repetir senha</label>
+                      <input
+                        id="access-repeat-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        required
+                        value={signupConfirmation}
+                        onChange={e => setSignupConfirmation(e.target.value)}
+                        aria-invalid={signupConfirmation.length > 0 && !signupPasswordsMatch}
+                        aria-describedby="access-password-feedback"
+                        className="w-full px-4 py-3 rounded-xl border border-[#141414]/20 bg-[#F5F5F3] text-[#141414]"
+                      />
+                    </div>
+                    <p id="access-password-feedback" role="status" className={signupPasswordsMatch ? 'text-green-800' : 'text-red-700'}>
+                      {signupConfirmation && (signupPasswordsMatch ? 'As senhas coincidem.' : 'As senhas não coincidem.')}
+                    </p>
+                  </>
                 )}
 
                 {/* New password fields — reset mode */}
@@ -480,7 +507,7 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || (mode === 'signup' && !signupPasswordsMatch)}
                   className="w-full py-3 bg-[#141414] text-[#E4E3E0] rounded-xl font-bold hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loading ? 'Aguarde...' : titles[mode]}
