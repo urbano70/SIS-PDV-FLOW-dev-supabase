@@ -714,6 +714,8 @@ Cada revisão registra data, referência de código analisado, PR quando existir
 
 Antes de encerrar, conferir JSON válido, IDs únicos, índice e fichas correspondentes, referências a arquivos existentes e documentação sem segredos. Se arquivos compartilhados não puderem ser sincronizados, informar a pendência; não afirmar atualização persistente sem confirmação.
 
+- 07/12/2026 · AUTH-01, AUTH-03 e AUTH-10 · Base `13a6499`. Preço de apresentação compartilhado e cadastro compacto para telas baixas. Build e navegação entre a oferta e o cadastro verificados em 14 tamanhos. Sem migração.
+
 ### 16.4 Limite da manutenção
 
 A regra é seguida pelos agentes que usam as instruções e os arquivos deste projeto. Não é um monitor de commits nem uma integração automática instalada: alterações externas feitas sem seguir o processo não atualizam o documento sozinhas. Ao retomar, comparar a referência com a main atual e reconciliar as diferenças pertinentes. Um gate de CI/PR pode ser solicitado no futuro, mas não foi instalado nesta análise.
@@ -736,6 +738,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 **Entrada UI/rota.** `LandingPage` decide entre `/portal` e `/login`; CTAs usam `?plan=free` e `?plan=pro` [src/pages/LandingPage.tsx:L124-L147; L182-L205]. `LoginPage` inicializa `mode` por `mode=reset` ou `plan` [src/pages/LoginPage.tsx:L10-L18]. O checkbox “Memorizar” grava e remove e-mail e senha nas chaves `fechaconta_remembered_email`/`fechaconta_remembered_pwd` [src/pages/LoginPage.tsx:L19-L25; L49-L58].
 
 **Arquivos/símbolos.** `LoginPage.handleSubmit`, `handleActivate`; `signInOwner`, `signUpOwner`, `sendPasswordReset`, `updateUserPassword` [src/pages/LoginPage.tsx:L44-L132; src/lib/auth.ts:L4-L44; L218-L237].
+
+**Apresentação dos planos.** A landing e o cadastro usam o mesmo preço mensal do Pro em src/lib/planPricing.ts. O portal (Premium legado) e o seletor administrativo exibem o mesmo valor. Em telas baixas o cadastro distribui planos e campos de acordo com a largura disponível.
 
 **Fluxo login.** Clique em “Entrar” → `signInOwner` faz `POST /api/auth/signin` com e-mail/senha → `issueAuthGrant('password')` chama Auth upstream e `migrateGrantBeforeResponse` corrige logo legada/sessão grande antes de responder → browser grava sessão no localStorage do SDK e chama `supabase.auth.setSession` → `App` reage ao `onAuthStateChange`, define `ownerUser` e navega ao portal [src/lib/auth.ts:L4-L29; src/App.tsx:L570-L605; server.ts:L4533-L4605; L4691-L4711].
 

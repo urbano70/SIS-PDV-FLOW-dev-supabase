@@ -1,3 +1,4 @@
+import { PRO_MONTHLY_LABEL } from '../lib/planPricing';
 import React, { useState, useEffect, useCallback } from 'react';
 import { usePWA } from '../hooks/usePWA';
 import {
@@ -309,7 +310,7 @@ interface PendingActivation {
 // Planos disponíveis — adicione novos itens aqui para expandir as opções
 const PLANS = [
   { value: 'free', label: 'Gratuito (Trial)' },
-  { value: 'pro', label: 'Pro — R$ 99/mês' },
+  { value: 'pro', label: `Pro — ${PRO_MONTHLY_LABEL}` },
 ];
 
 function planLabel(plan: string) {

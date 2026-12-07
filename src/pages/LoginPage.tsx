@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { signInOwner, signUpOwner, sendPasswordReset, updateUserPassword } from '../lib/auth';
 import FechaContaBrand from '../components/FechaContaBrand';
-import { PRO_MONTHLY_PRICE } from '../lib/planPricing';
+import { PRO_MONTHLY_LABEL } from '../lib/planPricing';
 import './LoginPage.css';
 import { Check, Eye, EyeOff } from 'lucide-react';
 
@@ -332,7 +332,7 @@ export default function LoginPage() {
                   <div className="access-options">
                     {([
                       { id: 'free', name: 'Gratuito', price: '30 dias grátis', items: ['5 mesas', '5 comandas', '1 garçom', 'Cardápio digital'] },
-                      { id: 'pro', name: 'Pro', price: `R$ ${PRO_MONTHLY_PRICE} / mês`, items: ['Mesas ilimitadas', 'Multi-garçons', 'KDS cozinha', 'Suporte prioritário'] },
+                      { id: 'pro', name: 'Pro', price: PRO_MONTHLY_LABEL, items: ['Mesas ilimitadas', 'Multi-garçons', 'KDS cozinha', 'Suporte prioritário'] },
                     ] as const).map(plan => (
                       <label className="access-plan" key={plan.id}>
                         <input type="radio" name="plan" value={plan.id} checked={selectedPlan === plan.id}

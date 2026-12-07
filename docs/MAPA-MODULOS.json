@@ -110,6 +110,17 @@
     },
     "revision_history": [
       {
+        "date": "2026-12-07",
+        "code_commit": "13a64993aa137c98b1a84c21f51f6c3e1920623e",
+        "modules": [
+          "AUTH-01",
+          "AUTH-03",
+          "AUTH-10"
+        ],
+        "summary": "A landing e o cadastro usam o mesmo preço mensal do Pro em src/lib/planPricing.ts. O portal (Premium legado) e o seletor administrativo exibem o mesmo valor. Em telas baixas o cadastro distribui planos e campos de acordo com a largura disponível.",
+        "validation": "Build e cadastro em Chromium com 14 dimensões de tela, de 320 × 480 a 1920 × 1080, incluindo paisagem. Sem migração."
+      },
+      {
         "date": "2026-12-02",
         "revision": "1.0",
         "code_commit": "9d394026eb9e7b4d4638cf9b1df2fb4d50440ebe",
