@@ -877,22 +877,45 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
   const [ficha, setFicha] = useState<FichaData>(fichaDefault);
   const [novaM, setNovaM] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saveTimer = React.useRef<number | undefined>(undefined);
+  const fichaRef = React.useRef<FichaData>(fichaDefault());
+  const pendingSaveRef = React.useRef<FichaData | null>(null);
 
   useEffect(() => {
     setLoading(true);
+    setLoadError(false);
     setFicha(fichaDefault());
     setNovaM('');
     setSaveStatus('idle');
+    pendingSaveRef.current = null;
     devFetch('/api/dev/tenants/' + encodeURIComponent(tenantId) + '/ficha')
-      .then(r => r.json())
-      .then(d => { setFicha(fichaFromDb(d.ficha)); })
-      .catch(() => {})
+      .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+      .then(d => { const f = fichaFromDb(d.ficha); setFicha(f); fichaRef.current = f; })
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
+    return () => {
+      clearTimeout(saveTimer.current);
+      const pending = pendingSaveRef.current;
+      if (pending) {
+        void devFetch('/api/dev/tenants/' + encodeURIComponent(tenantId) + '/ficha', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dataImplantacao: pending.dataImplantacao || null,
+            pagamentoImplantacao: pending.pagamentoImplantacao || null,
+            dataTreinamento: pending.dataTreinamento || null,
+            diaVencimentoMensalidade: pending.diaVencimentoMensalidade ? parseInt(pending.diaVencimentoMensalidade) || null : null,
+            melhorias: pending.melhorias,
+          }),
+        });
+      }
+    };
   }, [tenantId]);
 
   const persistFicha = React.useCallback((data: FichaData) => {
+    pendingSaveRef.current = data;
     clearTimeout(saveTimer.current);
     setSaveStatus('saving');
     saveTimer.current = window.setTimeout(async () => {
@@ -908,6 +931,7 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
             melhorias: data.melhorias,
           }),
         });
+        if (r.ok) pendingSaveRef.current = null;
         setSaveStatus(r.ok ? 'saved' : 'error');
         if (r.ok) window.setTimeout(() => setSaveStatus('idle'), 2000);
       } catch { setSaveStatus('error'); }
@@ -934,6 +958,12 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
   const feitas = ficha.melhorias.filter(m => m.feita).length;
 
   if (loading) return <div className="p-5 text-gray-500 text-sm">Carregando…</div>;
+  if (loadError) return (
+    <div className="p-5 space-y-2">
+      <p className="text-red-400 text-sm">Não foi possível carregar a ficha. Verifique a conexão e tente novamente.</p>
+      <button className="adm-btn" onClick={() => { setLoadError(false); setLoading(true); devFetch('/api/dev/tenants/' + encodeURIComponent(tenantId) + '/ficha').then(r => { if (!r.ok) throw new Error(); return r.json(); }).then(d => { const f = fichaFromDb(d.ficha); setFicha(f); fichaRef.current = f; }).catch(() => setLoadError(true)).finally(() => setLoading(false)); }}>Tentar novamente</button>
+    </div>
+  );
 
   return (
     <div className="p-5 space-y-4">
