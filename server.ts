@@ -42,6 +42,7 @@ import {
 } from "./src/server/playground.ts";
 import { registerKitchenSocketHandlers } from "./src/server/kitchen-core.ts";
 import { persistSupabaseMenuSnapshot } from "./src/server/menu-persistence.ts";
+import { registerBillingRoutes } from "./src/server/billing-routes.ts";
 import { resolveTenantCatalogRead, tenantScopedCatalogId } from "./src/lib/menuIsolation.ts";
 import { summarizeCashRegisterOrders } from "./src/lib/cashRegisterReport.ts";
 import {
@@ -186,7 +187,14 @@ async function startServer() {
       })
     : null;
 
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({
+    limit: '15mb',
+    verify: (req: any, _res, buf) => {
+      if (typeof req.originalUrl === 'string' && req.originalUrl.startsWith('/api/webhooks/abacatepay')) {
+        req.rawBody = buf;
+      }
+    },
+  }));
 
   // ── Per-tenant state ──────────────────────────────────────────────────────
   interface TenantState {
@@ -7475,9 +7483,10 @@ Enviado via FechaConta · fechaconta.app
   }
 
   function activationEmailHtml(name: string, code: string, plan: string): string {
-    const planLabel = plan === 'pro' ? 'Pro' : 'Gratuito';
-    const planBg   = plan === 'pro' ? '#1a1a3a' : '#0f2010';
-    const planFg   = plan === 'pro' ? '#818cf8' : '#8ff607';
+    const isFreePlan = plan === 'free';
+    const planLabel = isFreePlan ? 'Gratuito' : plan === 'pro' ? 'Pro' : plan.charAt(0).toUpperCase() + plan.slice(1);
+    const planBg   = isFreePlan ? '#0f2010' : '#172112';
+    const planFg   = '#8ff607';
     const body = `
       <table width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding-bottom:24px;">
         <table cellpadding="0" cellspacing="0" border="0"><tr>
@@ -7561,8 +7570,13 @@ Enviado via FechaConta · fechaconta.app
       const user = (listData?.users || []).find((u: any) => u.email?.toLowerCase() === email.toLowerCase());
       if (!user) return res.status(404).json({ error: 'Usuário não localizado após cadastro. Aguarde e tente novamente.' });
       const code = String(Math.floor(1000 + Math.random() * 9000));
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
       const { error: updateErr } = await (db.auth as any).admin.updateUserById(user.id, {
-        user_metadata: { activation_code: code },
+        user_metadata: {
+          ...(user.user_metadata || {}),
+          activation_code: code,
+          activation_code_expires_at: expiresAt,
+        },
       });
       if (updateErr) {
         console.error('[activation] updateUserById error:', updateErr.message);
@@ -7594,12 +7608,27 @@ Enviado via FechaConta · fechaconta.app
       if (!user) return res.status(404).json({ error: 'Usuário não encontrado' });
       const storedCode = user.user_metadata?.activation_code;
       if (!storedCode) return res.status(404).json({ error: 'Nenhum código gerado. Contate o administrador.' });
+      const expiresAt = user.user_metadata?.activation_code_expires_at;
+      if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
+        return res.status(410).json({ error: 'Código de ativação expirado (validade de 24 horas). Solicite um novo código.' });
+      }
       if (String(storedCode) !== String(code)) return res.status(400).json({ error: 'Código incorreto' });
       const { error: confirmErr } = await (db.auth as any).admin.updateUserById(user.id, {
         email_confirm: true,
-        user_metadata: { activation_code: null },
+        user_metadata: {
+          ...(user.user_metadata || {}),
+          activation_code: null,
+          activation_code_expires_at: null,
+        },
       });
       if (confirmErr) return res.status(500).json({ error: confirmErr.message });
+      try {
+        await db
+          .from('checkout_sessions')
+          .update({ status: 'activated', updated_at: new Date().toISOString() })
+          .eq('tenant_id', user.id)
+          .eq('status', 'paid');
+      } catch {}
       const userEmail = user.email || '';
       const userName = user.user_metadata?.establishment_name || userEmail;
       const userPlan = user.user_metadata?.plan || 'free';
@@ -8157,6 +8186,16 @@ Enviado via FechaConta · fechaconta.app
       } catch (e: any) {
         return res.status(500).json({ error: e.message });
       }
+    });
+
+    // ── Billing, Planos dinâmicos e Checkout Transparente AbacatePay v2 ───────
+    registerBillingRoutes({
+      app,
+      db,
+      sendEmailViaResend,
+      activationEmailHtml,
+      emailShell,
+      requireDevToken,
     });
   }
   // ── End Dev Admin API ─────────────────────────────────────────────────────

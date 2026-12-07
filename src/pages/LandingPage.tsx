@@ -8,7 +8,8 @@ import cozinha from '../assets/landing/cozinha.webp';
 import chef from '../assets/landing/chef.webp';
 import FechaContaBrand from '../components/FechaContaBrand';
 import './LandingPage.css';
-import { PRO_MONTHLY_PRICE } from '../lib/planPricing';
+import { DEFAULT_PLANS, fetchPlansCatalog, type PlanDefinition } from '../lib/planCatalog';
+import { COMPANY_INFO } from '../lib/companyInfo';
 
 const photos = [
   { src: salao, alt: 'Salão de restaurante com mesas postas e iluminação suave' },
@@ -31,11 +32,6 @@ const features = [
   { icon: Layers, title: 'Cardápio e estoque', detail: 'Organize categorias e produtos no cardápio e consulte o estoque durante o atendimento.' },
   { icon: CircleDollarSign, title: 'Caixa e pagamentos', detail: 'Feche comandas, registre a forma de pagamento e confira as vendas do turno no relatório de caixa.' },
   { icon: Shapes, title: 'Modo Parquinho', detail: 'Vincule a entrada da criança à mesa do responsável e acompanhe o atendimento da área infantil em um terminal próprio.' },
-];
-
-const plans = [
-  { id: 'free', name: 'Gratuito', price: '0', period: 'para sempre', items: ['Até 10 mesas', '1 usuário admin', 'Cardápio digital', 'App do garçom'], action: 'Começar grátis' },
-  { id: 'pro', name: 'Pro', price: PRO_MONTHLY_PRICE, period: 'por mês', items: ['Mesas ilimitadas', 'Múltiplos garçons', 'Cardápio digital com QR Code nas mesas para autoatendimento', 'App do garçom disponível', 'Modo Parquinho integrado', 'Modo KDS integrado', 'Relatórios avançados', 'Controle de estoque', 'Emissão de NF-e e NFC-e', 'Suporte prioritário'], action: 'Assinar Pro' },
 ];
 
 function RestaurantGallery() {
@@ -106,6 +102,14 @@ function OrderPreview() {
 
 export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
   const landing = useRef<HTMLDivElement>(null);
+  const [plans, setPlans] = useState<PlanDefinition[]>(DEFAULT_PLANS);
+  useEffect(() => {
+    let active = true;
+    fetchPlansCatalog().then(catalog => {
+      if (active && catalog.plans.length > 0) setPlans(catalog.plans);
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!landing.current || !('IntersectionObserver' in window)) return;
     const observer = new IntersectionObserver(entries => {
@@ -121,7 +125,7 @@ export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
     );
     targets.forEach(target => observer.observe(target));
     return () => observer.disconnect();
-  }, []);
+  }, [plans.length]);
   const access = ownerUser ? '/portal' : '/login';
   return (
     <div ref={landing} className="fc-landing" id="inicio">
@@ -185,31 +189,47 @@ export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
           <h2 id="fc-plan-title">Escolha seu plano.</h2>
           <div className="fc-plan-grid">
             {plans.map(plan => (
-              <article className={'fc-plan fc-plan-' + plan.id} key={plan.id}>
+              <article className={'fc-plan fc-plan-' + plan.id + (plan.highlighted ? ' fc-plan-pro' : '')} key={plan.id}>
                 <h3>{plan.name}</h3>
-                <p className="fc-price"><span>R$</span> <strong>{plan.price}</strong> <small>{plan.period}</small></p>
-                <ul>{plan.items.map(item => <li key={item}><Check size={16} aria-hidden="true" />{item}</li>)}</ul>
-                {plan.id === 'pro' && (
-                  <section className="fc-business-module" aria-labelledby="fc-business-title">
-                    <h4 id="fc-business-title">Gestor empresarial</h4>
+                <p className="fc-price"><span>R$</span> <strong>{plan.priceFormatted}</strong> <small>{plan.periodLabel}</small></p>
+                <ul>{plan.features.map(item => <li key={item}><Check size={16} aria-hidden="true" />{item}</li>)}</ul>
+                {plan.extraSection && plan.extraSection.items.length > 0 && (
+                  <section className="fc-business-module" aria-labelledby={`fc-extra-${plan.id}`}>
+                    <h4 id={`fc-extra-${plan.id}`}>{plan.extraSection.title}</h4>
                     <ul>
-                      <li>Checklist de estoque</li>
-                      <li>Check-in de departamento</li>
-                      <li>Gestão do registro de ponto dos colaboradores</li>
-                      <li>Gestão de pagamentos e descontos dos colaboradores</li>
-                      <li>Gestor de etiquetas</li>
+                      {plan.extraSection.items.map(extraItem => <li key={extraItem}>{extraItem}</li>)}
                     </ul>
                   </section>
                 )}
-                <Link className={'fc-button ' + (plan.id === 'pro' ? 'fc-primary' : 'fc-secondary')} to={ownerUser ? '/portal' : '/login?plan=' + plan.id}>
-                  {ownerUser ? 'Acessar meu painel' : plan.action}<ArrowRight size={17} />
+                <Link className={'fc-button ' + (plan.highlighted ? 'fc-primary' : 'fc-secondary')} to={ownerUser ? '/portal' : '/login?plan=' + plan.id}>
+                  {ownerUser ? 'Acessar meu painel' : plan.actionLabel}<ArrowRight size={17} />
                 </Link>
               </article>
             ))}
           </div>
         </section>
       </main>
-      <footer className="fc-footer fc-wrap"><FechaContaBrand /><p>© {new Date().getFullYear()} FechaConta</p><a href="#conteudo">Voltar ao início ↑</a></footer>
+      <footer className="fc-footer fc-wrap">
+        <div className="fc-footer-top">
+          <div className="fc-footer-company">
+            <FechaContaBrand />
+            <p>{COMPANY_INFO.legalName} · CNPJ {COMPANY_INFO.cnpj}</p>
+            <p>{COMPANY_INFO.address}</p>
+          </div>
+          <div className="fc-footer-contact">
+            <a href={`mailto:${COMPANY_INFO.supportEmail}`}>{COMPANY_INFO.supportEmail}</a>
+            <a href={COMPANY_INFO.whatsappHref} target="_blank" rel="noreferrer">
+              WhatsApp {COMPANY_INFO.whatsappDisplay} ({COMPANY_INFO.supportHours})
+            </a>
+          </div>
+          <nav className="fc-footer-legal" aria-label="Links legais">
+            <Link to="/termos">Termos de Uso</Link>
+            <Link to="/privacidade">Política de Privacidade</Link>
+            <a href="#conteudo">Voltar ao início ↑</a>
+          </nav>
+        </div>
+        <p className="fc-footer-copy">© {new Date().getFullYear()} {COMPANY_INFO.brandName} · Todos os direitos reservados</p>
+      </footer>
     </div>
   );
 }
