@@ -1128,7 +1128,22 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
     try {
       const r = await devFetch(base + '/backups/download/' + encodeURIComponent(nome));
       const j = await r.json();
-      if (j.url) window.open(j.url, '_blank');
+      if (!j.url) return;
+      const response = await fetch(j.url);
+      const blob = await response.blob();
+      const slug = (tenant.name || tenant.email)
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .replace(/[^a-zA-Z0-9\s-]/g, '')
+        .trim().replace(/\s+/g, '-');
+      const downloadName = `${slug}-${nome}`;
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = downloadName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(objectUrl);
     } catch { /* silencioso */ }
   };
 
