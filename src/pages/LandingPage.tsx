@@ -8,6 +8,7 @@ import cozinha from '../assets/landing/cozinha.webp';
 import chef from '../assets/landing/chef.webp';
 import FechaContaBrand from '../components/FechaContaBrand';
 import './LandingPage.css';
+import { PRO_MONTHLY_PRICE } from '../lib/planPricing';
 
 const photos = [
   { src: salao, alt: 'Salão de restaurante com mesas postas e iluminação suave' },
@@ -34,7 +35,7 @@ const features = [
 
 const plans = [
   { id: 'free', name: 'Gratuito', price: '0', period: 'para sempre', items: ['Até 10 mesas', '1 usuário admin', 'Cardápio digital', 'App do garçom'], action: 'Começar grátis' },
-  { id: 'pro', name: 'Pro', price: '240,79', period: 'por mês', items: ['Mesas ilimitadas', 'Múltiplos garçons', 'Cardápio digital com QR Code nas mesas para autoatendimento', 'App do garçom disponível', 'Modo Parquinho integrado', 'Modo KDS integrado', 'Relatórios avançados', 'Controle de estoque', 'Emissão de NF-e e NFC-e', 'Suporte prioritário'], action: 'Assinar Pro' },
+  { id: 'pro', name: 'Pro', price: PRO_MONTHLY_PRICE, period: 'por mês', items: ['Mesas ilimitadas', 'Múltiplos garçons', 'Cardápio digital com QR Code nas mesas para autoatendimento', 'App do garçom disponível', 'Modo Parquinho integrado', 'Modo KDS integrado', 'Relatórios avançados', 'Controle de estoque', 'Emissão de NF-e e NFC-e', 'Suporte prioritário'], action: 'Assinar Pro' },
 ];
 
 function RestaurantGallery() {
