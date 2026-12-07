@@ -481,6 +481,7 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
   const codes = new Map(data?.activations.map((a) => [a.userId, a]));
   const [emailPreview, setEmailPreview] = useState<PendingActivation | null>(null);
   const [filter, setFilter] = useState<'all' | 'active' | 'pending'>('all');
+  const [search, setSearch] = useState('');
   const [genLoading, setGenLoading] = useState<string>('');
   const [genCodes, setGenCodes] = useState<Record<string, string>>({});
   const [genCopied, setGenCopied] = useState<string>('');
@@ -491,7 +492,12 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
   const [disableError, setDisableError] = useState('');
   const [toggleLoading, setToggleLoading] = useState<string>('');
   const active = tenants.filter((t) => t.activatedAt).length;
-  const visible = tenants.filter((t) => filter === 'all' || (filter === 'active') === Boolean(t.activatedAt));
+  const q = search.toLowerCase().trim();
+  const visible = tenants.filter((t) => {
+    const matchesFilter = filter === 'all' || (filter === 'active') === Boolean(t.activatedAt);
+    const matchesSearch = !q || (t.name || '').toLowerCase().includes(q) || t.email.toLowerCase().includes(q);
+    return matchesFilter && matchesSearch;
+  });
 
   const handleGenCode = async (tenantId: string) => {
     setGenLoading(tenantId);
@@ -592,8 +598,17 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
         <Metric label="Aguardando ativação" value={tenants.length - active} icon={Clock3} />
       </div>
       <section className="adm-panel">
-        <div className="adm-panel-head">
-          <h2>Registro de ativações</h2>
+        <div className="adm-panel-head" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <h2 style={{ flex: '1 1 auto' }}>Registro de ativações</h2>
+          <input
+            type="search"
+            aria-label="Pesquisar empresa"
+            placeholder="Nome ou e-mail…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="adm-input"
+            style={{ width: 200, fontSize: 12 }}
+          />
           <select
             aria-label="Filtrar ativações"
             value={filter}
@@ -665,7 +680,11 @@ function ActivationsPanel({ tenants, onRefresh }: { tenants: Tenant[]; onRefresh
             </div>
           );
         })}
-        {!visible.length && <p className="adm-message">Nenhuma empresa nesta situação.</p>}
+        {!visible.length && (
+          <p className="adm-message">
+            {q ? `Nenhuma empresa encontrada para "${search}".` : 'Nenhuma empresa nesta situação.'}
+          </p>
+        )}
         {error && (
           <button className="adm-link" onClick={refresh}>
             Tentar novamente
