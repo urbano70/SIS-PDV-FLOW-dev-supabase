@@ -691,6 +691,7 @@ Todos os relatórios consolidados são revisão estática. Não há número de t
 ### 15.2 Histórico inicial
 
 - **02/12/2026 — snapshot verificado / commit `9d394026...`:** consolidação técnica somente leitura; 15 domínios, rotas, símbolos, entidades, eventos, riscos e guardrails documentados; sem alteração de repo, PR, merge, banco ou ambiente.
+- **07/12/2026 — branch `feat/abacatepay-checkout-planos` (base `48aa345`):** implementação completa do fluxo de contratação de planos dinâmicos, aceite obrigatório de Termos sem fidelidade, páginas públicas `/termos` e `/privacidade` com rodapé legal da DELLI PIZZAS LRV LTDA, Checkout Transparente AbacatePay API v2 (Pix e Cartão de Crédito sem boleto), regra de vencimento fixo todo dia 10 + proporcional (>= R$ 15,00) + validação de R$ 1,00 (Opção B para `< R$ 15,00` e contratações no dia 10 com 1ª cheia no próximo ciclo descontando R$ 1,00), webhook idempotente com verificação timing-safe/HMAC, envio automático do código de ativação via Resend com expiração real de 24h e unificação do plano Gratuito para 10 mesas / 30 dias. IDs afetados: `AUTH-01`, `AUTH-04`, `PAY-08` (novo). Validações executadas: `npm run build` (passou), `npx tsx scripts/test-billing-abacatepay.mjs` (11/11 testes aprovados) e zero erros TS nos arquivos adicionados/alterados. Pendências pós-merge: aplicar `supabase/migrations/20261207_billing_abacatepay.sql`, configurar variáveis `ABACATEPAY_API_KEY`, `ABACATEPAY_PUBLIC_KEY`, `ABACATEPAY_WEBHOOK_SECRET` (e opcional `ABACATEPAY_WEBHOOK_PUBLIC_KEY`) no Easypanel e cadastrar o webhook `https://fechaconta.app/api/webhooks/abacatepay?webhookSecret=...` na AbacatePay.
 - **Revisões futuras:** registrar data, PR/commit, IDs afetados, resumo, validações realizadas, migrations/config pendentes e decisão de compatibilidade. Código alterado exige atualização focal deste PRD, `MAPA-MODULOS.json` e `GUIA-AGENTE-DESENVOLVEDOR.md`; não prometer atualização automática por agente externo.
 
 
@@ -733,19 +734,19 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Atores/permissões.** Anônimo pode abrir a tela; apenas o grant Supabase confirmado cria a sessão de owner. O código de ativação confirma o e-mail via cliente service-role do servidor.
 
-**Entrada UI/rota.** `LandingPage` decide entre `/portal` e `/login`; CTAs usam `?plan=free` e `?plan=pro` [src/pages/LandingPage.tsx:L124-L147; L182-L205]. `LoginPage` inicializa `mode` por `mode=reset` ou `plan` [src/pages/LoginPage.tsx:L10-L18]. O checkbox “Memorizar” grava e remove e-mail e senha nas chaves `fechaconta_remembered_email`/`fechaconta_remembered_pwd` [src/pages/LoginPage.tsx:L19-L25; L49-L58].
+**Entrada UI/rota.** `LandingPage` carrega o catálogo dinâmico via `GET /api/plans` (com fallback em `src/lib/planCatalog.ts`), exibe o plano Gratuito unificado (**até 10 mesas, 30 dias**) e os planos pagos ativos (ex.: Pro `R$ 240,79/mês`), além de rodapé legal completo com razão social, CNPJ, endereço, suporte e links para `/termos` e `/privacidade` (`src/pages/LegalPage.tsx`, `src/lib/companyInfo.ts`). CTAs apontam para `/login?plan=<slug>`. `LoginPage` inicializa `mode` por `mode=reset` ou `plan` e suporta cadastro em 4 etapas: (1) Escolha do plano + formulário validado (nome/razão social, CPF/CNPJ com dígitos verificadores, WhatsApp com DDD, e-mail e senha), (2) Termos e Compromissos (`src/components/checkout/TermsStep.tsx`) com checkbox obrigatório de aceite, (3) Pagamento Transparente AbacatePay (`src/components/checkout/PaymentStep.tsx`, apenas planos pagos) e (4) Ativação por código de 4 dígitos.
 
-**Arquivos/símbolos.** `LoginPage.handleSubmit`, `handleActivate`; `signInOwner`, `signUpOwner`, `sendPasswordReset`, `updateUserPassword` [src/pages/LoginPage.tsx:L44-L132; src/lib/auth.ts:L4-L44; L218-L237].
+**Arquivos/símbolos.** `LoginPage`, `TermsStep`, `PaymentStep`, `LegalPage`, `fetchPublicPlans`, `calculateSignupBilling`, `validateTaxId`, `validateCellphone`, `registerBillingRoutes`, `signInOwner`, `sendPasswordReset`, `updateUserPassword` (`src/pages/LoginPage.tsx`, `src/components/checkout/TermsStep.tsx`, `src/components/checkout/PaymentStep.tsx`, `src/lib/planCatalog.ts`, `src/lib/billingMath.ts`, `src/server/billing-routes.ts`, `src/lib/auth.ts`).
 
-**Fluxo login.** Clique em “Entrar” → `signInOwner` faz `POST /api/auth/signin` com e-mail/senha → `issueAuthGrant('password')` chama Auth upstream e `migrateGrantBeforeResponse` corrige logo legada/sessão grande antes de responder → browser grava sessão no localStorage do SDK e chama `supabase.auth.setSession` → `App` reage ao `onAuthStateChange`, define `ownerUser` e navega ao portal [src/lib/auth.ts:L4-L29; src/App.tsx:L570-L605; server.ts:L4533-L4605; L4691-L4711].
+**Fluxo login.** Clique em “Entrar” → `signInOwner` faz `POST /api/auth/signin` com e-mail/senha → `issueAuthGrant('password')` chama Auth upstream e `migrateGrantBeforeResponse` corrige logo legada/sessão grande antes de responder → browser grava sessão no localStorage do SDK e chama `supabase.auth.setSession` → `App` reage ao `onAuthStateChange`, define `ownerUser` e navega ao portal.
 
-**Fluxo cadastro/ativação — dois caminhos implementados (atualizado).**
+**Fluxo cadastro/ativação — atualizado (checkout + ativação automática).**
 
-*Fluxo autoatendimento (usuário):* Clique em “Criar conta” → `POST /api/auth/signup` → LoginPage exibe tela `mode='pending'` (“Aguardando ativação manual”) → usuário aguarda admin repassar código → clica em “Já tenho meu código de ativação” → `mode='activate'` → preenche e-mail + código de quatro dígitos → `POST /api/auth/activate` (aceita `email` ou `userId`) → `email_confirm=true`, `activation_code=null` → tela de sucesso + retorno ao login → `signInOwner` → `/portal` [src/pages/LoginPage.tsx].
+*Fluxo autoatendimento (usuário):* Formulário validado → tela de Termos e Compromissos sem fidelidade (`TermsStep`) → `POST /api/checkout/start` valida dados, grava `checkout_sessions` (com senha temporária criptografada via AES-256-GCM e trilha de aceite em `terms_acceptances` com IP/User-Agent/versão) **sem criar usuário definitivo no Supabase Auth antes da confirmação de pagamento** (eliminando bloqueio de e-mail em abandonos). No plano Gratuito (`price_cents = 0`), a conta é provisionada imediatamente e o código de ativação é enviado via Resend. Em planos pagos, abre `PaymentStep` (ver `PAY-08`), e somente após confirmação da API/webhook AbacatePay o backend provisiona o usuário no Supabase Auth, grava `subscriptions`/`subscription_invoices` e dispara o código de ativação de 4 dígitos por e-mail via Resend. Na etapa `activate`, o usuário informa e-mail + código em `POST /api/auth/activate` (com reenvio disponível em `POST /api/auth/resend-activation`).
 
-*Fluxo admin:* No painel `/admin` → aba Ativações → `CreateUserPanel` → preenchimento de nome/e-mail/senha/plano → `POST /api/dev/create-user` (protegido por `x-dev-token`) → servidor cria usuário Supabase, gera código de quatro dígitos em `user_metadata.activation_code` → código exibido na tela admin para cópia e repasse manual [src/pages/AdminPage.tsx; server.ts]. Para usuários pendentes sem código, botão “Gerar código” chama `POST /api/dev/generate-code` → novo código gerado e exibido inline [src/pages/AdminPage.tsx].
+*Fluxo admin:* No painel `/admin` → aba Ativações → `CreateUserPanel` → `POST /api/dev/create-user` e `POST /api/dev/generate-code` (protegidos por `x-dev-token`) preservados integralmente para provisionamento manual.
 
-`POST /api/auth/activate` aceita `{ userId, code }` (retrocompatibilidade) ou `{ email, code }` (novo fluxo). Usuários já ativados (`email_confirmed_at` presente) são rejeitados sem alteração. O código é armazenado em `user_metadata.activation_code` e apagado (`null`) após uso bem-sucedido; não há validação de timestamp/expiração — registrar como lacuna de implementação.
+`POST /api/auth/activate` aceita `{ userId, code }` ou `{ email, code }`, rejeita contas já confirmadas (`email_confirmed_at`), aplica **expiração real de 24 horas** usando `user_metadata.activation_code_expires_at` (retornando HTTP 410 `code_expired` quando vencido), marca `checkout_sessions.status = 'activated'` e limpa `activation_code` após uso.
 
 **Recuperação/falha.** “Esqueci a senha” usa `supabase.auth.resetPasswordForEmail` diretamente, com retorno para `/login?mode=reset`; a redefinição usa `updateUser` do SDK [src/lib/auth.ts:L218-L237]. Erros de grant são redigidos pelo servidor; a UI mostra mensagem e libera o formulário [src/pages/LoginPage.tsx:L99-L103]. `POST /api/auth/signup` e ativação retornam erros HTTP; envio de e-mail é assíncrono e depende de Resend, sem bloquear o cadastro confirmado [server.ts:L7493-L7498; L7522-L7529].
 
@@ -785,7 +786,7 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 #### AUTH-04 — Acesso à aplicação, trial e bloqueios
 
-**Trial.** `isTrialExpired` só retorna `true` quando `user_metadata.plan === 'free'`, `created_at` existe e passaram 30 dias [src/App.tsx:L45-L51]. `/portal` e `/app/*` mostram `TrialExpiredScreen` e não montam o conteúdo operacional [src/App.tsx:L641-L672]. A tela permite logout e redireciona para `/login?plan=pro`; para `premium` não há CTA, embora a função de expiração hoje só considere `free` [src/components/TrialExpiredScreen.tsx:L7-L18; L42-L59].
+**Trial.** `isTrialExpired` retorna `true` quando `user_metadata.plan === 'free'`, `created_at` existe e passaram 30 dias (`src/App.tsx`). `/portal` e `/app/*` mostram `TrialExpiredScreen` e não montam o conteúdo operacional. `TrialExpiredScreen` reconhece `pro` e `premium` como planos pagos (além de `free` com CTA para `/login?plan=pro`).
 
 **Bloqueio local do PDV.** Mesmo com owner autenticado e trial válido, `/app/*` inicia `dashboardLocked` por `sessionStorage` (`pdv_session_unlocked`); `DashboardLockScreen` chama novamente `signInOwner`, grava as chaves de lembrar e libera o provider [src/App.tsx:L561-L568; L651-L667; src/components/DashboardLockScreen.tsx:L13-L34]. Isso é um bloqueio de UI por aba/sessão, não uma nova autorização server-side.
 
@@ -3405,6 +3406,40 @@ Foram localizados somente os testes unitários/funcionais estáticos específico
 3. Persistir a tentativa em backend service-role, mantendo RLS service-only e sem expor a chave de API ao cliente além do contrato atual — idealmente mover a configuração sensível para backend/configuração segura em mudança futura.
 4. Reconciliar webhook/status antes de chamar `pay_items`; preservar ACK, commit crítico e tratamento de pedido finalizado.
 5. Criar migração/adaptadores somente após teste de compatibilidade com pedidos/históricos existentes. Nenhuma dessas mudanças foi aplicada neste trabalho.
+
+<a id="ficha-pay-08"></a>
+
+#### PAY-08 — Assinatura de planos e Checkout Transparente AbacatePay v2
+
+**Estado:** implementado no código e verificado via build + testes unitários (`scripts/test-billing-abacatepay.mjs`); dependente de configuração de variáveis de ambiente, aplicação da migração SQL e cadastro do webhook em produção pós-merge.
+
+**Finalidade de negócio.** Contratar planos dinâmicos do FechaConta PDV (atualmente Gratuito 10 mesas/30 dias e Pro `R$ 240,79/mês`, preparado para novos planos via tabela `subscription_plans`) com Checkout Transparente integrado à API v2 da AbacatePay (Pix e Cartão de Crédito, sem boleto), vencimento fixo todo dia 10 do mês e envio automático do código de ativação por e-mail após confirmação de pagamento.
+
+**Regra de cobrança (dia 10 + proporcional + R$ 1,00)** (`src/lib/billingMath.ts`, fuso `America/Sao_Paulo`):
+
+- Fórmula proporcional: `arredondar(mensalidade_centavos * (dias_ate_proximo_dia_10 / 30))`, piso mínimo `R$ 15,00` (`1500` centavos).
+- Proporcional `>= R$ 15,00`: cobra o valor proporcional hoje e agenda a 1ª mensalidade cheia para o próximo dia 10.
+- Proporcional `< R$ 15,00` (Opção B) ou contratação no próprio dia 10: os dias residuais até o dia 10 imediato são concedidos em cortesia; cobra **R$ 1,00 de validação hoje** (tanto no Cartão de Crédito para gerar `cardToken` recorrente quanto no Pix via QR Code) e agenda a 1ª mensalidade cheia para o dia 10 do mês seguinte, descontando automaticamente o `R$ 1,00` pago na validação (`mensalidade - 100` centavos).
+
+**Rotas HTTP e webhooks (`src/server/billing-routes.ts`, `src/server/abacatepay.ts`, `server.ts`):**
+
+- `GET /api/plans`: catálogo público dinâmico de planos ativos (`subscription_plans` com fallback em `DEFAULT_PLANS`).
+- `POST /api/checkout/preview`: prévia da cobrança proporcional/validação para um `planSlug`.
+- `POST /api/checkout/start`: valida CPF/CNPJ, WhatsApp, e-mail, senha e aceite dos Termos (`termsAccepted: true`), persiste `checkout_sessions` e `terms_acceptances`; provisiona plano gratuito imediatamente ou devolve `sessionId` + `abacatePayPublicKey` para pagamento.
+- `POST /api/checkout/:sessionId/pay`: cria cobrança transparente na API v2 da AbacatePay (`POST /v2/transparents/create`) em `PIX` (retorna QR Code e copia-e-cola) ou `CARD` (recebe `cardToken` `ctok_` tokenizado no navegador via `https://abacatepay.com/abacatepay.js`, cobra e salva o `cardToken` para recorrência).
+- `GET /api/checkout/:sessionId/status`: consulta status local e reconcilia com a AbacatePay (`GET /v2/transparents/check` para Pix ou `GET /v2/transparents/get` para Cartão), disparando provisionamento idempotente se confirmado.
+- `POST /api/checkout/:sessionId/simulate-pix`: habilitado apenas quando `ABACATEPAY_API_KEY` começa com `abc_dev_` (`POST /v2/transparents/simulate-payment`).
+- `POST /api/webhooks/abacatepay`: captura `req.rawBody` no Express, valida `ABACATEPAY_WEBHOOK_SECRET` (comparação timing-safe) e opcionalmente `X-Webhook-Signature` HMAC-SHA256 (`ABACATEPAY_WEBHOOK_PUBLIC_KEY`), registra idempotência em `abacatepay_webhook_events`, provisiona usuário/assinatura/fatura inicial e envia código de ativação via Resend.
+- `POST /api/auth/resend-activation`: reenvia código de ativação com nova validade de 24h (com cooldown de 60s).
+- `GET /api/account/subscription`: consulta assinatura e faturas do owner autenticado.
+- `POST /api/dev/billing/run-cycle` + agendador periódico (`BILLING_SCHEDULER_ENABLED`): executa ciclo de faturamento mensal do dia 10 (cobrança One Click Buy com `cardToken` para Cartão ou geração/envio de QR Code Pix por e-mail para assinaturas Pix).
+
+**Persistência (`supabase/migrations/20261207_billing_abacatepay.sql`):**
+
+- Tabelas novas (RLS habilitado, acesso gerenciado via `service_role` e leitura pública apenas de planos ativos): `subscription_plans`, `checkout_sessions`, `terms_acceptances`, `subscriptions`, `subscription_invoices`, `abacatepay_webhook_events`.
+- Preserva integralmente todas as tabelas operacionais do PDV (`orders`, `tables`, `comandas`, `payment_log`, etc.).
+
+**Variáveis de ambiente (nomes apenas):** `ABACATEPAY_API_KEY`, `ABACATEPAY_PUBLIC_KEY`, `ABACATEPAY_WEBHOOK_SECRET`, `ABACATEPAY_WEBHOOK_PUBLIC_KEY` (opcional), `CHECKOUT_ENCRYPTION_KEY` (opcional), `BILLING_SCHEDULER_ENABLED`, `RESEND_API_KEY`, `RESEND_FROM`.
 
 ### 17.11 SYNC — Sincronização, persistência, API e isolamento de dados
 

@@ -14,7 +14,7 @@ export default function TrialExpiredScreen({ plan }: TrialExpiredScreenProps) {
     window.location.href = '/login?plan=pro';
   };
 
-  const isPro = plan === 'premium';
+  const isPro = plan === 'pro' || plan === 'premium';
 
   return (
     <div className="min-h-screen bg-[#E4E3E0] flex items-center justify-center p-4 font-sans text-[#141414]">
