@@ -6784,7 +6784,8 @@ Enviado via FechaConta · fechaconta.app
     const { data, error } = await db.storage.from('backups').list(tenantId, {
       limit: 30, sortBy: { column: 'created_at', order: 'desc' },
     });
-    if (error) return res.status(500).json({ error: error.message });
+    // Bucket pode não existir ainda (nenhum backup gerado) — retorna lista vazia
+    if (error) return res.json({ backups: [] });
     return res.json({ backups: (data || []).map(f => ({
       nome: f.name,
       tamanho: f.metadata?.size ?? 0,
