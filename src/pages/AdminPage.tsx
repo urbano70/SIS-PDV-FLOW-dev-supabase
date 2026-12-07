@@ -1131,10 +1131,13 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
       if (!j.url) return;
       const response = await fetch(j.url);
       const blob = await response.blob();
-      const slug = (tenant.name || tenant.email)
-        .normalize('NFD').replace(/[̀-ͯ]/g, '')
-        .replace(/[^a-zA-Z0-9\s-]/g, '')
-        .trim().replace(/\s+/g, '-');
+      const rawName = String(tenant.name || tenant.email || '').trim();
+      const slug = rawName
+        .replace(/[àáâãäå]/gi, 'a').replace(/[èéêë]/gi, 'e')
+        .replace(/[ìíîï]/gi, 'i').replace(/[òóôõö]/gi, 'o')
+        .replace(/[ùúûü]/gi, 'u').replace(/ç/gi, 'c').replace(/ñ/gi, 'n')
+        .replace(/[^a-zA-Z0-9 -]/g, '').trim().replace(/\s+/g, '-').replace(/-+/g, '-')
+        || 'estabelecimento';
       const downloadName = `${slug}-${nome}`;
       const objectUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
