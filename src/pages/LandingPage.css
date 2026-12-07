@@ -120,7 +120,7 @@
 .fc-feature-list h3 { font-size: clamp(19px, 1.65vw, 24px); font-weight: 700; line-height: 1.2; letter-spacing: -.035em; }
 .fc-feature-list p { color: #485045; font-size: 15px; line-height: 1.5; margin-top: 6px; max-width: 54ch; }
 .fc-plans { padding-block: clamp(60px, 7vw, 108px); }
-.fc-plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 36px; }
+.fc-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 36px; }
 .fc-plan { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 3vw, 42px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .fc-plan-pro { background: #172112; border-color: #547538; }
 .fc-plan h3 { font-size: 20px; font-weight: 700; }
@@ -138,8 +138,13 @@
 .fc-business-module li::before { content: ""; flex: 0 0 5px; height: 5px; margin-inline: 5px 6px; align-self: flex-start; margin-top: .55em; border-radius: 50%; background: var(--lime); }
 .fc-plan .fc-button { width: 100%; margin-top: auto; justify-content: space-between; }
 .fc-secondary { border: 1px solid #60685e; }
-.fc-footer { justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding-block: 25px; font-size: 13px; }
+.fc-footer { display: grid; align-items: stretch; gap: 18px; border-top: 1px solid var(--line); padding-block: 28px; font-size: 13px; }
 .fc-footer .fc-brand { color: #fff; font-size: 20px; }
+.fc-footer-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 20px 32px; }
+.fc-footer-company, .fc-footer-contact, .fc-footer-legal { display: grid; gap: 6px; }
+.fc-footer-company p { margin: 0; color: var(--muted); line-height: 1.45; }
+.fc-footer-contact a, .fc-footer-legal a { padding-block: 2px; color: #d4dcd1; text-decoration: none; }
+.fc-footer-copy { margin: 0; padding-top: 14px; border-top: 1px solid #262e27; color: var(--muted); font-size: 12px; }
 @media (hover: hover) and (pointer: fine) {
   .fc-header nav a:hover, .fc-text-link:hover, .fc-footer a:hover { color: var(--lime); }
   .fc-landing .fc-primary:hover { background: #24c900; }

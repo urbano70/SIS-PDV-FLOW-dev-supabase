@@ -33,7 +33,7 @@
     "deploy_performed": false,
     "secrets_or_fixture_values_exposed": false,
     "module_count": 15,
-    "subsection_count": 171,
+    "subsection_count": 172,
     "status_legend": {
       "implementado_no_codigo": "caminho conectado observado no snapshot",
       "dependente_de_configuracao": "requer ambiente/migracao/servico/hardware não verificado",
@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.0",
+    "documentation_revision": "1.1",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -133,6 +133,31 @@
         ],
         "summary": "Mapa técnico inicial e regra de manutenção contínua; nenhuma implementação da aplicação.",
         "validation": "Análise estática, JSON válido e IDs verificados; build/lint/testes/live não executados."
+      },
+      {
+        "date": "2026-12-07",
+        "revision": "1.1",
+        "code_commit": "48aa345",
+        "pr": "feat/abacatepay-checkout-planos",
+        "modules": [
+          "AUTH",
+          "PAY"
+        ],
+        "affected_ids": [
+          "AUTH-01",
+          "AUTH-04",
+          "PAY-08"
+        ],
+        "summary": "Fluxo de contratacao de planos dinamicos (Gratuito 10 mesas/30 dias e Pro), Termos sem fidelidade, paginas /termos e /privacidade com rodape legal DELLI PIZZAS LRV LTDA, Checkout Transparente AbacatePay API v2 (Pix e Cartao), regra dia 10 + proporcional >= R$ 15,00 + validacao R$ 1,00 (Opcao B e dia 10), webhook idempotente e ativacao por e-mail via Resend com expiracao real de 24h.",
+        "validation": "npm run build aprovado; npx tsx scripts/test-billing-abacatepay.mjs (11/11 testes aprovados); zero erros TS nos arquivos adicionados/modificados.",
+        "migrations": [
+          "supabase/migrations/20261207_billing_abacatepay.sql"
+        ],
+        "pending_config": [
+          "Aplicar migration SQL no Supabase apos aprovacao do merge",
+          "Configurar ABACATEPAY_API_KEY, ABACATEPAY_PUBLIC_KEY e ABACATEPAY_WEBHOOK_SECRET (e opcional ABACATEPAY_WEBHOOK_PUBLIC_KEY) no Easypanel",
+          "Cadastrar webhook https://fechaconta.app/api/webhooks/abacatepay?webhookSecret=<ABACATEPAY_WEBHOOK_SECRET> no painel da AbacatePay"
+        ]
       }
     ]
   },
@@ -242,8 +267,8 @@
         {
           "id": "AUTH-01",
           "name": "Landing, login do proprietário e criação da conta",
-          "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Ficha técnica do módulo; campos compartilhados são herdados do domínio. Código atual deve ser relido antes da implementação.",
+          "status": "implementado_no_codigo",
+          "scope_note": "Landing com catalogo dinamico de planos (Gratuito 10 mesas/30 dias e Pro), rodape legal (DELLI PIZZAS LRV LTDA), paginas /termos e /privacidade, fluxo de cadastro em 4 etapas (Dados validados -> Termos sem fidelidade -> Pagamento Transparente AbacatePay -> Ativacao por codigo com expiracao real de 24h via Resend) sem travar e-mails abandonados no pagamento.",
           "ui_entrypoints": [
             "src/App.tsx",
             "src/pages/LoginPage.tsx",
@@ -320,7 +345,17 @@
               "lines": null,
               "note": "entry_path do inventário",
               "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/9d394026eb9e7b4d4638cf9b1df2fb4d50440ebe/src/server/waiter-auth.ts"
-            }
+            },
+            "src/pages/LandingPage.tsx",
+            "src/pages/LoginPage.tsx",
+            "src/pages/LegalPage.tsx",
+            "src/components/checkout/TermsStep.tsx",
+            "src/components/checkout/PaymentStep.tsx",
+            "src/lib/companyInfo.ts",
+            "src/lib/planCatalog.ts",
+            "src/lib/billingMath.ts",
+            "src/server/billing-routes.ts",
+            "server.ts"
           ],
           "data_entities": [
             "Supabase Auth user",
@@ -697,7 +732,7 @@
           "id": "AUTH-04",
           "name": "Acesso à aplicação, trial e bloqueios",
           "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Ficha técnica do módulo; campos compartilhados são herdados do domínio. Código atual deve ser relido antes da implementação.",
+          "scope_note": "Trial gratuito de 30 dias (ate 10 mesas) com TrialExpiredScreen reconhecendo planos pagos pro e premium, alem de bloqueio local de sessao do PDV.",
           "ui_entrypoints": [
             "src/App.tsx",
             "src/pages/LoginPage.tsx",
@@ -16902,6 +16937,84 @@
             "server.ts:L3317-L3321"
           ],
           "domain_fields_inherited": true
+        },
+        {
+          "id": "PAY-08",
+          "name": "Assinatura de planos e Checkout Transparente AbacatePay v2",
+          "status": "dependente_de_configuracao",
+          "scope_note": "Contratacao de planos dinamicos via Checkout Transparente AbacatePay API v2 (Pix e Cartao de Credito, sem boleto), vencimento fixo todo dia 10, proporcional >= R$ 15,00, validacao de R$ 1,00 (Opcao B para < R$ 15,00 ou dia 10 com 1a mensalidade cheia no proximo ciclo descontando R$ 1,00), webhook idempotente com secret/HMAC, envio automatico do codigo de ativacao via Resend (24h) e recorrencia mensal.",
+          "ui_entrypoints": [
+            "/ (LandingPage — planos dinamicos e rodape legal)",
+            "/login?plan=<slug> (LoginPage — 4 etapas: Dados, TermosStep, PaymentStep, Ativacao)",
+            "/termos (LegalPage)",
+            "/privacidade (LegalPage)"
+          ],
+          "code_locations": [
+            "supabase/migrations/20261207_billing_abacatepay.sql",
+            "src/lib/billingMath.ts",
+            "src/lib/planCatalog.ts",
+            "src/lib/companyInfo.ts",
+            "src/server/abacatepay.ts",
+            "src/server/billing-routes.ts",
+            "src/components/checkout/TermsStep.tsx",
+            "src/components/checkout/PaymentStep.tsx",
+            "src/pages/LoginPage.tsx",
+            "src/pages/LandingPage.tsx",
+            "src/pages/LegalPage.tsx",
+            "server.ts",
+            "scripts/test-billing-abacatepay.mjs"
+          ],
+          "data_entities": [
+            "subscription_plans",
+            "checkout_sessions",
+            "terms_acceptances",
+            "subscriptions",
+            "subscription_invoices",
+            "abacatepay_webhook_events"
+          ],
+          "api_or_events": [
+            "GET /api/plans",
+            "POST /api/checkout/preview",
+            "POST /api/checkout/start",
+            "POST /api/checkout/:sessionId/pay",
+            "GET /api/checkout/:sessionId/status",
+            "POST /api/checkout/:sessionId/simulate-pix",
+            "POST /api/webhooks/abacatepay",
+            "POST /api/auth/resend-activation",
+            "GET /api/account/subscription",
+            "POST /api/dev/billing/run-cycle"
+          ],
+          "dependencies": [
+            "AbacatePay API v2 (https://api.abacatepay.com/v2)",
+            "AbacatePay JS SDK (https://abacatepay.com/abacatepay.js)",
+            "Supabase Auth & Postgres (service_role)",
+            "Resend (RESEND_API_KEY, RESEND_FROM)",
+            "ABACATEPAY_API_KEY",
+            "ABACATEPAY_PUBLIC_KEY",
+            "ABACATEPAY_WEBHOOK_SECRET",
+            "ABACATEPAY_WEBHOOK_PUBLIC_KEY (opcional)",
+            "CHECKOUT_ENCRYPTION_KEY (opcional)",
+            "BILLING_SCHEDULER_ENABLED"
+          ],
+          "tests": [
+            "scripts/test-billing-abacatepay.mjs (11/11 aprovados: proporcional dia 10, piso R$ 15,00, Opcao B, dia 10, virada de ano, planos futuros, CPF/CNPJ/WhatsApp, AES-256-GCM e verificacao webhook secret/HMAC)"
+          ],
+          "test_status": "executado_com_sucesso_unitarios_e_build",
+          "change_guardrails": [
+            "Nao criar usuario definitivo no Supabase Auth antes da confirmacao do pagamento em planos pagos (nao travar e-mails abandonados).",
+            "Preservar dados operacionais do PDV (orders, tables, comandas, payment_log); tabelas de assinatura sao isoladas.",
+            "Nao aceitar webhook sem ABACATEPAY_WEBHOOK_SECRET valido (fail-closed) e manter idempotencia em abacatepay_webhook_events.",
+            "Nunca expor ABACATEPAY_API_KEY, ABACATEPAY_WEBHOOK_SECRET ou dados de cartao no frontend/logs; cartao deve passar exclusivamente pelo iframe oficial da AbacatePay."
+          ],
+          "technical_spec_markdown": "Ver ficha PAY-08 em docs/PRD-TECNICO-FECHACONTA.md.",
+          "local_evidence": [
+            "npm run build aprovado (build:server + vite build + PWA)",
+            "npx tsx scripts/test-billing-abacatepay.mjs (11/11 testes aprovados)",
+            "tsc --noEmit sem erros nos arquivos novos e alterados"
+          ],
+          "domain_fields_inherited": [
+            "PAY"
+          ]
         }
       ],
       "flows": [

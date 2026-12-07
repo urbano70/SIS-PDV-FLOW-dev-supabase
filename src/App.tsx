@@ -31,6 +31,7 @@ import DanfePage from './pages/DanfePage';
 import DanfeNFePage from './pages/DanfeNFePage';
 import LoginPage from './pages/LoginPage';
 import AdminPage from './pages/AdminPage';
+import LegalPage from './pages/LegalPage';
 import UserPanel from './pages/UserPanel';
 import FinanceiroDashboard from './pages/FinanceiroDashboard';
 import AttendancePage from './pages/AttendancePage';
@@ -633,6 +634,8 @@ export default function App() {
       <UpdateBanner />
       <Routes>
         <Route path="/" element={<LandingPage ownerUser={ownerUser} />} />
+        <Route path="/termos" element={<LegalPage doc="terms" />} />
+        <Route path="/privacidade" element={<LegalPage doc="privacy" />} />
         <Route
           path="/login"
           element={ownerUser ? <Navigate to="/portal" replace /> : <LoginPage />}
