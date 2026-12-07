@@ -32,7 +32,7 @@
 .access-benefits svg { align-self: center; flex: none; }
 .access-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 16px; padding-top: 8px; font-size: .85rem; color: #465542; }
 .fc-access :is(button, input):focus-visible { outline: 2px solid #548116; outline-offset: 2px; }
-@media (min-width: 680px), (min-width: 540px) and (max-height: 480px) {
+@media (min-width: 680px), (min-width: 480px) and (max-height: 650px) {
   .fc-access[data-mode=signup] .access-shell { width: min(100%, 49rem); }
   .fc-access[data-mode=signup] .access-form { grid-template-columns: 1fr 1fr; align-items: start; gap: 10px 24px; }
 
@@ -63,7 +63,7 @@
   .access-tabs { width: 8.4rem; }
   .access-tabs button { font-size: .82rem; }
 }
-@media (min-width: 540px) and (max-height: 420px) {
+@media (min-width: 480px) and (max-height: 420px) {
   .access-fields > div:has(> label[for]) { display: grid; grid-template-columns: 5.7rem minmax(0, 1fr); align-items: center; gap: 5px; }
   .access-fields label[for] { margin: 0; font-size: .8rem; }
 }
@@ -76,7 +76,27 @@
   .access-options { gap: 6px; }
   .access-plan { padding-inline: 6px; }
 }
-@media (min-width: 540px) and (max-height: 420px) {
+@media (min-width: 480px) and (max-height: 420px) {
   .fc-access[data-mode=signup] .access-form { grid-template-columns: 1.2fr 1fr; gap: 10px; }
   .access-header { padding-block: 5px; }
+}
+
+/* Em janelas baixas, os campos aproveitam a largura disponível. */
+@media (max-height: 600px) {
+  .fc-access[data-mode=signup] .access-content { padding-block: 7px; }
+  .fc-access[data-mode=signup] .access-fields { gap: 5px; }
+}
+@media (max-width: 479px) and (max-height: 550px) {
+  .fc-access[data-mode=signup] .access-fields > div:has(> label[for]) {
+    display: grid;
+    grid-template-columns: minmax(5rem, 32%) minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+  }
+  .fc-access[data-mode=signup] .access-fields label[for] { margin: 0; font-size: .8125rem; line-height: 1.15; }
+}
+@media (min-width: 480px) and (max-height: 420px) {
+  .fc-access[data-mode=signup] .access-plan { padding-inline: 6px; }
+  .fc-access[data-mode=signup] .access-benefits { gap: 1px; font-size: .75rem; }
+  .fc-access[data-mode=signup] .access-benefits svg { width: 10px; }
 }

@@ -1,3 +1,4 @@
+import { PRO_MONTHLY_LABEL } from '../lib/planPricing';
 import { useState, useEffect, useRef, ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { signOutOwner, updateUserMetadata, updateUserPassword } from '../lib/auth';
@@ -178,7 +179,7 @@ const BUSINESS_TYPES = ['Bar', 'Restaurante', 'Pizzaria', 'Lanchonete', 'Outros'
 const PLANS = [
   { id: 'free',      label: 'Free',      desc: 'Gratuito',  icon: Zap },
   { id: 'essencial', label: 'Essencial', desc: 'R$ 49/mês', icon: Star },
-  { id: 'premium',   label: 'Premium',   desc: 'R$ 99/mês', icon: Shield },
+  { id: 'premium',   label: 'Premium',   desc: PRO_MONTHLY_LABEL, icon: Shield },
 ];
 
 export default function UserPanel({ ownerUser }: UserPanelProps) {
