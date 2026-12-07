@@ -82,6 +82,16 @@ function AppContent({ ownerUser }: { ownerUser: any }) {
     itemFontSize: '12px',
     boldItems: false,
     paperWidth: '80mm',
+    kitchenPaperWidth: '80mm',
+    drinksPaperWidth: '80mm',
+    pizzasPaperWidth: '80mm',
+    printCopies: 1,
+    receiptTitle: 'COMPROVANTE',
+    receiptHeader: '',
+    showDateTime: true,
+    showPaymentMethods: true,
+    showItemObs: true,
+    showRemovedItems: false,
     logoUrl: '',
   };
   const [printerConfig, setPrinterConfig] = useState(() => {
@@ -463,6 +473,9 @@ function WaiterRouteInnerConnected({ tenantId }: { tenantId?: string }) {
     phone: '(11) 99999-9999', receiptFooter: 'Obrigado pela preferência! Volte sempre.',
     showWaiter: true, showTimestamp: true, showLogo: true,
     itemFontSize: '12px', boldItems: false, paperWidth: '80mm',
+    kitchenPaperWidth: '80mm', drinksPaperWidth: '80mm', pizzasPaperWidth: '80mm',
+    printCopies: 1, receiptTitle: 'COMPROVANTE', receiptHeader: '',
+    showDateTime: true, showPaymentMethods: true, showItemObs: true, showRemovedItems: false,
   };
   const [printerConfig, setPrinterConfig] = useState(() => {
     try {

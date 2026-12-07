@@ -334,6 +334,49 @@ async function startServer() {
     }
   };
 
+  // ── Default printer format (from modelo user) ──────────────────────────────
+  // Fetched once and cached. Applied in-memory when a new tenant has no
+  // printerConfig row in DB, so they always get proper formatting on first login.
+  const PRINTER_FORMAT_FIELDS = [
+    'paperWidth', 'kitchenPaperWidth', 'drinksPaperWidth', 'pizzasPaperWidth',
+    'itemFontSize', 'boldItems', 'printCopies', 'receiptTitle', 'receiptHeader',
+    'receiptFooter', 'showWaiter', 'showDateTime', 'showPaymentMethods',
+    'showItemObs', 'showRemovedItems', 'autoPrintKitchen', 'autoPrintDrinks',
+    'autoPrintPizzas',
+  ] as const;
+  let _defaultPrinterFormatCache: Record<string, any> | null = null;
+  let _defaultPrinterFormatCachedAt = 0;
+  const DEFAULT_PRINTER_FORMAT_TTL = 10 * 60 * 1000;
+
+  const getDefaultPrinterFormat = async (): Promise<Record<string, any> | null> => {
+    if (!db) return null;
+    const now = Date.now();
+    if (_defaultPrinterFormatCache && now - _defaultPrinterFormatCachedAt < DEFAULT_PRINTER_FORMAT_TTL) {
+      return _defaultPrinterFormatCache;
+    }
+    try {
+      const { data: listData } = await (db.auth as any).admin.listUsers({ perPage: 500 });
+      const modelUser = (listData?.users || []).find((u: any) => u.email === 'urbano70@gmail.com');
+      if (!modelUser) return null;
+      const modelId = modelUser.id as string;
+      const { data: cfgRow } = await db.from('config').select('data')
+        .eq('id', `${modelId}:printerConfig`).eq('tenant_id', modelId).maybeSingle();
+      if (!cfgRow?.data || Object.keys(cfgRow.data).length === 0) return null;
+      const fmt: Record<string, any> = {};
+      for (const field of PRINTER_FORMAT_FIELDS) {
+        const v = (cfgRow.data as any)[field];
+        if (v !== null && v !== undefined) fmt[field] = v;
+      }
+      if (Object.keys(fmt).length === 0) return null;
+      _defaultPrinterFormatCache = fmt;
+      _defaultPrinterFormatCachedAt = now;
+      return fmt;
+    } catch (err: any) {
+      console.warn('[printerFormat] não foi possível carregar defaults do modelo:', err?.message || err);
+      return null;
+    }
+  };
+
   // callWaiterCooldown and clientSessions keyed by `${tenantId}:...`
   const callWaiterCooldown = new Map<string, number>();
 
@@ -926,8 +969,14 @@ async function startServer() {
         io.to(room).emit('update_stock_log', st.stockLog);
       }
 
-      if ((pcfgRes as any).data?.data && Object.keys((pcfgRes as any).data.data).length > 0) {
-        st.printerConfig = (pcfgRes as any).data.data;
+      const rawPcfg = (pcfgRes as any).data?.data;
+      if (rawPcfg && Object.keys(rawPcfg).length > 0) {
+        st.printerConfig = rawPcfg;
+      } else {
+        // Tenant has no printerConfig in DB — apply formatting defaults from
+        // modelo user so new tenants always get proper styling on first login.
+        const fmt = await getDefaultPrinterFormat();
+        if (fmt && Object.keys(fmt).length > 0) st.printerConfig = { ...fmt };
       }
 
       // Branding vem do usuário Auth service-role após a carga do snapshot.
@@ -6782,50 +6831,6 @@ Enviado via FechaConta · fechaconta.app
     }
   });
 
-  // ── Backup endpoints para painel dev (por tenant) ─────────────────────────────
-
-  // GET /api/dev/tenants/:id/backups — lista backups de um tenant
-  app.get("/api/dev/tenants/:id/backups", async (req, res) => {
-    if (!requireDevToken(req, res)) return;
-    if (!db) return res.status(503).json({ error: 'DB não disponível' });
-    const tenantId = req.params.id;
-    const { data, error } = await db.storage.from('backups').list(tenantId, {
-      limit: 30, sortBy: { column: 'created_at', order: 'desc' },
-    });
-    // Bucket pode não existir ainda (nenhum backup gerado) — retorna lista vazia
-    if (error) return res.json({ backups: [] });
-    return res.json({ backups: (data || []).map(f => ({
-      nome: f.name,
-      tamanho: f.metadata?.size ?? 0,
-      criadoEm: f.created_at,
-    }))});
-  });
-
-  // GET /api/dev/tenants/:id/backups/download/:nome — URL assinada (dev)
-  app.get("/api/dev/tenants/:id/backups/download/:nome", async (req, res) => {
-    if (!requireDevToken(req, res)) return;
-    if (!db) return res.status(503).json({ error: 'DB não disponível' });
-    const { id: tenantId, nome } = req.params;
-    const { data, error } = await db.storage
-      .from('backups')
-      .createSignedUrl(`${tenantId}/${nome}`, 300);
-    if (error) return res.status(404).json({ error: error.message });
-    return res.json({ url: data.signedUrl });
-  });
-
-  // POST /api/dev/tenants/:id/backups/now — backup imediato de um tenant (dev)
-  app.post("/api/dev/tenants/:id/backups/now", express.json(), async (req, res) => {
-    if (!requireDevToken(req, res)) return;
-    if (!db) return res.status(503).json({ error: 'DB não disponível' });
-    try {
-      const { executarBackup } = await import('./src/lib/backup.ts');
-      const resultado = await executarBackup(db, req.params.id);
-      return res.json(resultado);
-    } catch (e: any) {
-      return res.status(500).json({ error: e.message });
-    }
-  });
-
   // Serve o executável do agente de impressão para download
   app.get("/download/fechaconta-agente.exe", (req, res) => {
     const agentPath = path.join(process.cwd(), "print-agent", "fechaconta-agente.exe");
@@ -8136,6 +8141,50 @@ Enviado via FechaConta · fechaconta.app
       } catch (e: any) {
         console.error('[admin-email] exception:', e.message);
         return res.status(500).json({ ok: false, error: `Erro de conexão: ${e.message}` });
+      }
+    });
+
+    // ── Backup endpoints para painel dev (por tenant) ──────────────────────────
+
+    // GET /api/dev/tenants/:id/backups — lista backups de um tenant
+    app.get("/api/dev/tenants/:id/backups", async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      if (!db) return res.status(503).json({ error: 'DB não disponível' });
+      const tenantId = req.params.id;
+      const { data, error } = await db.storage.from('backups').list(tenantId, {
+        limit: 30, sortBy: { column: 'created_at', order: 'desc' },
+      });
+      // Bucket pode não existir ainda (nenhum backup gerado) — retorna lista vazia
+      if (error) return res.json({ backups: [] });
+      return res.json({ backups: (data || []).map(f => ({
+        nome: f.name,
+        tamanho: f.metadata?.size ?? 0,
+        criadoEm: f.created_at,
+      }))});
+    });
+
+    // GET /api/dev/tenants/:id/backups/download/:nome — URL assinada (dev)
+    app.get("/api/dev/tenants/:id/backups/download/:nome", async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      if (!db) return res.status(503).json({ error: 'DB não disponível' });
+      const { id: tenantId, nome } = req.params;
+      const { data, error } = await db.storage
+        .from('backups')
+        .createSignedUrl(`${tenantId}/${nome}`, 300);
+      if (error) return res.status(404).json({ error: error.message });
+      return res.json({ url: data.signedUrl });
+    });
+
+    // POST /api/dev/tenants/:id/backups/now — backup imediato de um tenant (dev)
+    app.post("/api/dev/tenants/:id/backups/now", express.json(), async (req, res) => {
+      if (!requireDevToken(req, res)) return;
+      if (!db) return res.status(503).json({ error: 'DB não disponível' });
+      try {
+        const { executarBackup } = await import('./src/lib/backup.ts');
+        const resultado = await executarBackup(db, req.params.id);
+        return res.json(resultado);
+      } catch (e: any) {
+        return res.status(500).json({ error: e.message });
       }
     });
 
