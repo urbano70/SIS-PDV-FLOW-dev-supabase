@@ -306,15 +306,17 @@ function buildEscPosKitchenTicket(
     const rawPizzaName = (item.name || '').replace(/\s*\(.*?\)(\s*\+.*)?$/, '').trim();
     const baseName = isPizza ? ('Pizza ' + rawPizzaName) : (item.name || '');
     const firstLine = qty + baseName;
-    // Nome — pizza em negrito+double-height para destaque, outros só double-height
-    // 0x1D 0x21 0x10 = double HEIGHT only (not width), so full lineLen chars fit per line
+    // Nome — pizza em negrito+double-height para destaque, outros só double-height.
+    // Algumas impressoras aplicam dupla largura junto com dupla altura; usar lineLen/2
+    // no word-wrap garante quebra em palavra correta em ambos os casos.
+    const dblLineLen = Math.floor(lineLen / 2);
     if (isPizza) {
       push(0x1B, 0x45, 0x01, 0x1D, 0x21, 0x10);
-      wordWrap(firstLine, lineLen).forEach(l => { text(l); lf(); });
+      wordWrap(firstLine, dblLineLen).forEach(l => { text(l); lf(); });
       push(0x1D, 0x21, 0x00, 0x1B, 0x45, 0x00);
     } else {
       push(0x1D, 0x21, 0x10);
-      wordWrap(firstLine, lineLen).forEach(l => { text(l); lf(); });
+      wordWrap(firstLine, dblLineLen).forEach(l => { text(l); lf(); });
       push(0x1D, 0x21, 0x00);
     }
     const pizzaDetails = getPizzaKitchenDetails(item);
