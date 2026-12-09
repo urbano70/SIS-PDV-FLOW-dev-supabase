@@ -9997,9 +9997,13 @@ export default function Dashboard({
                         let price = item.price;
                         if (item.discount) { if (item.discountType === 'percentage') price *= (1 - item.discount / 100); else price = Math.max(0, price - item.discount); }
                         const priceStr = `R$ ${price.toFixed(2)}`;
-                        const spaces = Math.max(1, lineLen - label.length - priceStr.length);
                         if (printerConfig.boldItems) bold(true);
-                        text(label + ' '.repeat(spaces) + priceStr); lf();
+                        if (label.length + 1 + priceStr.length <= lineLen) {
+                          text(label + ' '.repeat(lineLen - label.length - priceStr.length) + priceStr); lf();
+                        } else {
+                          wordWrap(label, lineLen).forEach((l: string) => { text(l); lf(); });
+                          push(0x1B, 0x61, 0x02); text(priceStr); lf(); push(0x1B, 0x61, 0x00);
+                        }
                         if (printerConfig.boldItems) bold(false);
                       });
                       if (cancelledItems.length > 0) {
@@ -10011,6 +10015,13 @@ export default function Dashboard({
                         });
                       }
                       ln(); bold(true);
+                      if (order.discount) {
+                        const subLabel = 'SUBTOTAL:'; const subVal = `R$ ${total.toFixed(2)}`;
+                        text(subLabel + ' '.repeat(Math.max(1, lineLen - subLabel.length - subVal.length)) + subVal); lf();
+                        const discLabel = order.discountType === 'percentage' ? `DESCONTO (${order.discount}%):` : 'DESCONTO:';
+                        const discVal = `-R$ ${(total - finalTotal).toFixed(2)}`;
+                        text(discLabel + ' '.repeat(Math.max(1, lineLen - discLabel.length - discVal.length)) + discVal); lf();
+                      }
                       const totLabel = 'TOTAL:'; const totVal = `R$ ${finalTotal.toFixed(2)}`;
                       text(totLabel + ' '.repeat(Math.max(1, lineLen - totLabel.length - totVal.length)) + totVal); lf();
                       bold(false);
