@@ -560,11 +560,9 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
     lf();
   }
 
-  // === TRIBUTOS ===
+  // === TRIBUTOS (Lei 12.741/2012 — obrigatório sempre, mesmo R$ 0,00) ===
   left();
-  if (d.vTotTrib !== undefined && d.vTotTrib > 0) {
-    text('Tributos Totais Incidentes (Lei F) R$ ' + val(d.vTotTrib)); lf();
-  }
+  text('Tributos Totais Incidentes (Lei F) R$ ' + val(d.vTotTrib ?? 0)); lf();
 
   push(0x0A, 0x0A, 0x0A, 0x0A);
   push(0x1D, 0x56, 0x41, 0x00); // corte total
