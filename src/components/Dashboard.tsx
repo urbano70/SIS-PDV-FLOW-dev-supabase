@@ -2993,8 +2993,11 @@ export default function Dashboard({
     if (emissaoNfce && emissaoNfce !== 'desativado' && tenantId && fiscalConfig?.cnpj) {
       const orderRef = orders.find((o: any) => orderId && o.id && String(o.id) === String(orderId));
       let nfceOrderTotal = 0;
+      let rawBaseTotal = 0;
       if (orderRef) {
-        nfceOrderTotal = (orderRef.items || []).filter((i: any) => !i.removed).reduce((acc: number, i: any) => {
+        const activeOrderItems = (orderRef.items || []).filter((i: any) => !i.removed);
+        rawBaseTotal = activeOrderItems.reduce((acc: number, i: any) => acc + Number(i.price || 0), 0);
+        nfceOrderTotal = activeOrderItems.reduce((acc: number, i: any) => {
           let price = Number(i.price) || 0;
           if (i.discount) { if (i.discountType === 'percentage') price *= (1 - i.discount / 100); else price = Math.max(0, price - i.discount); }
           return acc + price;
@@ -3005,16 +3008,18 @@ export default function Dashboard({
           else nfceOrderTotal = Math.max(0, nfceOrderTotal - dv);
         }
       }
-      // For partial payments use the amount actually paid; otherwise use full order total
+      // For partial payments use the amount actually paid; otherwise use discounted order total
       const nfceTotal = (partialAmount && partialAmount > 0) ? partialAmount : nfceOrderTotal;
+      // Pass valorOverride whenever total differs from raw (discount or partial payment)
+      const nfceOverride = nfceTotal < rawBaseTotal - 0.005 ? nfceTotal : undefined;
       const isEletronico = mapped === 'pix' || mapped === 'cartao_credito' || mapped === 'cartao_debito';
       if (emissaoNfce === 'apos_confirmacao') {
         setTimeout(() => { setNfcePostPayment({ orderId, total: nfceTotal, method: mapped }); setNfcePostCpf(''); setNfcePagamento(mapped); setNfcePostTotalEdited(''); }, 400);
       } else if (emissaoNfce === 'automatico_cartao_pix') {
-        if (isEletronico) await emitirNfceAuto(orderId, mapped, undefined, undefined, nfceTotal < nfceOrderTotal ? nfceTotal : undefined);
+        if (isEletronico) await emitirNfceAuto(orderId, mapped, undefined, undefined, nfceOverride);
         else setTimeout(() => { setNfcePostPayment({ orderId, total: nfceTotal, method: mapped }); setNfcePostCpf(''); setNfcePagamento(mapped); setNfcePostTotalEdited(''); }, 400);
       } else if (emissaoNfce === 'automatico_sempre') {
-        await emitirNfceAuto(orderId, mapped, undefined, undefined, nfceTotal < nfceOrderTotal ? nfceTotal : undefined);
+        await emitirNfceAuto(orderId, mapped, undefined, undefined, nfceOverride);
       }
     }
 
@@ -12657,7 +12662,7 @@ export default function Dashboard({
                     Não
                   </button>
                   <button data-nfce-btn="1" disabled={nfcePostEmitting} onClick={async () => {
-                    const _override = nfcePostTotalEdited !== '' ? parseFloat(nfcePostTotalEdited) : undefined;
+                    const _override = nfcePostTotalEdited !== '' ? parseFloat(nfcePostTotalEdited) : nfcePostPayment.total;
                     setNfcePostEmitting(true);
                     await emitirNfceAuto(nfcePostPayment.orderId, nfcePagamento, nfcePostCpf || undefined, nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, _override && _override > 0 ? _override : undefined);
                     setNfcePostEmitting(false);
