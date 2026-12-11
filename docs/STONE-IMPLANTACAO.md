@@ -2,7 +2,7 @@
 
 O FechaConta recebeu a opção **Pagamento Stone** em Configurações → Operação e o webhook público `POST https://fechaconta.app/api/webhooks/stone`. O provedor é `STONE_CONNECT`. A opção começa desativada e não altera os pagamentos manuais, InfinitePay/InfiniteTap, cadastros ou históricos.
 
-**Pendência para operação real:** a documentação pública Stone Connect consultada não define autenticação/assinatura dos webhooks. O verificador foi preparado, mas retorna `unconfigured`. Eventos são auditados em quarentena, sem pagamento, baixa, NFC-e ou fechamento externo. Configurar a Secret Key sozinha não libera esses efeitos. É necessário obter o mecanismo oficial com a Stone e implementar esse contrato no verificador antes da homologação.
+**Autenticação preparada para homologação:** o Dashboard Pagar.me permite configurar usuário e senha exclusivos do webhook. `verifyStoneWebhook` valida HTTP Basic Auth usando `STONE_WEBHOOK_USERNAME` e `STONE_WEBHOOK_PASSWORD`, com comparação em tempo constante. As fontes públicas confirmam a opção de autenticação, mas não especificam o transporte dessas credenciais; confirmar o formato em homologação ou pelo suporte Stone antes de operar. Sem as duas variáveis, a validação retorna `unconfigured`; credenciais ausentes, erradas ou malformadas retornam `invalid`. Ambos permanecem em quarentena, sem pagamento, baixa, NFC-e ou fechamento externo. A Secret Key sozinha não libera esses efeitos.
 
 ## Contratos oficiais e segurança
 
@@ -11,6 +11,8 @@ O JSON oficial usa `charge.paid` e `charge.refunded`; o receptor também aceita 
 As fontes e exemplos oficiais estão em [STONE-CONTRATO-OFICIAL.md](./STONE-CONTRATO-OFICIAL.md). A documentação não confirmou assinatura, política de reenvio, idempotência do PATCH ou unidade formal dos valores inteiros. O código normalizado utiliza centavos, de acordo com `payment_attempts.amount_cents`; confirmar essa unidade com a Stone antes de operar.
 
 O corpo bruto é preservado em tabela restrita ao `service_role`, com hash SHA-256. Não há endpoint público ou administrativo que devolva esse corpo. Headers de autenticação e Secret Keys não são gravados no inbox. Os logs da aplicação não imprimem corpo, PAN, CVV ou mensagens brutas do provedor. Controle o acesso service-role, backup e retenção dessa auditoria; nenhum expurgo automático foi introduzido.
+
+Basic Auth autentica a requisição por credenciais sobre HTTPS; não é assinatura do corpo nem HMAC. O receptor aceita somente um header `Authorization`, rejeita arrays/duplicidades, limita seu tamanho e valida Base64 canônico. As credenciais não são aparadas nem usadas como Secret Key da API. Para um POST não autenticado, a identidade de auditoria é `unverified:<sha256>`; o identificador original continua no corpo e no evento normalizado restrito. Isso evita que uma requisição forjada reserve o ID de um evento legítimo. Não promove auditorias antigas nem reprocessa quarentena automaticamente.
 
 ## Fluxo e idempotência
 
@@ -42,11 +44,22 @@ Se houver referências Stone ambíguas ou NFC-e ativa duplicada no legado, o SQL
 | `STONE_ACCOUNT_ID` | Account para configuração de uma única loja. |
 | `STONE_TENANT_ID` | Tenant autorizado para essa Account. |
 | `STONE_SECRET_KEY` | Secret Key dessa Account, somente no servidor. Usada para fechamento/consulta; não autentica webhook. |
+| `STONE_WEBHOOK_USERNAME` | Mesmo usuário configurado em “Usuário do Webhook” no Dashboard Pagar.me; somente no servidor. |
+| `STONE_WEBHOOK_PASSWORD` | Mesma senha exclusiva configurada em “Senha do Webhook”; nunca senha de login, SK ou variável `VITE_*`. |
 | `STONE_ACCOUNT_KEYS_JSON` | Alternativa multi-account: mapa Account → Secret Key, somente no ambiente do servidor. |
 | `STONE_ACCOUNT_TENANTS_JSON` | Alternativa multi-account: mapa Account → tenant. |
 | `PDV_TEST_RESET_ON_DEPLOY=false` | Deve continuar desabilitado. |
 
-Não foi inventado nome de segredo, header ou algoritmo de webhook. Adicionar as variáveis específicas de assinatura somente depois que a Stone fornecer o contrato oficial. Configuração fiscal e certificado A1 permanecem nas configurações fiscais existentes. O envio de e-mail fiscal continua adiado.
+Esses nomes de variáveis são configuração do FechaConta, não nomes prescritos pela Stone. A implementação aceita `Authorization: Basic base64(usuario:senha)` e não inventa assinatura/HMAC. Recomendação: senha exclusiva aleatória com pelo menos 24 caracteres ASCII, guardada em gerenciador de senhas. Não incluir credenciais na URL. Configuração fiscal e certificado A1 permanecem nas configurações fiscais existentes. O envio de e-mail fiscal continua adiado.
+
+### Configuração pelo usuário após o PR/merge
+
+1. Manter o webhook cadastrado como **Inativo** no Dashboard Pagar.me e o Stone Connect **desligado** no PDV.
+2. No serviço backend do FechaConta, em Easypanel → Ambiente, acrescentar `STONE_WEBHOOK_USERNAME` e `STONE_WEBHOOK_PASSWORD` com os mesmos valores cadastrados na Stone. Salvar e aplicar pelo fluxo normal do Easypanel, preservando todas as outras variáveis. Não compartilhar os valores no chat ou em prints.
+3. Confirmar os vínculos `STONE_ACCOUNT_ID`/`STONE_TENANT_ID` e a `STONE_SECRET_KEY` correspondente ao ambiente correto, ou os mapas equivalentes. Não misturar Account/chave de teste com produção. Essas variáveis têm finalidades distintas da senha do webhook.
+4. Em homologação acordada com a Stone, habilitar o webhook da **Loja de teste** para observar uma entrega autenticada, mantendo o botão Stone Connect desligado no PDV. Confirmar que o servidor registra verificação `verified`; não expor headers ou credenciais para essa inspeção. Se não houver entrega Basic válida, manter a quarentena e obter o contrato com o suporte.
+5. Só depois de confirmar o transporte, habilitar o PDV em homologação e testar uma cobrança previamente vinculada por `/api/payments/stone/attempts`. Conferir Paid, Refunded, duplicação, valor, tenant, fiscal e fechamento. A rota de registro não cria uma cobrança nem envia pedido para a maquininha; geração de pedido/POS é responsabilidade do fluxo Stone integrador existente e precisa ser validada separadamente.
+6. Ativar produção apenas depois da homologação, com as credenciais da Account de produção. Nenhum desses passos foi executado automaticamente nesta revisão.
 
 ## Comandos e ordem de implantação
 
@@ -70,7 +83,7 @@ Rollback de aplicação: reverter o commit de código e publicar a versão anter
 
 ## Payloads e testes locais
 
-Exemplos fictícios em [stone-charge-paid.json](./examples/stone-charge-paid.json) e [stone-charge-refunded.json](./examples/stone-charge-refunded.json). Não enviar esses exemplos ao ambiente real para simular recebimento de clientes. A assinatura preparada permanece em quarentena; os testes de processamento usam exclusivamente verificador injetado e dados descartáveis.
+Exemplos fictícios em [stone-charge-paid.json](./examples/stone-charge-paid.json) e [stone-charge-refunded.json](./examples/stone-charge-refunded.json). Não enviar esses exemplos ao ambiente real para simular recebimento de clientes. Os testes HTTP desta revisão usam o verificador Basic real e credenciais fictícias; os testes de efeitos e persistência usam exclusivamente mocks/dados descartáveis.
 
 ```bash
 # Somente servidor local de teste:
@@ -100,6 +113,12 @@ O segundo comando deve receber HTTP 400 com `STONE_PAYLOAD_INVALID`, após audit
 - Migração focal aplicada com sucesso no Supabase `plataforma_fechaconta`; RLS das cinco tabelas e coluna `processed_at` confirmados por metadados. Não houve teste financeiro ou fiscal real.
 - PR/merge e POST externo: registrar na entrega após a publicação automática do Easypanel.
 
+### Revisão de autenticação — 11/12/2026
+
+Base `afcfd4a` (PR #661 mesclado), branch `fix/stone-webhook-auth-20261211`. Não exige nova migração nem alteração de vendas/fiscal. Os testes cobrem Basic Auth válido, errado, ausente, malformado, duplicado, limites, UTF-8, senha com dois-pontos e leitura de ambiente. HTTP cobre Paid/Refunded com o verificador real, deduplicação e quarentena sem efeitos mock; o teste de inbox cobre POST inválido seguido do evento válido com o mesmo ID. Build aprovado; TypeScript: 32 diagnósticos legados, zero novos, saída 2 (lint não limpo). Resultado do PR registrado na entrega final. Não houve transação, emissão fiscal ou configuração real de credenciais.
+
 ## Arquivos alterados
 
 `server.ts`; `src/types.ts`; `src/components/Dashboard.tsx`; `src/components/FirebaseProvider.tsx`; `src/server/stone-{routes,core,store,order,api,config}.ts`; `supabase/migrations/20261211_stone_connect_webhook.sql`; `server-tests/test-stone-{core,http,order,api}.cjs`; documentação focal `docs/PRD-TECNICO-FECHACONTA.md`, `docs/MAPA-MODULOS.json`, este guia, contrato oficial e os dois payloads de exemplo.
+
+Esta revisão altera apenas `src/server/stone-{api,core,routes}.ts`, `server-tests/test-stone-{api,http,core}.cjs` e os documentos técnicos; mantém os demais arquivos da entrega inicial.
