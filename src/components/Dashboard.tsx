@@ -12637,8 +12637,8 @@ export default function Dashboard({
                 </div>
                 <p className="text-[9px] text-[#141414]/60 text-center">Deseja emitir NFC-e para este pedido?</p>
                 <div>
-                  <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF do Consumidor (opcional)</label>
-                  <input value={nfcePostCpf} onChange={e => setNfcePostCpf(e.target.value)} placeholder="000.000.000-00"
+                  <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF ou CNPJ do Consumidor (opcional)</label>
+                  <input value={nfcePostCpf} onChange={e => setNfcePostCpf(e.target.value)} placeholder="CPF ou CNPJ"
                     className="w-full border border-[#141414]/15 rounded px-2 py-1.5 text-[9px] focus:outline-none focus:ring-1 focus:ring-blue-400" />
                 </div>
                 {fiscalConfig?.itemConsolidado?.id && (
@@ -12764,8 +12764,8 @@ export default function Dashboard({
                     {nfceContingenciaMode === 'normal' && (
                       <>
                         <div>
-                          <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF do Consumidor (opcional)</label>
-                          <input value={nfceCpf} onChange={e => setNfceCpf(e.target.value)} placeholder="000.000.000-00" className="w-full border border-[#141414]/15 rounded px-2 py-1.5 text-[9px] focus:outline-none focus:ring-1 focus:ring-blue-400" />
+                          <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF ou CNPJ do Consumidor (opcional)</label>
+                          <input value={nfceCpf} onChange={e => setNfceCpf(e.target.value)} placeholder="CPF ou CNPJ" className="w-full border border-[#141414]/15 rounded px-2 py-1.5 text-[9px] focus:outline-none focus:ring-1 focus:ring-blue-400" />
                         </div>
                         {fiscalConfig?.itemConsolidado?.id && (
                           <button
