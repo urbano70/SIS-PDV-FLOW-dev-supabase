@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.1",
+    "documentation_revision": "1.3-stone-auth",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -183,6 +183,28 @@
         ],
         "pr": 661,
         "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/661"
+      },
+      {
+        "date": "2026-12-11",
+        "revision": "1.3-stone-auth",
+        "code_ref": "fix/stone-webhook-auth-20261211",
+        "base_commit": "afcfd4aba3c9347499703cae0939fd1bbc54aec1",
+        "affected_ids": [
+          "PAY-09",
+          "SYNC-06"
+        ],
+        "summary": "Verificador HTTP Basic server-side preparado para homologação, auditoria não autenticada sem reservar ID legítimo e instruções de configuração. Transporte do Dashboard ainda exige confirmação.",
+        "validation": "Core/API/HTTP/pedido e persistência aprovados; build completo e backend final aprovados. TypeScript: 32 diagnósticos legados, zero novos, saída 2; lint não limpo. Nenhuma operação real.",
+        "migrations": [],
+        "pending_config": [
+          "STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD no Easypanel, iguais ao Dashboard",
+          "Confirmação de entrega HTTP Basic em homologação",
+          "Vínculos Account/tenant e Secret Keys do ambiente correto",
+          "Homologação de pagamentos/POS e unidade monetária"
+        ],
+        "pr": 662,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662",
+        "code_commit": "17ce852"
       }
     ]
   },
@@ -17045,7 +17067,7 @@
           "id": "PAY-09",
           "name": "Pagamento Stone Connect, inbox público e efeitos idempotentes",
           "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Adição compatível ao PDV; referência da implementação na branch feat/stone-connect-webhook-20261211. Autenticação oficial e homologação pendentes.",
+          "scope_note": "Adição compatível ao PDV, PR #661. Revisão fix/stone-webhook-auth-20261211 prepara Basic Auth server-side; confirmação do transporte, configuração e homologação pendentes.",
           "ui_entrypoints": [
             "Configurações → Operação → Pagamento Stone",
             "src/components/Dashboard.tsx"
@@ -17055,15 +17077,15 @@
               "path": "src/server/stone-routes.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/src/server/stone-routes.ts"
+              "note": "Revisão de autenticação 11/12/2026, preservação de Authorization duplicado",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/fix/stone-webhook-auth-20261211/src/server/stone-routes.ts"
             },
             {
               "path": "src/server/stone-core.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/src/server/stone-core.ts"
+              "note": "Revisão de autenticação 11/12/2026, base PR #661",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/fix/stone-webhook-auth-20261211/src/server/stone-core.ts"
             },
             {
               "path": "src/server/stone-store.ts",
@@ -17083,8 +17105,8 @@
               "path": "src/server/stone-api.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/src/server/stone-api.ts"
+              "note": "Revisão de autenticação 11/12/2026, base PR #661",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/fix/stone-webhook-auth-20261211/src/server/stone-api.ts"
             },
             {
               "path": "src/server/stone-config.ts",
@@ -17140,9 +17162,10 @@
           "dependencies": [
             "Supabase service_role e migração aditiva",
             "Account Stone vinculada ao tenant por configuração server-side",
-            "Mecanismo oficial de autenticação de webhook a confirmar com Stone",
             "Configuração fiscal/certificado A1",
-            "Secret Key server-side para fechar pedidos"
+            "Secret Key server-side para fechar pedidos",
+            "STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD somente no servidor",
+            "Confirmação do transporte HTTP Basic do Dashboard em homologação"
           ],
           "tests": [
             "server-tests/test-stone-core.cjs",
@@ -17151,7 +17174,7 @@
             "server-tests/test-stone-api.cjs",
             "server-tests/test-order-command.cjs"
           ],
-          "test_status": "Validação local registrada em docs/STONE-IMPLANTACAO.md; homologação Stone não realizada.",
+          "test_status": "Testes locais de core/API/HTTP com Basic Auth e pedido registrados na revisão; homologação Stone não realizada.",
           "change_guardrails": [
             "Não processar webhook sem autenticação oficial verificada.",
             "Não confiar em tenant ou valor enviado pelo frontend.",
@@ -17159,7 +17182,7 @@
             "Preservar pagamentos e mesa após refund; reabertura/cancelamento fiscal são ações separadas.",
             "Não reativar limpeza nem envio de e-mail fiscal."
           ],
-          "technical_spec_markdown": "Pagamento Stone em Configurações → Operação usa somente stoneConnectEnabled, padrão false. POST /api/webhooks/stone é público, registrado antes de express.json, com limite de 256 KiB e auditoria bruta em tabela restrita ao service_role. Somente após inserção durável há ACK; JSON inválido recebe 400 após registro, armazenamento indisponível recebe 503. O inbox deduplica o ID externo, detecta conteúdo divergente e mantém status/erro/timestamps. O worker usa claims duráveis e leases. Correlaciona STONE_CONNECT por conta e cobrança/pedido/referência previamente registrados, nunca por tenant declarado no webhook. POST /api/payments/stone/attempts exige Supabase Auth, resolve tenant no servidor, confere vínculo da Account configurado por ambiente e calcula o saldo da venda. Paid/Refunded preservam paymentLog e o histórico; baixa por commitCriticalOrderState/expectedCurrentOrder, com broadcast somente após commit. Efeitos fiscais e fechamento têm guardas duráveis: não há retry cego de resultado ambíguo. A NFC-e reutiliza issueNfceForOrder e a rota HTTP mantém requireAdminHttp; índice parcial impede duas reservas ativas do mesmo pedido/modelo65. Fechamento segue PATCH https://api.pagar.me/core/v5/orders/{id}/closed, status paid, autenticação Basic server-side. Assinatura do webhook não foi publicada nas fontes Stone consultadas: verifyStoneWebhook retorna unconfigured; eventos permanecem em quarentena e não geram pagamentos, baixa ou notas. STONE_SECRET_KEY não habilita a autenticação do webhook. Implementação real do processamento está coberta por verificador injetado nos testes; homologação e mecanismo oficial permanecem pendentes. Stone exige Supabase nesta entrega; modo DATABASE_URL falha fechado na integração, sem mudar vendas PostgreSQL existentes. PDV_TEST_RESET_ON_DEPLOY continua desabilitado; envio fiscal por e-mail segue adiado.",
+          "technical_spec_markdown": "Pagamento Stone em Configurações → Operação usa somente stoneConnectEnabled, padrão false. POST /api/webhooks/stone é público, registrado antes de express.json, com limite de 256 KiB e auditoria bruta em tabela restrita ao service_role. Somente após inserção durável há ACK; JSON inválido recebe 400 após registro, armazenamento indisponível recebe 503. O inbox deduplica o ID externo, detecta conteúdo divergente e mantém status/erro/timestamps. O worker usa claims duráveis e leases. Correlaciona STONE_CONNECT por conta e cobrança/pedido/referência previamente registrados, nunca por tenant declarado no webhook. POST /api/payments/stone/attempts exige Supabase Auth, resolve tenant no servidor, confere vínculo da Account configurado por ambiente e calcula o saldo da venda. Paid/Refunded preservam paymentLog e o histórico; baixa por commitCriticalOrderState/expectedCurrentOrder, com broadcast somente após commit. Efeitos fiscais e fechamento têm guardas duráveis: não há retry cego de resultado ambíguo. A NFC-e reutiliza issueNfceForOrder e a rota HTTP mantém requireAdminHttp; índice parcial impede duas reservas ativas do mesmo pedido/modelo65. Fechamento segue PATCH https://api.pagar.me/core/v5/orders/{id}/closed, status paid, autenticação Basic server-side. verifyStoneWebhook prepara HTTP Basic com STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD, header único, Base64 estrito e comparação em tempo constante. Sem configuração ou credenciais válidas, eventos permanecem em quarentena, sem pagamentos/baixa/notas. O transporte do Dashboard exige confirmação em homologação; não há assinatura/HMAC inventado. Auditorias não autenticadas usam unverified:<sha256>, preservando o ID original no payload e impedindo bloqueio do ID legítimo. STONE_SECRET_KEY não habilita a autenticação do webhook. Implementação real do processamento está coberta por verificador injetado nos testes; configuração, confirmação do transporte e homologação permanecem pendentes. Stone exige Supabase nesta entrega; modo DATABASE_URL falha fechado na integração, sem mudar vendas PostgreSQL existentes. PDV_TEST_RESET_ON_DEPLOY continua desabilitado; envio fiscal por e-mail segue adiado.",
           "local_evidence": [
             "src/server/stone-routes.ts",
             "src/server/stone-core.ts",

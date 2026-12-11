@@ -146,6 +146,16 @@ Nas páginas oficiais consultadas, não há contrato publicado para:
 
 Logo, **não implementar HMAC, não inventar nome de header e não considerar `data.id`, `data.code` ou `account.id` como prova criptográfica de autenticidade**. O ID do webhook serve para deduplicação/rastreabilidade, não foi documentado como assinatura.
 
+### 4.3 Atualização: credenciais do Dashboard Pagar.me
+
+O formulário do Dashboard acessado pelo usuário em 11/12/2026 apresenta “Habilitar autenticação”, “Usuário do Webhook” e “Senha do Webhook”. O [artigo oficial de configuração](https://pagarme.helpjuice.com/pt_BR/p2-funcionalidades/configura%C3%A7%C3%B5es-como-configurar-webhooks) confirma que “a configuração de autenticação é opcional”. A [documentação de webhooks Pagar.me](https://docs.pagar.me/docs/webhooks) confirma POST e os eventos `charge.paid`/`charge.refunded`.
+
+Essas fontes não especificam o header/esquema de envio das credenciais. O Basic Auth do SDK oficial é autenticação de chamadas **à API**, não evidência do transporte do webhook. Não transferir assinatura RSA/JWE/JWT de Stone BaaS para este produto.
+
+O FechaConta agora possui um verificador **HTTP Basic preparado para homologação**: `Authorization: Basic base64(usuario:senha)`, com usuário/senha exclusivos definidos em `STONE_WEBHOOK_USERNAME` e `STONE_WEBHOOK_PASSWORD` no servidor. Essa é uma capacidade implementada no receptor, não um contrato de entrega Stone confirmado. A correspondência com o emissor deve ser confirmada em uma entrega de homologação ou pelo suporte. Nenhum HMAC ou nome de header de assinatura foi inventado.
+
+Sem credenciais completas, ou com header ausente/incorreto/malformado, o receptor guarda o evento em quarentena sem efeito financeiro/fiscal. O Basic usa comparação em tempo constante e nunca reutiliza a Secret Key. A auditoria não guarda headers. Eventos não autenticados usam identidade de auditoria `unverified:<sha256>`; o ID originalmente declarado fica no corpo/evento normalizado, sem bloquear o ID confiável de uma futura entrega válida. Homologação, conta/tenant e demais pendências operacionais continuam necessárias.
+
 ## 5. ACK, retry e entrega
 
 A página [Retorno Webhook](https://connect-stone.stone.com.br/reference/retorno-webhook) contém exemplos de postback, mas não documenta resposta HTTP, status de sucesso, corpo de ACK, timeout, quantidade de tentativas, backoff, reenvio manual, janela de retenção ou garantia de ordenação.

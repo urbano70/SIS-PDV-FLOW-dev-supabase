@@ -357,7 +357,10 @@ export const parseStoneWebhook = async (
 };
 
 export const ingressFromParse = (parsed: StoneParseResult): StoneWebhookIngress => ({
-  externalEventId: parsed.externalEventId,
+  // An unauthenticated sender must not reserve the provider's trusted event ID.
+  // The original ID remains in the raw/normalized event for restricted audit.
+  externalEventId: parsed.verification.status === 'verified'
+    ? parsed.externalEventId : `unverified:${parsed.rawSha256}`,
   rawPayload: parsed.rawPayload,
   rawSha256: parsed.rawSha256,
   verificationStatus: parsed.verification.status,

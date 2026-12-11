@@ -197,6 +197,19 @@ const assert = require('node:assert/strict');
   assert.equal(unconfiguredParsed.ingressStatus, 'quarantined');
   assert.equal((await parse(envelope({ eventId: 'hook_invalid' }), invalid)).ok, false);
 
+  // A forged/early unconfigured POST cannot poison the legitimate event ID.
+  const isolatedInbox = new MockStore();
+  const forged = ingressFromParse(await parse(envelope(), invalid));
+  const trusted = ingressFromParse(paidParsed);
+  assert.match(forged.externalEventId, /^unverified:[a-f0-9]{64}$/);
+  assert.equal(forged.event.externalEventId, paidParsed.externalEventId, 'original ID is retained for audit');
+  assert.equal(forged.rawPayload, trusted.rawPayload);
+  await isolatedInbox.ingestWebhook(forged);
+  assert.equal((await isolatedInbox.ingestWebhook(forged)).duplicate, true);
+  assert.equal((await isolatedInbox.ingestWebhook(trusted)).duplicate, false);
+  assert.equal(isolatedInbox.inbox.get(forged.externalEventId).verificationStatus, 'invalid');
+  assert.equal(isolatedInbox.inbox.get(trusted.externalEventId).verificationStatus, 'verified');
+
   const store = new MockStore();
   const attempt = await store.registerAttempt({ tenantId: 'tenant-A', orderId: 'local-order-A', amountCents: 12500, idempotencyKey: 'request-1', accountId: 'acc_1', externalChargeId: 'ch_1', externalOrderId: 'or_1', externalReference: 'order-1' });
   store.enabled.add('tenant-A');

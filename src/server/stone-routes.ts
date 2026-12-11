@@ -7,7 +7,7 @@ export interface StoneReceipt {
   quarantined?: boolean;
 }
 export interface StoneWebhookRoutesDeps {
-  receive: (raw: Buffer, headers: Request['headers']) => Promise<StoneReceipt>;
+  receive: (raw: Buffer, headers: Record<string, string | string[] | undefined>) => Promise<StoneReceipt>;
 }
 
 /** Register BEFORE express.json(): malformed JSON must also reach the inbox. */
@@ -18,7 +18,14 @@ export function registerStoneWebhook(app: Express, deps: StoneWebhookRoutesDeps)
       res.setHeader('X-FechaConta-Stone-Webhook', '1');
       try {
         const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-        const receipt = await deps.receive(raw, req.headers);
+        const headers: Record<string, string | string[] | undefined> = { ...req.headers };
+        const authorization: string[] = [];
+        for (let i = 0; i < req.rawHeaders.length; i += 2) {
+          if (req.rawHeaders[i].toLowerCase() === 'authorization') authorization.push(req.rawHeaders[i + 1]);
+        }
+        // Node may otherwise discard duplicate Authorization fields silently.
+        if (authorization.length > 1) headers.authorization = authorization;
+        const receipt = await deps.receive(raw, headers);
         return res.status(receipt.status ?? (receipt.invalid ? 400 : 200)).json({
           received: true,
           duplicate: receipt.duplicate === true,

@@ -1,9 +1,12 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { StoneVerifyResult } from './stone-core.ts';
 
 export interface StoneApiEnvironment {
   STONE_ACCOUNT_KEYS_JSON?: string;
   STONE_SECRET_KEY?: string;
   STONE_ACCOUNT_ID?: string;
+  STONE_WEBHOOK_USERNAME?: string;
+  STONE_WEBHOOK_PASSWORD?: string;
   [key: string]: string | undefined;
 }
 
@@ -105,6 +108,32 @@ export function getStoneOrder(accountId: string, orderId: string, options: Stone
   return requestOrder(accountId, orderId, 'GET', options);
 }
 
-export function verifyStoneWebhook(rawBody: string, headers: StoneWebhookHeaders = {}): StoneWebhookVerificationResult {
-  return { status: 'unconfigured', reason: 'STONE_WEBHOOK_AUTH_UNCONFIGURED' };
+/** Dashboard webhook credentials, never the Account Secret Key or PDV login. */
+export function verifyStoneWebhook(
+  _rawBody: string,
+  headers: StoneWebhookHeaders = {},
+  env: StoneApiEnvironment = process.env,
+): StoneWebhookVerificationResult {
+  // Do not trim credentials: the Dashboard and server must use identical bytes.
+  const username = env.STONE_WEBHOOK_USERNAME;
+  const password = env.STONE_WEBHOOK_PASSWORD;
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password ||
+      username.includes(':') || /[\x00-\x1f\x7f]/.test(username + password) ||
+      Buffer.byteLength(username, 'utf8') > 256 || Buffer.byteLength(password, 'utf8') > 4096) {
+    return { status: 'unconfigured', reason: 'STONE_WEBHOOK_AUTH_UNCONFIGURED' };
+  }
+  const invalid: StoneWebhookVerificationResult = { status: 'invalid', reason: 'STONE_WEBHOOK_AUTH_INVALID' };
+  const authorization = Object.entries(headers).filter(([key]) => key.toLowerCase() === 'authorization');
+  if (authorization.length !== 1) return invalid;
+  const value = authorization[0][1];
+  if (typeof value !== 'string' || value.length > 8192) return invalid;
+  const match = /^[\t ]*Basic[\t ]+([A-Za-z0-9+/]+={0,2})[\t ]*$/i.exec(value);
+  if (!match) return invalid;
+  const decoded = Buffer.from(match[1], 'base64');
+  if (decoded.toString('base64') !== match[1]) return invalid;
+  const expected = Buffer.from(`${username}:${password}`, 'utf8');
+  // Fixed-size digests avoid leaking credential length through the comparison.
+  const actualHash = createHash('sha256').update(decoded).digest();
+  const expectedHash = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(actualHash, expectedHash) ? { status: 'verified' } : invalid;
 }
