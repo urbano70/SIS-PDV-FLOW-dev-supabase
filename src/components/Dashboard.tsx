@@ -7720,6 +7720,30 @@ export default function Dashboard({
                 )}
               </div>
 
+              {/* Card: Stone Connect — credentials stay on the server. */}
+              <div className="settings-card flex flex-col gap-3 mt-3">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="text-[#141414]" size={13} />
+                  <h3 className="font-serif italic text-sm leading-none">Pagamento Stone</h3>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
+                  <div>
+                    <p className="text-[8px] font-bold leading-none">Stone Connect</p>
+                    <p className="text-[6.5px] opacity-50 leading-tight mt-0.5">{pizzariaConfig.stoneConnectEnabled ? 'Habilitado para este estabelecimento.' : 'Desativado. O pagamento atual permanece inalterado.'}</p>
+                  </div>
+                  <button type="button" role="switch" aria-label="Pagamento Stone" aria-checked={pizzariaConfig.stoneConnectEnabled ?? false}
+                    onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, stoneConnectEnabled: !(pizzariaConfig.stoneConnectEnabled ?? false) })}
+                    className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${pizzariaConfig.stoneConnectEnabled ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
+                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${pizzariaConfig.stoneConnectEnabled ? 'translate-x-4' : ''}`} />
+                  </button>
+                </div>
+                <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-2">
+                  <p className="text-[8px] font-bold">Webhook público (POST)</p>
+                  <code className="block text-[8px] break-all select-all">https://fechaconta.app/api/webhooks/stone</code>
+                  <p className="text-[7px] leading-relaxed opacity-70">A ativação não substitui a configuração e homologação da Stone no servidor. Não informe credenciais nesta tela. Somente cobranças previamente vinculadas e autenticadas podem gerar baixa e emissão fiscal.</p>
+                </div>
+              </div>
+
               {/* Card: PIX via InfinitePay */}
               <div className="settings-card flex flex-col gap-3 mt-3">
                 <div className="flex items-center gap-2">

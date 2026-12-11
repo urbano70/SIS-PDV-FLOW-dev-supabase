@@ -72,6 +72,8 @@ export interface PizzeriaConfig {
   infiniteTapEnabled?: boolean;
   infiniteTapHandle?: string;
   infiniteTapDocument?: string;
+  /** STONE_CONNECT: credentials remain on the server. */
+  stoneConnectEnabled?: boolean;
   pixEnabled?: boolean;
   pixApiKey?: string;
   alertModeEnabled?: boolean;

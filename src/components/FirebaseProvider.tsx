@@ -66,6 +66,7 @@ const defaultPizzeriaConfig: PizzeriaConfig = {
   parquinhoChildNameRequired: true,
   parquinhoPrice: null,
   infiniteTapEnabled: false,
+  stoneConnectEnabled: false,
   pixEnabled: false,
   pixApiKey: '',
   alertModeEnabled: false,
