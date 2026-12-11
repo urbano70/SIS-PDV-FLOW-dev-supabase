@@ -1,7 +1,7 @@
 # Stone Connect / Connect Stone — contratos oficiais para webhooks e fechamento de pedido
 
-**Data da pesquisa:** 11/12/2026  
-**Escopo:** documentação pública oficial em `connect-stone.stone.com.br`, para integração server-to-server do PDV existente no endpoint `https://fechaconta.app/api/webhooks/stone`.  
+**Data da pesquisa:** 11/12/2026
+**Escopo:** documentação pública oficial em `connect-stone.stone.com.br`, para integração server-to-server do PDV existente no endpoint `https://fechaconta.app/api/webhooks/stone`.
 **Fora do escopo:** acesso a contas, pagamentos reais, geração de cobranças e solicitação/uso de segredos.
 
 ## 1. Conclusão executiva
