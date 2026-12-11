@@ -560,11 +560,9 @@ function buildEscPosDanfe(d: DadosDanfe, paperWidth: '80mm' | '58mm' = '80mm'): 
     lf();
   }
 
-  // === TRIBUTOS ===
+  // === TRIBUTOS (Lei 12.741/2012 — obrigatório sempre, mesmo R$ 0,00) ===
   left();
-  if (d.vTotTrib !== undefined && d.vTotTrib > 0) {
-    text('Tributos Totais Incidentes (Lei F) R$ ' + val(d.vTotTrib)); lf();
-  }
+  text('Tributos Totais Incidentes (Lei F) R$ ' + val(d.vTotTrib ?? 0)); lf();
 
   push(0x0A, 0x0A, 0x0A, 0x0A);
   push(0x1D, 0x56, 0x41, 0x00); // corte total
@@ -12639,8 +12637,8 @@ export default function Dashboard({
                 </div>
                 <p className="text-[9px] text-[#141414]/60 text-center">Deseja emitir NFC-e para este pedido?</p>
                 <div>
-                  <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF do Consumidor (opcional)</label>
-                  <input value={nfcePostCpf} onChange={e => setNfcePostCpf(e.target.value)} placeholder="000.000.000-00"
+                  <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF ou CNPJ do Consumidor (opcional)</label>
+                  <input value={nfcePostCpf} onChange={e => setNfcePostCpf(e.target.value)} placeholder="CPF ou CNPJ"
                     className="w-full border border-[#141414]/15 rounded px-2 py-1.5 text-[9px] focus:outline-none focus:ring-1 focus:ring-blue-400" />
                 </div>
                 {fiscalConfig?.itemConsolidado?.id && (
@@ -12766,8 +12764,8 @@ export default function Dashboard({
                     {nfceContingenciaMode === 'normal' && (
                       <>
                         <div>
-                          <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF do Consumidor (opcional)</label>
-                          <input value={nfceCpf} onChange={e => setNfceCpf(e.target.value)} placeholder="000.000.000-00" className="w-full border border-[#141414]/15 rounded px-2 py-1.5 text-[9px] focus:outline-none focus:ring-1 focus:ring-blue-400" />
+                          <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">CPF ou CNPJ do Consumidor (opcional)</label>
+                          <input value={nfceCpf} onChange={e => setNfceCpf(e.target.value)} placeholder="CPF ou CNPJ" className="w-full border border-[#141414]/15 rounded px-2 py-1.5 text-[9px] focus:outline-none focus:ring-1 focus:ring-blue-400" />
                         </div>
                         {fiscalConfig?.itemConsolidado?.id && (
                           <button

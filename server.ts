@@ -5170,7 +5170,9 @@ Enviado via FechaConta · fechaconta.app
       modelo: '65', ambiente, serie, tpEmis: '1',
       status: 'VALIDACAO_PENDENTE',
       emitente, items, pagamentos, total,
-      cpfConsumidor: cpfConsumidor?.replace(/\D/g, '') || undefined,
+      // Auto-detecta CPF (11 dígitos) vs CNPJ (14 dígitos) para evitar rejeição cStat 215
+      cpfConsumidor:  (cpfConsumidor?.replace(/\D/g, '') || '').length === 11 ? cpfConsumidor!.replace(/\D/g, '') : undefined,
+      cnpjConsumidor: (cpfConsumidor?.replace(/\D/g, '') || '').length === 14 ? cpfConsumidor!.replace(/\D/g, '') : undefined,
       observacoes: order.observations,
       hashPayload: createHash('sha256')
         .update(JSON.stringify({ orderId, items, total })).digest('hex'),

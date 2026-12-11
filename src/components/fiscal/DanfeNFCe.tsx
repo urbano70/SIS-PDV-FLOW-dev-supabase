@@ -65,7 +65,7 @@ export default function DanfeNFCe({ dados, largura = '80mm' }: Props) {
 
         {/* ── LOGO + CABEÇALHO ─────────────────────────────── */}
         <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 2 }}>
-          <img src="/nfce-logo.png" alt="NFC-e" style={{ height: 42, width: 'auto', flexShrink: 0, marginTop: 6, marginRight: 5 }} />
+          <img src="/nfce-logo.png" alt="NFC-e" style={{ height: 28, width: 'auto', flexShrink: 0, marginTop: 4, marginRight: 5 }} />
           <div style={{ flex: 1 }}>
             <div className="center bold" style={{ fontSize: 10, marginBottom: 1 }}>
               {dados.razaoSocial}
