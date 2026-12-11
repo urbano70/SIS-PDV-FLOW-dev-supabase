@@ -62,6 +62,12 @@ import {
 } from "./src/server/establishment-profile.ts";
 import { registerMenuDragHandler } from "./src/server/menu-drag-handler.ts";
 import { commitOrderState, makeAck, OrderCommandError } from "./src/server/order-command.ts";
+import { registerStoneWebhook } from "./src/server/stone-routes.ts";
+import { parseStoneWebhook, ingressFromParse, runStoneWorkerOnce, type StoneStorePort, type StoneWorkerDeps } from "./src/server/stone-core.ts";
+import { verifyStoneWebhook, closeStoneOrder } from "./src/server/stone-api.ts";
+import { createSupabaseStoneStore } from "./src/server/stone-store.ts";
+import { stageStonePaid, stageStoneRefunded } from "./src/server/stone-order.ts";
+import { stoneAccountBelongsToTenant } from "./src/server/stone-config.ts";
 // DotCompany removida — integração direta SEFAZ-MT via src/lib/fiscal/
 import {
   carregarCertificado, getCertificado, validarCNPJ,
@@ -186,6 +192,23 @@ async function startServer() {
         supabaseUrl: process.env.SUPABASE_URL,
       })
     : null;
+
+  let stoneStore: StoneStorePort | null = null;
+  let wakeStoneWorker = () => {};
+  let stopStoneWorker = async () => {};
+  registerStoneWebhook(app, {
+    receive: async (raw, headers) => {
+      if (!stoneStore) throw new Error('STONE_STORE_UNAVAILABLE');
+      const parsed = await parseStoneWebhook(raw, headers, verifyStoneWebhook);
+      const receipt = await stoneStore.ingestWebhook(ingressFromParse(parsed));
+      if (parsed.ok && !receipt.conflict) queueMicrotask(wakeStoneWorker);
+      return {
+        invalid: !parsed.event,
+        duplicate: receipt.duplicate,
+        quarantined: !parsed.ok || receipt.conflict || receipt.status === 'quarantined',
+      };
+    },
+  });
 
   app.use(express.json({
     limit: '15mb',
@@ -4447,6 +4470,40 @@ Enviado via FechaConta · fechaconta.app
     res.json({ status: "ok" });
   });
 
+  // Bind the IDs returned by Stone order creation before receiving webhooks.
+  // This private route neither creates a charge nor accepts a caller's tenant.
+  app.post('/api/payments/stone/attempts', async (req, res) => {
+    const auth = await requireAdminHttp(req, res, [], false);
+    if (!auth) return;
+    if (!stoneStore) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    const tenantId = auth.tenantId;
+    const { orderId, accountId, externalChargeId, externalOrderId, externalReference, requestId } = req.body || {};
+    const referenceValues = [orderId, accountId, externalChargeId, externalOrderId, externalReference, requestId];
+    if (!orderId || !accountId || !requestId || referenceValues.some(value => value !== undefined && (typeof value !== 'string' || !value.trim() || value.length > 128)) || (!externalChargeId && !externalOrderId && !externalReference)) {
+      return res.status(400).json({ error: 'STONE_REFERENCE_INVALID' });
+    }
+    if (!stoneAccountBelongsToTenant(accountId, tenantId)) return res.status(403).json({ error: 'STONE_ACCOUNT_NOT_BOUND_TO_TENANT' });
+    try {
+      const attempt = await withTenantCommand(tenantId, async () => {
+        await loadTenantIfNeeded(tenantId);
+        const st = getState(tenantId);
+        if (st.pizzariaConfig?.stoneConnectEnabled !== true) throw new Error('STONE_DISABLED');
+        const order = st.orders.find(row => String(row.id) === String(orderId));
+        if (!order || ['finalizada', 'paid'].includes(order.status)) throw new Error('STONE_ORDER_UNAVAILABLE');
+        let total = (order.items || []).filter((item: any) => !item.removed).reduce((sum: number, item: any) => sum + getEffectiveItemPrice(item), 0);
+        if (order.discount) total = order.discountType === 'percentage' ? total * (1 - Number(order.discount) / 100) : Math.max(0, total - Number(order.discount));
+        const paid = (order.paymentLog || []).reduce((sum: number, entry: any) => sum + (Number(entry.amount) || 0), 0);
+        const amountCents = Math.round(total * 100) - Math.round(paid * 100);
+        if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error('STONE_AMOUNT_INVALID');
+        return stoneStore!.registerAttempt({ tenantId, orderId: String(order.id), accountId, externalChargeId, externalOrderId, externalReference, amountCents, idempotencyKey: requestId });
+      });
+      return res.json({ id: attempt.id, provider: attempt.provider, status: attempt.status, orderId: attempt.orderId, amountCents: attempt.amountCents });
+    } catch (error: any) {
+      const code = /^STONE_[A-Z_]+$/.test(error?.message || '') ? error.message : 'STONE_ATTEMPT_REGISTRATION_FAILED';
+      return res.status(code === 'STONE_ATTEMPT_REGISTRATION_FAILED' ? 503 : 409).json({ error: code });
+    }
+  });
+
   app.post("/api/kds/scan", express.json({ limit: '4kb' }), async (req, res) => {
     const { barcode, token } = req.body || {};
     if (!barcode || !token) return res.status(400).json({ ok: false, message: 'barcode e token são obrigatórios.' });
@@ -5013,11 +5070,10 @@ Enviado via FechaConta · fechaconta.app
   });
 
   // POST /api/fiscal/nfce/:orderId
-  app.post("/api/fiscal/nfce/:orderId", express.json(), async (req, res) => {
-    const { orderId } = req.params;
-    const { tenantId, pagamento, cpfConsumidor, consolidarItem, asyncMode, valorOverride } = req.body as { tenantId: string; pagamento: string; cpfConsumidor?: string; consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string }; asyncMode?: boolean; valorOverride?: number };
-
-    if (!await requireAdminHttp(req, res, [tenantId])) return;
+  // Trusted internal callers reuse this service; the HTTP wrapper below keeps
+  // the existing admin authorization, without an invented internal token.
+  async function issueNfceForOrder(orderId: string, input: any, res: any) {
+    const { tenantId, pagamento, cpfConsumidor, consolidarItem, asyncMode, valorOverride } = input as { tenantId: string; pagamento: string; cpfConsumidor?: string; consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string }; asyncMode?: boolean; valorOverride?: number };
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
 
     // Carregar configuração fiscal
@@ -5061,10 +5117,11 @@ Enviado via FechaConta · fechaconta.app
       const { data: existing } = await db.from('fiscal_notes')
         .select('chave_acesso,status')
         .eq('tenant_id', tenantId).eq('order_id', String(orderId))
-        .in('status', ['AUTORIZADO', 'AUTORIZADO_COM_ALERTA', 'PENDENTE_TRANSMISSAO'])
+        .eq('modelo', '65')
+        .in('status', ['AUTORIZADO', 'AUTORIZADO_COM_ALERTA', 'PENDENTE_TRANSMISSAO', 'VALIDACAO_PENDENTE', 'RESULTADO_DESCONHECIDO', 'NUMERADA', 'ASSINADA'])
         .maybeSingle();
       if (existing) {
-        if (existing.status === 'PENDENTE_TRANSMISSAO') {
+        if (!['AUTORIZADO', 'AUTORIZADO_COM_ALERTA'].includes(existing.status)) {
           return res.status(409).json({ error: 'Esta nota já está sendo transmitida. Aguarde o resultado.', pendente: true });
         }
         return res.status(409).json({ error: 'Nota já emitida para este pedido.', chaveAcesso: existing.chave_acesso });
@@ -5183,7 +5240,7 @@ Enviado via FechaConta · fechaconta.app
 
     if (asyncMode) {
       if (db) {
-        await db.from('fiscal_notes').upsert({
+        const reservation = await db.from('fiscal_notes').upsert({
           id: intencao.id,
           tenant_id: tenantId, order_id: String(orderId),
           status: 'PENDENTE_TRANSMISSAO', modelo: '65',
@@ -5192,6 +5249,7 @@ Enviado via FechaConta · fechaconta.app
           intencao_json: intencao,
           updated_at: new Date().toISOString(),
         }, { onConflict: 'id' });
+        if (reservation.error) return res.status(reservation.error.code === '23505' ? 409 : 503).json({ error: 'Não foi possível reservar a emissão fiscal; nenhuma transmissão foi iniciada.', pendente: reservation.error.code === '23505' });
       }
       res.json({ status: 'PENDENTE_TRANSMISSAO', intencaoId: intencao.id });
 
@@ -5240,14 +5298,16 @@ Enviado via FechaConta · fechaconta.app
 
     // Persistir intenção antes de enviar
     if (db) {
-      await db.from('fiscal_notes').upsert({
+      const reservation = await db.from('fiscal_notes').upsert({
         id: intencao.id,
         tenant_id: tenantId, order_id: String(orderId),
         status: 'VALIDACAO_PENDENTE', modelo: '65',
         serie, ambiente, total,
         hash_payload: intencao.hashPayload,
+        intencao_json: intencao,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'id' });
+      if (reservation.error) return res.status(reservation.error.code === '23505' ? 409 : 503).json({ error: 'Não foi possível reservar a emissão fiscal; nenhuma transmissão foi iniciada.', pendente: reservation.error.code === '23505' });
     }
 
     try {
@@ -5292,6 +5352,11 @@ Enviado via FechaConta · fechaconta.app
       }
       return res.status(500).json({ error: errMsg });
     }
+  }
+
+  app.post("/api/fiscal/nfce/:orderId", express.json(), async (req, res) => {
+    if (!await requireAdminHttp(req, res, [req.body?.tenantId])) return;
+    return issueNfceForOrder(String(req.params.orderId), req.body, res);
   });
 
   // POST /api/fiscal/nfe/:orderId
@@ -8235,6 +8300,57 @@ Enviado via FechaConta · fechaconta.app
   // (em especial clientSessions), e só aceitar conexões após o snapshot real.
   startupReady = loadFromSupabase().then(() => seedBebidasSubcategories('default'));
   await startupReady;
+  if (db && !USE_POSTGRES) {
+    stoneStore = createSupabaseStoneStore(db);
+    const stoneDeps: StoneWorkerDeps = {
+      isEnabled: async tenantId => {
+        await loadTenantIfNeeded(tenantId);
+        return getState(tenantId).pizzariaConfig?.stoneConnectEnabled === true;
+      },
+      applyPayment: async (tenantId, attempt, event) => withTenantCommand(tenantId, async () => {
+        await loadTenantIfNeeded(tenantId);
+        if (!stoneAccountBelongsToTenant(event.accountId, tenantId)) throw new Error('STONE_ACCOUNT_NOT_BOUND_TO_TENANT');
+        const st = getState(tenantId);
+        const staged = event.kind === 'paid' ? stageStonePaid(st, attempt, event) : stageStoneRefunded(st, attempt, event);
+        await commitCriticalOrderState({ tenantId, order: staged.order, tables: staged.tables, comandas: staged.comandas });
+        replaceStagedOrderState(st, staged);
+        io.to('tenant:' + tenantId).emit('update_orders', st.orders);
+        io.to('tenant:' + tenantId).emit('update_tables', st.tables);
+        io.to('tenant:' + tenantId).emit('update_comandas', st.comandas);
+        io.to('tenant:' + tenantId).emit('stone_payment_updated', { orderId: attempt.orderId, paymentId: attempt.id, status: event.kind === 'paid' ? 'PAID' : 'REFUNDED' });
+        if (staged.fullyPaid) {
+          staged.tables.forEach(table => invalidateClientSession(tenantId, table.id, false));
+          staged.comandas.forEach(comanda => invalidateClientSession(tenantId, comanda.id, true));
+        }
+        return { fullyPaid: staged.fullyPaid };
+      }),
+      issueFiscal: async (tenantId, orderId, method) => {
+        let status = 200; let body: any;
+        const capture: any = { status: (value: number) => { status = value; return capture; }, json: (value: any) => { body = value; return capture; } };
+        const fiscalMethod = ({ credit_card: 'credito', debit_card: 'debito', cash: 'dinheiro', pix: 'pix' } as Record<string, string>)[method || ''] || 'outros';
+        await issueNfceForOrder(orderId, { tenantId, pagamento: fiscalMethod, asyncMode: false }, capture);
+        if ((status === 409 && body?.chaveAcesso) || (status === 200 && ['AUTORIZADO', 'AUTORIZADO_COM_ALERTA'].includes(body?.status))) return;
+        throw Object.assign(new Error('STONE_FISCAL_FAILED'), { code: 'STONE_FISCAL_FAILED', ambiguous: status >= 500 || body?.pendente === true || body?.status === 'RESULTADO_DESCONHECIDO' });
+      },
+      closeStoneOrder: async (_attempt, event) => {
+        await closeStoneOrder(event.accountId, event.orderId);
+      },
+    };
+    let stopping = false; let running: Promise<void> | null = null;
+    const workerId = 'stone-worker:' + randomUUID();
+    wakeStoneWorker = () => {
+      if (stopping || running) return;
+      running = (async () => {
+        for (let count = 0; count < 20 && !stopping; count++) {
+          if (!await runStoneWorkerOnce(stoneStore!, stoneDeps, workerId, 900)) break;
+        }
+      })().catch(() => { console.warn('[stone] STONE_WORKER_UNAVAILABLE'); }).finally(() => { running = null; });
+    };
+    const timer = setInterval(wakeStoneWorker, 5000);
+    timer.unref();
+    stopStoneWorker = async () => { stopping = true; clearInterval(timer); if (running) await running; };
+    wakeStoneWorker();
+  }
   httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
@@ -8261,7 +8377,7 @@ Enviado via FechaConta · fechaconta.app
     httpServer.close();
     try {
       await Promise.race([
-        drainAllPendingWrites(),
+        Promise.all([stopStoneWorker(), drainAllPendingWrites()]),
         new Promise<void>(resolve => setTimeout(resolve, 8000)),
       ]);
       console.log('[shutdown] Writes drenados. Saindo.');
