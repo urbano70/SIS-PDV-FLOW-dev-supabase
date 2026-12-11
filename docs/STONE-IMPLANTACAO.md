@@ -115,7 +115,7 @@ O segundo comando deve receber HTTP 400 com `STONE_PAYLOAD_INVALID`, após audit
 
 ### Revisão de autenticação — 11/12/2026
 
-Base `afcfd4a` (PR #661 mesclado), branch `fix/stone-webhook-auth-20261211`. Não exige nova migração nem alteração de vendas/fiscal. Os testes cobrem Basic Auth válido, errado, ausente, malformado, duplicado, limites, UTF-8, senha com dois-pontos e leitura de ambiente. HTTP cobre Paid/Refunded com o verificador real, deduplicação e quarentena sem efeitos mock; o teste de inbox cobre POST inválido seguido do evento válido com o mesmo ID. Build aprovado; TypeScript: 32 diagnósticos legados, zero novos, saída 2 (lint não limpo). Resultado do PR registrado na entrega final. Não houve transação, emissão fiscal ou configuração real de credenciais.
+[PR #662](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662), commit funcional `17ce852`, base `afcfd4a` (PR #661 mesclado), branch `fix/stone-webhook-auth-20261211`. Não exige nova migração nem alteração de vendas/fiscal. Os testes cobrem Basic Auth válido, errado, ausente, malformado, duplicado, limites, UTF-8, senha com dois-pontos e leitura de ambiente. HTTP cobre Paid/Refunded com o verificador real, deduplicação e quarentena sem efeitos mock; o teste de inbox cobre POST inválido seguido do evento válido com o mesmo ID. Build aprovado; TypeScript: 32 diagnósticos legados, zero novos, saída 2 (lint não limpo). Resultado do PR registrado na entrega final. Não houve transação, emissão fiscal ou configuração real de credenciais.
 
 ## Arquivos alterados
 

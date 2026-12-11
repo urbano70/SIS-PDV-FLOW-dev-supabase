@@ -5066,7 +5066,7 @@ Migração, variáveis, testes executados, comandos e pendências estão em [STO
 
 ## Revisão 11/12/2026 — PAY-09: credenciais do webhook Stone
 
-**Referência:** `fix/stone-webhook-auth-20261211`, base `afcfd4aba3c9347499703cae0939fd1bbc54aec1` (PR #661 já mesclado). IDs afetados: PAY-09 e SYNC-06. Esta revisão substitui a pendência de implementação do verificador da revisão anterior; configuração e homologação permanecem necessárias.
+**Referência:** [PR #662](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662), `fix/stone-webhook-auth-20261211`, commit funcional `17ce852`, base `afcfd4aba3c9347499703cae0939fd1bbc54aec1` (PR #661 já mesclado). IDs afetados: PAY-09 e SYNC-06. Esta revisão substitui a pendência de implementação do verificador da revisão anterior; configuração e homologação permanecem necessárias.
 
 `verifyStoneWebhook` agora confere HTTP Basic com `STONE_WEBHOOK_USERNAME` e `STONE_WEBHOOK_PASSWORD` exclusivamente no servidor. Exige um único Authorization, limita tamanho, valida Base64 e compara hashes de tamanho fixo em tempo constante. Senhas não são aparadas, gravadas no inbox, expostas ao frontend ou usadas como Secret Key. Configuração incompleta retorna `unconfigured`; header ausente, errado ou malformado retorna `invalid`. Esses eventos continuam auditados em quarentena, com HTTP 200 para schema válido, sem efeito financeiro/fiscal. O transporte das credenciais do Dashboard não está especificado nas fontes públicas; Basic é a capacidade preparada no receptor e exige confirmação em homologação, não uma assinatura Stone comprovada.
 

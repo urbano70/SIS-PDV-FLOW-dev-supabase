@@ -201,7 +201,10 @@
           "Confirmação de entrega HTTP Basic em homologação",
           "Vínculos Account/tenant e Secret Keys do ambiente correto",
           "Homologação de pagamentos/POS e unidade monetária"
-        ]
+        ],
+        "pr": 662,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662",
+        "code_commit": "17ce852"
       }
     ]
   },
