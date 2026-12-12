@@ -172,6 +172,7 @@ export interface StoneStorePort {
     status: 'applied' | 'failed' | 'pending_reconciliation' | 'quarantined';
     error?: string | null;
   }): Promise<void>;
+  deferUnmatchedWebhook?(inboxId: string): Promise<boolean>;
   isEnabled(tenantId: string): Promise<boolean>;
 }
 
@@ -465,9 +466,35 @@ export const processStoneWebhook = async (
     await store.finishWebhook({ id: lease.id, status: 'pending_reconciliation', error: reason });
     return { status: 'pending_reconciliation', reason };
   }
-  if (!attempt) return quarantine('STONE_ATTEMPT_NOT_FOUND');
+  if (!attempt) {
+    if (store.deferUnmatchedWebhook) {
+      try {
+        if (await store.deferUnmatchedWebhook(lease.id)) {
+          return { status: 'pending_reconciliation', reason: 'STONE_ATTEMPT_NOT_FOUND_DEFERRED' };
+        }
+      } catch (error) {
+        const reason = errorText(error);
+        await store.finishWebhook({ id: lease.id, status: 'pending_reconciliation', error: reason });
+        return { status: 'pending_reconciliation', reason };
+      }
+    }
+    return quarantine('STONE_ATTEMPT_NOT_FOUND');
+  }
   if (attempt.provider !== STONE_PROVIDER || !amountMatchesAttempt(event, attempt)) {
     return quarantine('STONE_ATTEMPT_AMOUNT_OR_PROVIDER_MISMATCH');
+  }
+  if (text(attempt.externalChargeId) && text(attempt.externalChargeId) !== event.chargeId) {
+    return quarantine('STONE_EXTERNAL_CHARGE_MISMATCH');
+  }
+  if (text(attempt.externalOrderId) && text(attempt.externalOrderId) !== event.orderId) {
+    return quarantine('STONE_EXTERNAL_ORDER_MISMATCH');
+  }
+  const expectedTerminal = text(
+    attempt.metadata?.terminalSerial ?? attempt.metadata?.terminal_serial,
+  );
+  const observedTerminal = text(event.metadata.terminalSerialNumber);
+  if (observedTerminal && expectedTerminal && observedTerminal !== expectedTerminal) {
+    return quarantine('STONE_TERMINAL_SERIAL_MISMATCH');
   }
   if (event.kind === STONE_PAID && text(attempt.status).toUpperCase() === 'REFUNDED') {
     return quarantine('STONE_PAID_AFTER_REFUND_IGNORED');

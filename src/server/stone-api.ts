@@ -137,3 +137,80 @@ export function verifyStoneWebhook(
   const expectedHash = createHash('sha256').update(expected).digest();
   return timingSafeEqual(actualHash, expectedHash) ? { status: 'verified' } : invalid;
 }
+
+export interface StonePosOrderInput {
+  amountCents: number;
+  displayName: string;
+  customerName: string;
+  terminalSerial: string;
+  mode: 'listed' | 'direct';
+  paymentMethod: 'credit' | 'debit';
+  serviceRefererName: string;
+}
+
+export function buildStonePosOrderPayload(input: StonePosOrderInput): Record<string, unknown> {
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || input.amountCents > 2_147_483_647) {
+    throw new StoneApiError('STONE_AMOUNT_INVALID', 'Saldo inválido para envio à Stone.', 400);
+  }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.terminalSerial) || !['listed', 'direct'].includes(input.mode) ||
+      !['credit', 'debit'].includes(input.paymentMethod) || !input.customerName.trim() || !input.displayName.trim()) {
+    throw new StoneApiError('STONE_POS_INPUT_INVALID', 'Configuração do pedido Stone inválida.', 400);
+  }
+  return {
+    customer: { name: input.customerName.trim().slice(0, 64) },
+    items: [{ amount: input.amountCents, description: input.displayName.trim().slice(0, 64), quantity: 1 }],
+    closed: false,
+    poi_payment_settings: {
+      visible: true, display_name: input.displayName.trim().slice(0, 64),
+      print_order_receipt: false, devices_serial_number: [input.terminalSerial],
+      ...(input.mode === 'direct' ? {
+        payment_setup: { type: input.paymentMethod, installments: 1, installment_type: 'merchant' },
+      } : {}),
+    },
+  };
+}
+
+/** Creates an external order. Never retry this POST automatically after uncertainty. */
+export async function createStonePosOrder(
+  accountId: string, input: StonePosOrderInput, options: StoneFetchOptions = {},
+): Promise<{ id: string; amount: number; currency: string; closed: false }> {
+  const payload = buildStonePosOrderPayload(input);
+  const partner = required(input.serviceRefererName, 'STONE_SERVICE_REFERER_MISSING', 'Identificação do parceiro Stone não configurada.');
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(partner)) throw new StoneApiError('STONE_SERVICE_REFERER_INVALID', 'Identificação do parceiro Stone inválida.', 503);
+  const key = getAccountKey(accountId, options.env);
+  if (!/^sk_[A-Za-z0-9_-]+$/.test(key)) throw new StoneApiError('STONE_SECRET_KEY_INVALID', 'Chave secreta Stone inválida.', 503);
+  if (/^sk_test_/i.test(key)) throw new StoneApiError('STONE_POS_TEST_KEY_UNSUPPORTED', 'O Sandbox não envia pedidos ao POS físico.', 503);
+  const fetcher = options.fetch || globalThis.fetch;
+  if (typeof fetcher !== 'function') throw new StoneApiError('STONE_FETCH_UNAVAILABLE', 'Cliente HTTP indisponível.', 503);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const response = await fetcher(`${BASE}/`, {
+      method: 'POST', redirect: 'error', signal: controller.signal,
+      headers: {
+        Authorization: authHeader(key), 'Content-Type': 'application/json', Accept: 'application/json',
+        ServiceRefererName: partner,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (response.status !== 200 && response.status !== 201) {
+      // 408/409/429/5xx or redirect may hide an accepted order. Do not resend.
+      const rejected = [400, 401, 403, 404, 405, 422].includes(response.status);
+      throw new StoneApiError(rejected ? 'STONE_POS_REJECTED' : 'STONE_POS_RESULT_UNKNOWN',
+        rejected ? 'Stone rejeitou a criação do pedido.' : 'Resultado do envio à Stone exige conferência.', rejected ? 422 : 502);
+    }
+    const result = await responseJson(response);
+    const serials = result?.poi_payment_settings?.devices_serial_number;
+    if (!result || !/^or_[A-Za-z0-9_-]{1,125}$/.test(text(result.id)) ||
+        result.amount !== input.amountCents || result.currency !== 'BRL' || result.closed !== false ||
+        (result.account?.id && result.account.id !== accountId) ||
+        !Array.isArray(serials) || serials.length !== 1 || serials[0] !== input.terminalSerial) {
+      throw new StoneApiError('STONE_POS_RESPONSE_MISMATCH', 'Resposta Stone não corresponde ao pedido.', 502);
+    }
+    return { id: result.id, amount: result.amount, currency: result.currency, closed: false };
+  } catch (error: any) {
+    if (error instanceof StoneApiError) throw error;
+    throw new StoneApiError(error?.name === 'AbortError' ? 'STONE_POS_TIMEOUT' : 'STONE_POS_NETWORK_ERROR',
+      'Resultado do envio à Stone exige conferência antes de nova tentativa.', 502);
+  } finally { clearTimeout(timer); }
+}

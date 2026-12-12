@@ -69,6 +69,12 @@ function paidCents(order: any): number {
   return (Array.isArray(order?.paymentLog) ? order.paymentLog : []).reduce((sum: number, p: any) =>
     text(p?.type).toLowerCase() === 'refund' ? sum : sum + Math.round((Number(p?.amount) || 0) * 100), 0);
 }
+export function getStoneOrderBalanceCents(order: any): number {
+  ensureActive(order);
+  const balance = orderTotalCents(order) - paidCents(order);
+  if (!Number.isSafeInteger(balance) || balance <= 0) throw new StoneOrderError('STONE_AMOUNT_INVALID', 'Pedido sem saldo para envio à Stone.', 409);
+  return balance;
+}
 function paymentMatch(payment: any, requestId: string, chargeId: string): boolean {
   return text(payment?.requestId) === requestId || (!!chargeId && text(payment?.externalChargeId) === chargeId);
 }

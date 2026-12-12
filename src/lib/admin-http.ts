@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { refreshViaProxy, getProxyRefreshError } from './auth';
 
-export const PRIVATE_ADMIN_API = /^\/api\/(?:establishment\/profile(?:\/|$)|fiscal(?:\/|$)|backup(?:\/|$)|seed(?:[/?]|$)|seed-menu(?:[/?]|$)|agent-config(?:[/?]|$)|fix-tables(?:[/?]|$)|force-release-table(?:[/?]|$)|admin\/create-waiter(?:[/?]|$))/;
+export const PRIVATE_ADMIN_API = /^\/api\/(?:establishment\/profile(?:\/|$)|fiscal(?:\/|$)|backup(?:\/|$)|seed(?:[/?]|$)|seed-menu(?:[/?]|$)|agent-config(?:[/?]|$)|fix-tables(?:[/?]|$)|force-release-table(?:[/?]|$)|admin\/create-waiter(?:[/?]|$)|payments\/stone(?:\/|$))/;
 
 function getRequestUrl(input: RequestInfo | URL): URL | null {
   if (typeof window === 'undefined') return null;

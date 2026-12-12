@@ -66,8 +66,11 @@ import { registerStoneWebhook } from "./src/server/stone-routes.ts";
 import { parseStoneWebhook, ingressFromParse, runStoneWorkerOnce, type StoneStorePort, type StoneWorkerDeps } from "./src/server/stone-core.ts";
 import { verifyStoneWebhook, closeStoneOrder } from "./src/server/stone-api.ts";
 import { createSupabaseStoneStore } from "./src/server/stone-store.ts";
-import { stageStonePaid, stageStoneRefunded } from "./src/server/stone-order.ts";
-import { stoneAccountBelongsToTenant } from "./src/server/stone-config.ts";
+import { stageStonePaid, stageStoneRefunded, getStoneOrderBalanceCents } from "./src/server/stone-order.ts";
+import { stoneAccountBelongsToTenant, resolveStonePosConfig } from "./src/server/stone-config.ts";
+import { SupabaseStonePosStore } from "./src/server/stone-pos-store.ts";
+import { StonePosService, StonePosError } from "./src/server/stone-pos.ts";
+import { registerStonePosRoutes } from "./src/server/stone-pos-routes.ts";
 // DotCompany removida — integração direta SEFAZ-MT via src/lib/fiscal/
 import {
   carregarCertificado, getCertificado, validarCNPJ,
@@ -4468,6 +4471,42 @@ Enviado via FechaConta · fechaconta.app
   };
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
+  });
+
+  const stonePosStore = !USE_POSTGRES && db ? new SupabaseStonePosStore(db) : null;
+  const stonePosService = stonePosStore ? new StonePosService(stonePosStore) : null;
+  registerStonePosRoutes(app, {
+    authorize: (req, res) => requireAdminHttp(req, res, [], false),
+    service: stonePosService,
+    options: async (tenantId) => withTenantCommand(tenantId, async () => {
+      await loadTenantIfNeeded(tenantId);
+      const st = getState(tenantId);
+      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig);
+      return {
+        enabled: st.pizzariaConfig?.stoneConnectEnabled === true,
+        configured: config.missing.length === 0, mode: config.mode,
+        terminalConfigured: !config.missing.includes('STONE_TERMINAL_SERIAL'), missing: config.missing,
+      };
+    }),
+    prepare: async (tenantId, input) => withTenantCommand(tenantId, async () => {
+      await loadTenantIfNeeded(tenantId);
+      await waitForTenantWrites(tenantId);
+      const st = getState(tenantId);
+      if (st.pizzariaConfig?.stoneConnectEnabled !== true) throw new StonePosError('STONE_DISABLED');
+      if (!hasLogicalOpenCashRegisters(st.isCashRegisterOpen, st.openCashRegisters)) throw new StonePosError('STONE_CASH_REGISTER_CLOSED');
+      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig);
+      if (config.missing.length) throw new StonePosError('STONE_POS_CONFIGURATION_INCOMPLETE', 503);
+      const order = st.orders.find(row => String(row.id) === input.orderId);
+      if (!order) throw new StonePosError('STONE_ORDER_UNAVAILABLE', 404);
+      const amountCents = getStoneOrderBalanceCents(order);
+      return {
+        tenantId, orderId: String(order.id), requestId: input.requestId, accountId: config.accountId,
+        amountCents, terminalSerial: config.terminalSerial, mode: config.mode,
+        paymentMethod: input.paymentMethod, serviceRefererName: config.serviceRefererName,
+        displayName: `Venda ${String(order.id).slice(-40)}`,
+        customerName: String(st.pizzariaConfig?.establishmentName || 'Cliente presencial').slice(0, 64),
+      };
+    }),
   });
 
   // Bind the IDs returned by Stone order creation before receiving webhooks.

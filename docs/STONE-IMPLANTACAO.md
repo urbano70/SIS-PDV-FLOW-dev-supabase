@@ -122,3 +122,71 @@ O segundo comando deve receber HTTP 400 com `STONE_PAYLOAD_INVALID`, após audit
 `server.ts`; `src/types.ts`; `src/components/Dashboard.tsx`; `src/components/FirebaseProvider.tsx`; `src/server/stone-{routes,core,store,order,api,config}.ts`; `supabase/migrations/20261211_stone_connect_webhook.sql`; `server-tests/test-stone-{core,http,order,api}.cjs`; documentação focal `docs/PRD-TECNICO-FECHACONTA.md`, `docs/MAPA-MODULOS.json`, este guia, contrato oficial e os dois payloads de exemplo.
 
 Esta revisão altera apenas `src/server/stone-{api,core,routes}.ts`, `server-tests/test-stone-{api,http,core}.cjs` e os documentos técnicos; mantém os demais arquivos da entrega inicial.
+
+
+## Revisão 12/12/2026 — envio automático da venda ao POS
+
+Esta revisão acrescenta criação do pedido POS e vínculo automático à venda, preservando o receptor e os efeitos anteriores. As instruções históricas de vincular manualmente por `/attempts` continuam válidas para integrações externas, mas o caminho do novo painel é `POST /api/payments/stone/orders`.
+
+### Configuração adicional
+
+| Local | Campo | Uso |
+|---|---|---|
+| Easypanel, somente backend | `STONE_SERVICE_REFERER_NAME` | Identificador do parceiro fornecido pelo Partner Hub, não Stonecode, serial ou senha. |
+| Configurações → Operação → Pagamento Stone | Serial da maquininha | Serial oficial do POS; não informar CCID/número do chip. Persistido por estabelecimento. |
+| Mesmo card | Modo listado/direto | Listado por padrão; deve corresponder ao modo habilitado pela Stone. |
+
+Manter `STONE_ACCOUNT_ID`/`STONE_TENANT_ID` e a Secret Key da mesma Account corretos. O POS físico não usa o Sandbox: chaves conhecidas `sk_test_` são bloqueadas para essa criação. O guia oficial determina produção no roteiro físico; combinar esse roteiro com a Stone e conferir o valor na tela antes de passar cartão. Nenhuma chave/serial/identificador real foi incorporado ao código.
+
+### Uso após configuração e homologação autorizada
+
+1. Aplicar a migração focal `20261212_stone_pos_orders.sql` antes do merge/deploy do código dependente. A migração anterior Stone já é pré-requisito e não deve ser reaplicada indiscriminadamente. O novo SQL não remove pedidos, pagamentos ou históricos.
+2. Configurar o identificador do parceiro no ambiente backend e preencher serial/modo no card do próprio estabelecimento. Preservar todas as demais variáveis e `PDV_TEST_RESET_ON_DEPLOY=false`.
+3. Manter Stone Connect desligado até confirmar a configuração e o transporte autenticado da entrega originada pela Stone. O teste manual anterior confirmou o receptor, não uma transação no POS.
+4. Para o roteiro controlado, conferir o ambiente fiscal e possíveis efeitos reais de pagamento/NFC-e. Só com autorização operacional, habilitar a integração, abrir o caixa e selecionar uma venda de homologação.
+5. Abrir o modal de pagamento e o painel Stone. No listado, enviar o saldo e escolher a comanda na máquina; no direto, selecionar crédito/débito à vista e enviar ao terminal configurado. Nesta versão, pagar o saldo integral em uma transação e não sobrescrever/dividir o valor no POS.
+6. Conferir o pedido na máquina e, quando autorizado, efetuar o pagamento. Conferir `verified`, uma baixa, uma NFC-e quando fiscal configurado e fechamento da order. A resposta de criação, sozinha, não é pagamento.
+7. Reenvio de webhook não pode duplicar efeitos. Estorno deve ser realizado pelo procedimento Stone autorizado e validado como `charge.refunded`; não apaga o histórico nem cancela NFC-e automaticamente.
+
+### Rede e resultados desconhecidos
+
+A reserva durável precede o único POST externo. O painel recupera a tentativa por leitura após reconexão/remontagem e mantém a mesma chave em retry do navegador. Um resultado `UNKNOWN` ou envio sem retorno não libera outra criação: conferir a operação no Pagar.me/Stone antes de qualquer nova cobrança. Se houver ID remoto confirmado, a consulta de pedido oficial pode ajudar na resiliência; não repetir o POST por timeout.
+
+A recuperação de webhook antecipado é limitada e vinculada à Account/order da criação. Somente eventos já verificados e sem conflitos entram na recuperação; não há liberação geral de quarentena, promoção manual de invalid ou replay de pagamentos arbitrários. O estado financeiro PAID/REFUNDED é independente do estado de criação.
+
+### APIs e testes da revisão
+
+Rotas privadas administrativas: `GET /api/payments/stone/options`; `POST /api/payments/stone/orders` com `{orderId,requestId,paymentMethod?}`; `GET /api/payments/stone/orders/:orderId`. O GET expõe somente a tentativa sanitizada, nunca chaves, headers ou payload bruto. O envio exige caixa aberto, tenant proprietário, configuração e integração habilitada.
+
+```bash
+node server-tests/test-stone-pos.cjs
+node server-tests/test-stone-pos-store-sql.mjs
+node scripts/test-stone-pos-ui.cjs
+node server-tests/test-stone-core.cjs
+node server-tests/test-stone-api.cjs
+node server-tests/test-stone-http.cjs
+node server-tests/test-stone-order.cjs
+node server-tests/test-order-command.cjs
+npm run build
+npx tsc --noEmit --pretty false
+```
+
+Implementação da criação em `src/server/stone-{api,config,pos,pos-routes,pos-store}.ts`, integração em `server.ts`, painel em `StonePaymentPanel.tsx`/`PaymentModal.tsx` e configuração em `Dashboard.tsx`/`types.ts`. PRD e mapa registram a revisão. Nenhum teste desta etapa usa a API Stone real ou emite documento fiscal.
+
+
+### Resultado comprovado da revisão POS
+
+Em 12/12/2026, passaram os testes POS de cliente API/configuração/serviço/HTTP, UI com mocks, autorização administrativa e regressões Stone/pedido. A suíte SQL executou 11 cenários em PGlite descartável, incluindo migração aplicada duas vezes, idempotência, isolamento, privilégios/RLS, reserva ativa, PAID/REFUNDED preservados e recuperação restrita. `server-tests/test-stone-pos-flow.mjs` também passou com os adaptadores e worker reais: webhook antes do vínculo, uma baixa/fiscal/fechamento, duplicatas, estorno, charge/pedido/terminal divergentes, falha pós-criação e erro fiscal sem bloquear fechamento. Rede/fiscal/estado operacional foram mockados; o banco era exclusivamente descartável.
+
+Para reproduzir as duas suítes SQL com Node 22 sem alterar as dependências de produção:
+
+```bash
+npm install --prefix /tmp/fechaconta-sql-tests --no-save @electric-sql/pglite@0.6.3
+export PGLITE_MODULE_PATH=/tmp/fechaconta-sql-tests/node_modules/@electric-sql/pglite/dist/index.js
+node server-tests/test-stone-pos-store-sql.mjs
+node server-tests/test-stone-pos-flow.mjs
+```
+
+Build completo aprovado. TypeScript compara 32 diagnósticos atuais com 32 da main de referência, sem diagnósticos novos; saída 2 e lint legado não limpo. A migração focal `stone_pos_orders_20261212` foi aplicada com sucesso no projeto Supabase identificado da instalação às 13:34 UTC. Leitura posterior de metadados confirmou tabela/RLS, triggers e sete RPCs sem EXECUTE para anon/authenticated e com EXECUTE para service_role. Não houve testes de escrita, criação de tentativa/pedido, cobrança ou emissão fiscal no banco real. Merge não confirma publicação nem homologação física; o deploy segue o fluxo automático do Easypanel.
+
+Referência desta revisão: [PR #663](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663), commit funcional `453c8f6`. Configuração e homologação física permanecem pendentes.

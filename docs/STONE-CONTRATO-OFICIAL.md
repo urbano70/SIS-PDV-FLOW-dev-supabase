@@ -297,3 +297,20 @@ Até essas confirmações, o comportamento correto para um receptor não autenti
 - [Criar pedido para maquininha](https://connect-stone.stone.com.br/reference/criar-pedido) — base/headers OpenAPI e `ServiceRefererName`.
 - [Conceitos](https://connect-stone.stone.com.br/docs/conceitos) — Merchant, Account, StoneCode, AMK e Secret Key.
 - [Índice llms.txt](https://connect-stone.stone.com.br/llms.txt) — inventário oficial das páginas Connect 2.0 e Connect Split consultadas.
+
+
+## 10. Atualização 12/12/2026 — criar pedido POS e homologação física
+
+Fontes oficiais reconsultadas: [Criar pedido para maquininha](https://connect-stone.stone.com.br/reference/criar-pedido), [Pedido Direto](https://connect-stone.stone.com.br/reference/pedido-direto), [Autenticação e Sandbox](https://connect-stone.stone.com.br/reference/autentica%C3%A7%C3%A3o-1) e [Connect 2.0 — ativação/fluxos](https://ajuda.stone.com.br/connect-20/connect-20).
+
+O OpenAPI publica `POST https://api.pagar.me/core/v5/orders/`. Os campos de topo obrigatórios são `customer`, `items`, `closed` e `poi_payment_settings`. Para POS, enviar `closed` booleano false. `items` contém amount inteiro, description e quantity. O exemplo envia `poi_payment_settings.visible`, `display_name`, `print_order_receipt` e `devices_serial_number` como array de strings. No modo direto, enviar o objeto aninhado `payment_setup`, com type credit/debit/voucher e demais métodos conforme capacidade homologada, installments e installment_type. A primeira implementação FechaConta limita a crédito/débito em uma parcela no direto; no listado, a seleção é no POS.
+
+O header `ServiceRefererName` é obrigatório e identifica o parceiro, fornecido na homologação/Partner Hub. Não substitui o serial nem o Stonecode. A autenticação da chamada é Basic com SK da Account como usuário e senha vazia, separada das credenciais do webhook.
+
+A criação retorna o pedido `or_...`; a charge `ch_...` aparece na transação realizada no POS e no webhook. O contrato de criação consultado não documenta `code`/`metadata` no topo de entrada como referência arbitrária do integrador, nem um header `Idempotency-Key`. Por isso a aplicação salva o order ID retornado e mantém reserva durável/resultado desconhecido antes de considerar outra criação. O worker correlaciona por Account/order; a aplicação não faz associação por valor, nome do cliente ou descrição isoladamente.
+
+A documentação Connect declara que o Sandbox Pagar.me não se reflete no POS e que o roteiro ponta a ponta é em produção. O modo listado permite múltiplos pagamentos e alteração do valor pelo operador, inclusive acima do pedido; o modo direto fixa o valor total. A primeira versão de envio FechaConta exige um pagamento integral do saldo por pedido externo; divergências permanecem em auditoria, sem baixa incorreta. Não anunciar suporte a divisão multi-charge nesta revisão.
+
+Os valores continuam representados internamente em centavos, mantendo o contrato já usado por payment_attempts e pelo normalizador de webhook. A confirmação operacional da unidade/valor exibido na máquina faz parte do roteiro de homologação; não foi executada uma transação real nesta implementação.
+
+O recebimento autenticado manual foi validado separadamente em 12/12/2026 com IDs exclusivamente fictícios, deduplicação e quarentena por tentativa ausente. O equipamento apresentado pelo usuário já mostra listagem de comandas. Isso permite preparar o fluxo, mas não substitui a confirmação de Account/terminal, entrega Stone, pagamento, estorno e fiscal na homologação.

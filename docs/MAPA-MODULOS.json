@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.3-stone-auth",
+    "documentation_revision": "1.4-stone-pos",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -205,6 +205,34 @@
         "pr": 662,
         "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662",
         "code_commit": "17ce852"
+      },
+      {
+        "date": "2026-12-12",
+        "revision": "1.4-stone-pos",
+        "code_ref": "feat/stone-pos-sale-link-20261212",
+        "base_commit": "fcee13310ec802b12106950118cb35f965582068",
+        "affected_ids": [
+          "PAY-09",
+          "PAY-01",
+          "PAY-07",
+          "DASH-09",
+          "SYNC-06"
+        ],
+        "summary": "Envio privado da venda ao POS, reserva durável antes da rede, vínculo or_ automático e recuperação restrita de webhook antecipado; painel listado/direto e resultado desconhecido sem reenvio.",
+        "validation": "POS/API/HTTP/UI/auth e regressões aprovados; 11 cenários SQL e fluxo SQL+serviço+worker aprovados em banco descartável. Build aprovado. TypeScript baseline32/atual32, zero novos, exit2 legado. Migração focal aplicada pelo conector Supabase, RLS/triggers/permissões conferidos; nenhuma operação financeira real.",
+        "migrations": [
+          "supabase/migrations/20261212_stone_pos_orders.sql"
+        ],
+        "pending_config": [
+          "STONE_SERVICE_REFERER_NAME somente no backend",
+          "Serial do terminal e modo em Configurações → Operação → Pagamento Stone",
+          "Account/chave de produção destinada ao roteiro físico e transporte autenticado originado pela Stone",
+          "Homologação de pagamento integral, valor/unidade, estorno, fiscal e fechamento no terminal"
+        ],
+        "migration_applied": "stone_pos_orders_20261212, 2026-12-12T13:34Z; sem RPC financeira invocada",
+        "pr": 663,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663",
+        "code_commit": "453c8f6f5fd4f240db483e144fa10292535e6c0e"
       }
     ]
   },
@@ -17065,12 +17093,13 @@
         },
         {
           "id": "PAY-09",
-          "name": "Pagamento Stone Connect, inbox público e efeitos idempotentes",
+          "name": "Pagamento Stone Connect, envio POS, inbox e efeitos idempotentes",
           "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Adição compatível ao PDV, PR #661. Revisão fix/stone-webhook-auth-20261211 prepara Basic Auth server-side; confirmação do transporte, configuração e homologação pendentes.",
+          "scope_note": "Receptor dos PRs #661/#662 e envio POS na revisão feat/stone-pos-sale-link-20261212. Código depende de configuração e homologação; não houve pedido/pagamento real. PR #663; commit funcional 453c8f6.",
           "ui_entrypoints": [
             "Configurações → Operação → Pagamento Stone",
-            "src/components/Dashboard.tsx"
+            "src/components/Dashboard.tsx",
+            "Dashboard → pagamento da venda → painel Stone"
           ],
           "code_locations": [
             {
@@ -17084,43 +17113,43 @@
               "path": "src/server/stone-core.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Revisão de autenticação 11/12/2026, base PR #661",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/fix/stone-webhook-auth-20261211/src/server/stone-core.ts"
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-core.ts"
             },
             {
               "path": "src/server/stone-store.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/src/server/stone-store.ts"
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-store.ts"
             },
             {
               "path": "src/server/stone-order.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/src/server/stone-order.ts"
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-order.ts"
             },
             {
               "path": "src/server/stone-api.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Revisão de autenticação 11/12/2026, base PR #661",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/fix/stone-webhook-auth-20261211/src/server/stone-api.ts"
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-api.ts"
             },
             {
               "path": "src/server/stone-config.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/src/server/stone-config.ts"
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-config.ts"
             },
             {
               "path": "server.ts",
               "symbol": "Stone Connect integration",
               "lines": null,
-              "note": "Implementação 11/12/2026",
-              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/server.ts"
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/server.ts"
             },
             {
               "path": "supabase/migrations/20261211_stone_connect_webhook.sql",
@@ -17128,6 +17157,48 @@
               "lines": null,
               "note": "Implementação 11/12/2026",
               "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/supabase/migrations/20261211_stone_connect_webhook.sql"
+            },
+            {
+              "path": "src/server/stone-pos.ts",
+              "symbol": "StonePosService",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-pos.ts"
+            },
+            {
+              "path": "src/server/stone-pos-routes.ts",
+              "symbol": "registerStonePosRoutes",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-pos-routes.ts"
+            },
+            {
+              "path": "src/server/stone-pos-store.ts",
+              "symbol": "SupabaseStonePosStore",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-pos-store.ts"
+            },
+            {
+              "path": "src/components/StonePaymentPanel.tsx",
+              "symbol": "StonePaymentPanel",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/components/StonePaymentPanel.tsx"
+            },
+            {
+              "path": "src/lib/stone-pos-client.ts",
+              "symbol": "createStonePosOrder",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/lib/stone-pos-client.ts"
+            },
+            {
+              "path": "supabase/migrations/20261212_stone_pos_orders.sql",
+              "symbol": "stone_pos_reserve / stone_pos_finish",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/supabase/migrations/20261212_stone_pos_orders.sql"
             }
           ],
           "symbols": [
@@ -17136,7 +17207,14 @@
             "runStoneWorkerOnce",
             "verifyStoneWebhook",
             "issueNfceForOrder",
-            "commitCriticalOrderState"
+            "commitCriticalOrderState",
+            "StonePosService",
+            "registerStonePosRoutes",
+            "SupabaseStonePosStore",
+            "resolveStonePosConfig",
+            "createStonePosOrder",
+            "getStoneOrderBalanceCents",
+            "StonePaymentPanel"
           ],
           "data_entities": [
             "payment_attempts",
@@ -17146,7 +17224,8 @@
             "orders",
             "tables",
             "comandas",
-            "fiscal_notes"
+            "fiscal_notes",
+            "stone_pos_requests"
           ],
           "api_or_events": [
             "POST /api/webhooks/stone",
@@ -17157,7 +17236,10 @@
             "update_tables",
             "update_comandas",
             "stone_payment_updated",
-            "fiscal_note_emitted"
+            "fiscal_note_emitted",
+            "GET /api/payments/stone/options",
+            "POST /api/payments/stone/orders",
+            "GET /api/payments/stone/orders/:orderId"
           ],
           "dependencies": [
             "Supabase service_role e migração aditiva",
@@ -17165,24 +17247,34 @@
             "Configuração fiscal/certificado A1",
             "Secret Key server-side para fechar pedidos",
             "STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD somente no servidor",
-            "Confirmação do transporte HTTP Basic do Dashboard em homologação"
+            "Confirmação do transporte HTTP Basic do Dashboard em homologação",
+            "STONE_SERVICE_REFERER_NAME no backend",
+            "Serial/mode persistidos por tenant e caixa aberto",
+            "Account/chave de produção para homologação física; sandbox não alcança POS"
           ],
           "tests": [
             "server-tests/test-stone-core.cjs",
             "server-tests/test-stone-http.cjs",
             "server-tests/test-stone-order.cjs",
             "server-tests/test-stone-api.cjs",
-            "server-tests/test-order-command.cjs"
+            "server-tests/test-order-command.cjs",
+            "server-tests/test-stone-pos.cjs",
+            "server-tests/test-stone-pos-store-sql.mjs",
+            "scripts/test-stone-pos-ui.cjs",
+            "server-tests/test-stone-pos-flow.mjs"
           ],
-          "test_status": "Testes locais de core/API/HTTP com Basic Auth e pedido registrados na revisão; homologação Stone não realizada.",
+          "test_status": "Validação local da revisão em docs/STONE-IMPLANTACAO.md; pagamento, fiscal, hardware e entrega Stone reais não executados.",
           "change_guardrails": [
             "Não processar webhook sem autenticação oficial verificada.",
             "Não confiar em tenant ou valor enviado pelo frontend.",
             "Não duplicar pagamento, baixa, NFC-e nem fechamento externo em retry/restart.",
             "Preservar pagamentos e mesa após refund; reabertura/cancelamento fiscal são ações separadas.",
-            "Não reativar limpeza nem envio de e-mail fiscal."
+            "Não reativar limpeza nem envio de e-mail fiscal.",
+            "Reservar antes da rede e não repetir POST externo com resultado desconhecido.",
+            "Criação de order não confirma pagamento; uma charge integral por pedido nesta revisão.",
+            "Preservar PAID/REFUNDED em respostas tardias e recuperar só eventos verified sem conflitos por Account/order."
           ],
-          "technical_spec_markdown": "Pagamento Stone em Configurações → Operação usa somente stoneConnectEnabled, padrão false. POST /api/webhooks/stone é público, registrado antes de express.json, com limite de 256 KiB e auditoria bruta em tabela restrita ao service_role. Somente após inserção durável há ACK; JSON inválido recebe 400 após registro, armazenamento indisponível recebe 503. O inbox deduplica o ID externo, detecta conteúdo divergente e mantém status/erro/timestamps. O worker usa claims duráveis e leases. Correlaciona STONE_CONNECT por conta e cobrança/pedido/referência previamente registrados, nunca por tenant declarado no webhook. POST /api/payments/stone/attempts exige Supabase Auth, resolve tenant no servidor, confere vínculo da Account configurado por ambiente e calcula o saldo da venda. Paid/Refunded preservam paymentLog e o histórico; baixa por commitCriticalOrderState/expectedCurrentOrder, com broadcast somente após commit. Efeitos fiscais e fechamento têm guardas duráveis: não há retry cego de resultado ambíguo. A NFC-e reutiliza issueNfceForOrder e a rota HTTP mantém requireAdminHttp; índice parcial impede duas reservas ativas do mesmo pedido/modelo65. Fechamento segue PATCH https://api.pagar.me/core/v5/orders/{id}/closed, status paid, autenticação Basic server-side. verifyStoneWebhook prepara HTTP Basic com STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD, header único, Base64 estrito e comparação em tempo constante. Sem configuração ou credenciais válidas, eventos permanecem em quarentena, sem pagamentos/baixa/notas. O transporte do Dashboard exige confirmação em homologação; não há assinatura/HMAC inventado. Auditorias não autenticadas usam unverified:<sha256>, preservando o ID original no payload e impedindo bloqueio do ID legítimo. STONE_SECRET_KEY não habilita a autenticação do webhook. Implementação real do processamento está coberta por verificador injetado nos testes; configuração, confirmação do transporte e homologação permanecem pendentes. Stone exige Supabase nesta entrega; modo DATABASE_URL falha fechado na integração, sem mudar vendas PostgreSQL existentes. PDV_TEST_RESET_ON_DEPLOY continua desabilitado; envio fiscal por e-mail segue adiado.",
+          "technical_spec_markdown": "Pagamento Stone em Configurações → Operação usa somente stoneConnectEnabled, padrão false. POST /api/webhooks/stone é público, registrado antes de express.json, com limite de 256 KiB e auditoria bruta em tabela restrita ao service_role. Somente após inserção durável há ACK; JSON inválido recebe 400 após registro, armazenamento indisponível recebe 503. O inbox deduplica o ID externo, detecta conteúdo divergente e mantém status/erro/timestamps. O worker usa claims duráveis e leases. Correlaciona STONE_CONNECT por conta e cobrança/pedido/referência previamente registrados, nunca por tenant declarado no webhook. POST /api/payments/stone/attempts exige Supabase Auth, resolve tenant no servidor, confere vínculo da Account configurado por ambiente e calcula o saldo da venda. Paid/Refunded preservam paymentLog e o histórico; baixa por commitCriticalOrderState/expectedCurrentOrder, com broadcast somente após commit. Efeitos fiscais e fechamento têm guardas duráveis: não há retry cego de resultado ambíguo. A NFC-e reutiliza issueNfceForOrder e a rota HTTP mantém requireAdminHttp; índice parcial impede duas reservas ativas do mesmo pedido/modelo65. Fechamento segue PATCH https://api.pagar.me/core/v5/orders/{id}/closed, status paid, autenticação Basic server-side. verifyStoneWebhook prepara HTTP Basic com STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD, header único, Base64 estrito e comparação em tempo constante. Sem configuração ou credenciais válidas, eventos permanecem em quarentena, sem pagamentos/baixa/notas. O transporte do Dashboard exige confirmação em homologação; não há assinatura/HMAC inventado. Auditorias não autenticadas usam unverified:<sha256>, preservando o ID original no payload e impedindo bloqueio do ID legítimo. STONE_SECRET_KEY não habilita a autenticação do webhook. Implementação real do processamento está coberta por verificador injetado nos testes; configuração, confirmação do transporte e homologação permanecem pendentes. Stone exige Supabase nesta entrega; modo DATABASE_URL falha fechado na integração, sem mudar vendas PostgreSQL existentes. PDV_TEST_RESET_ON_DEPLOY continua desabilitado; envio fiscal por e-mail segue adiado. Revisão 12/12/2026: configuração acrescenta stoneTerminalSerial e stoneOrderMode, listed por padrão. Rotas privadas POS usam requireAdminHttp e saldo persistido, caixa aberto e Account do tenant. Reserva SQL precede POST externo; or_ é salvo e o webhook registra ch_. Estado de criação SENDING/AWAITING_PAYMENT/UNKNOWN/FAILED separado do financeiro. Resultado ambíguo bloqueia outra criação. Painel não confirma pagamento manual, consulta somente backend local com limite de tempo e não reexecuta POST ao remontar. Recuperação de webhook antecipado exige verified e vínculo exato sem conflitos. Configuração e roteiro físico permanecem pendentes; nenhum dado operacional foi removido.",
           "local_evidence": [
             "src/server/stone-routes.ts",
             "src/server/stone-core.ts",
@@ -17191,7 +17283,13 @@
             "src/server/stone-api.ts",
             "src/server/stone-config.ts",
             "server.ts",
-            "supabase/migrations/20261211_stone_connect_webhook.sql"
+            "supabase/migrations/20261211_stone_connect_webhook.sql",
+            "src/server/stone-pos.ts",
+            "src/server/stone-pos-routes.ts",
+            "src/server/stone-pos-store.ts",
+            "src/components/StonePaymentPanel.tsx",
+            "src/lib/stone-pos-client.ts",
+            "supabase/migrations/20261212_stone_pos_orders.sql"
           ],
           "domain_fields_inherited": true
         }

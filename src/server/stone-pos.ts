@@ -1,0 +1,68 @@
+import { createHash } from 'node:crypto';
+import { createStonePosOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
+import type { StonePosRequest, SupabaseStonePosStore } from './stone-pos-store.ts';
+
+export class StonePosError extends Error {
+  constructor(readonly code: string, readonly status = 409) { super(code); this.name = 'StonePosError'; }
+}
+export type StonePosPublicRequest = Pick<StonePosRequest,
+  'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt'>;
+export type StonePosPrepared = StonePosOrderInput & { tenantId: string; orderId: string; accountId: string; requestId: string };
+export type StonePosStore = Pick<SupabaseStonePosStore, 'reserve' | 'finish' | 'getLatest' | 'getByRequestId'>;
+
+export function publicStonePosRequest(request: StonePosRequest): StonePosPublicRequest {
+  const stale = request.state === 'SENDING' && Date.now() - Date.parse(request.createdAt) > 45_000;
+  return {
+    id: request.id, orderId: request.orderId, state: stale ? 'UNKNOWN' : request.state,
+    paymentStatus: request.paymentStatus, amountCents: request.amountCents,
+    externalOrderId: request.externalOrderId, errorCode: request.errorCode || (stale ? 'STONE_POS_RESULT_UNKNOWN' : null),
+    updatedAt: request.updatedAt,
+  };
+}
+
+export function stonePosFingerprint(input: StonePosPrepared): string {
+  return createHash('sha256').update(JSON.stringify([
+    input.tenantId, input.orderId, input.accountId, input.amountCents,
+    input.terminalSerial, input.mode, input.paymentMethod, input.serviceRefererName,
+  ])).digest('hex');
+}
+
+export class StonePosService {
+  constructor(readonly store: StonePosStore, private readonly options: StoneFetchOptions = {}) {}
+
+  async send(input: StonePosPrepared): Promise<{ request: StonePosRequest; created: boolean }> {
+    const reserved = await this.store.reserve({
+      tenantId: input.tenantId, orderId: input.orderId, accountId: input.accountId,
+      amountCents: input.amountCents, requestId: input.requestId, fingerprint: stonePosFingerprint(input),
+      terminalSerial: input.terminalSerial, mode: input.mode, paymentMethod: input.paymentMethod,
+    });
+    if (!reserved.shouldSend) return { request: reserved.request, created: false };
+    let externalOrderId: string;
+    try {
+      const response = await createStonePosOrder(input.accountId, input, this.options);
+      externalOrderId = response.id;
+    } catch (error) {
+      // Only an explicit provider rejection establishes that a new order was not accepted.
+      const rejected = error instanceof StoneApiError && error.code === 'STONE_POS_REJECTED';
+      const code = error instanceof StoneApiError ? error.code : 'STONE_POS_RESULT_UNKNOWN';
+      try {
+        const request = await this.store.finish({ tenantId: input.tenantId, id: reserved.request.id,
+          state: rejected ? 'FAILED' : 'UNKNOWN', errorCode: code });
+        return { request, created: true };
+      } catch { throw new StonePosError('STONE_POS_PERSISTENCE_UNKNOWN', 503); }
+    }
+    try {
+      const request = await this.store.finish({ tenantId: input.tenantId, id: reserved.request.id,
+        state: 'AWAITING_PAYMENT', externalOrderId });
+      return { request, created: true };
+    } catch {
+      // Preserve SENDING/UNKNOWN as a durable barrier even if a link could not be saved.
+      // Retain the known remote ID when possible, but never risk a second external POST.
+      try {
+        await this.store.finish({ tenantId: input.tenantId, id: reserved.request.id,
+          state: 'UNKNOWN', externalOrderId, errorCode: 'STONE_POS_LINK_PERSISTENCE_UNKNOWN' });
+      } catch { /* The original reservation still prevents duplicate creation after restart. */ }
+      throw new StonePosError('STONE_POS_LINK_PERSISTENCE_UNKNOWN', 503);
+    }
+  }
+}
