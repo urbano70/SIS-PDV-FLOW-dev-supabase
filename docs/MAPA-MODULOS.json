@@ -229,7 +229,10 @@
           "Account/chave de produção destinada ao roteiro físico e transporte autenticado originado pela Stone",
           "Homologação de pagamento integral, valor/unidade, estorno, fiscal e fechamento no terminal"
         ],
-        "migration_applied": "stone_pos_orders_20261212, 2026-12-12T13:34Z; sem RPC financeira invocada"
+        "migration_applied": "stone_pos_orders_20261212, 2026-12-12T13:34Z; sem RPC financeira invocada",
+        "pr": 663,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663",
+        "code_commit": "453c8f6f5fd4f240db483e144fa10292535e6c0e"
       }
     ]
   },
@@ -17092,7 +17095,7 @@
           "id": "PAY-09",
           "name": "Pagamento Stone Connect, envio POS, inbox e efeitos idempotentes",
           "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Receptor dos PRs #661/#662 e envio POS na revisão feat/stone-pos-sale-link-20261212. Código depende de configuração e homologação; não houve pedido/pagamento real.",
+          "scope_note": "Receptor dos PRs #661/#662 e envio POS na revisão feat/stone-pos-sale-link-20261212. Código depende de configuração e homologação; não houve pedido/pagamento real. PR #663; commit funcional 453c8f6.",
           "ui_entrypoints": [
             "Configurações → Operação → Pagamento Stone",
             "src/components/Dashboard.tsx",
@@ -17257,7 +17260,8 @@
             "server-tests/test-order-command.cjs",
             "server-tests/test-stone-pos.cjs",
             "server-tests/test-stone-pos-store-sql.mjs",
-            "scripts/test-stone-pos-ui.cjs"
+            "scripts/test-stone-pos-ui.cjs",
+            "server-tests/test-stone-pos-flow.mjs"
           ],
           "test_status": "Validação local da revisão em docs/STONE-IMPLANTACAO.md; pagamento, fiscal, hardware e entrega Stone reais não executados.",
           "change_guardrails": [

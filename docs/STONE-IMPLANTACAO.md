@@ -188,3 +188,5 @@ node server-tests/test-stone-pos-flow.mjs
 ```
 
 Build completo aprovado. TypeScript compara 32 diagnósticos atuais com 32 da main de referência, sem diagnósticos novos; saída 2 e lint legado não limpo. A migração focal `stone_pos_orders_20261212` foi aplicada com sucesso no projeto Supabase identificado da instalação às 13:34 UTC. Leitura posterior de metadados confirmou tabela/RLS, triggers e sete RPCs sem EXECUTE para anon/authenticated e com EXECUTE para service_role. Não houve testes de escrita, criação de tentativa/pedido, cobrança ou emissão fiscal no banco real. Merge não confirma publicação nem homologação física; o deploy segue o fluxo automático do Easypanel.
+
+Referência desta revisão: [PR #663](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663), commit funcional `453c8f6`. Configuração e homologação física permanecem pendentes.

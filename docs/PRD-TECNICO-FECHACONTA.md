@@ -5077,7 +5077,7 @@ Aceitação local: credenciais corretas/erradas/ausentes, headers duplicados/mal
 
 ## Revisão 12/12/2026 — PAY-09: envio da venda ao POS e vínculo automático
 
-**Referência:** `feat/stone-pos-sale-link-20261212`, base `fcee13310ec802b12106950118cb35f965582068` (PR #662). IDs afetados: PAY-09, PAY-01, PAY-07, DASH-09 e SYNC-06; fiscal preservado pela reutilização do worker existente. Esta revisão substitui a limitação anterior de apenas registrar referências externas manualmente.
+**Referência:** [PR #663](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663), commit funcional `453c8f6`, `feat/stone-pos-sale-link-20261212`, base `fcee13310ec802b12106950118cb35f965582068` (PR #662). IDs afetados: PAY-09, PAY-01, PAY-07, DASH-09 e SYNC-06; fiscal preservado pela reutilização do worker existente. Esta revisão substitui a limitação anterior de apenas registrar referências externas manualmente.
 
 O modal de pagamento administrativo recebe um painel Stone opcional, sem substituir dinheiro, PIX ou InfiniteTap. Configurações → Operação → Pagamento Stone permite salvar o serial do POS e o modo listado/direto por estabelecimento. `stoneConnectEnabled` continua false por padrão. `STONE_SERVICE_REFERER_NAME` é configuração server-side adicional, obtida no Partner Hub; Account/chave e credenciais do webhook continuam exclusivamente no backend. O modo listado é o padrão, compatível com a tela “Escolha a Comanda”. Nesta versão, cada envio representa um pagamento integral pelo saldo atual; dividir ou alterar o valor no POS não produz baixa automática indevida e exige reconciliação.
 
