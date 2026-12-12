@@ -257,6 +257,13 @@ export class SupabaseStoneStore implements StoneStorePort {
     });
   }
 
+  async deferUnmatchedWebhook(inboxId: string): Promise<boolean> {
+    const value = await rpcValue(this.db, 'stone_defer_unmatched_webhook', {
+      p_inbox_id: text(inboxId),
+    });
+    return value === true || jsonObject(value)?.deferred === true;
+  }
+
   async isEnabled(tenantId: string): Promise<boolean> {
     const query = this.db.from('payment_integrations')
       .select('enabled,provider')

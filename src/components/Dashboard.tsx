@@ -1127,6 +1127,13 @@ export default function Dashboard({
   // Mantém requests públicos/externalizados no fetch nativo e autentica apenas
   // a allowlist privada via fetchWithAdminAuth.
   const fetch = fetchWithAdminAuth;
+  const updateStoneConfig = (patch: Partial<PizzeriaConfig>) => {
+    if (!canMutate()) {
+      toast.error('Aguarde a conexão sincronizar antes de alterar a configuração Stone.');
+      return;
+    }
+    void updatePizzeriaConfig({ ...pizzariaConfig, ...patch });
+  };
   useEffect(() => { document.title = 'Painel - FechaConta'; return () => { document.title = 'FechaConta - PDV'; }; }, []);
 
   // Cada comando captura tenant, socket e lifecycle antes do emit. A ref impede
@@ -1449,6 +1456,11 @@ export default function Dashboard({
   const savingPrintersRef = useRef(false);
   const [cashRegisterPickerOpen, setCashRegisterPickerOpen] = useState(false);
   const needsCaixa = isCashRegisterOpen && !activeCashRegisterName;
+  const stoneCashRegisterBlocked = !isCashRegisterOpen || needsCaixa;
+  const canMutateStone = () => canMutate() && !stoneCashRegisterBlocked;
+  const stoneMutationBlockedMessage = stoneCashRegisterBlocked
+    ? 'Abra um caixa antes de enviar uma cobrança Stone.'
+    : 'Aguarde a conexão administrativa sincronizar antes de enviar uma cobrança Stone.';
   const [localCashRegisters, setLocalCashRegisters] = useState<{ id: string; name: string }[]>(() => pizzariaConfig.cashRegisters ?? []);
   const [newRegisterName, setNewRegisterName] = useState('');
   const [pickerNewName, setPickerNewName] = useState('');
@@ -7732,10 +7744,43 @@ export default function Dashboard({
                     <p className="text-[6.5px] opacity-50 leading-tight mt-0.5">{pizzariaConfig.stoneConnectEnabled ? 'Habilitado para este estabelecimento.' : 'Desativado. O pagamento atual permanece inalterado.'}</p>
                   </div>
                   <button type="button" role="switch" aria-label="Pagamento Stone" aria-checked={pizzariaConfig.stoneConnectEnabled ?? false}
-                    onClick={() => updatePizzeriaConfig({ ...pizzariaConfig, stoneConnectEnabled: !(pizzariaConfig.stoneConnectEnabled ?? false) })}
+                    onClick={() => updateStoneConfig({ stoneConnectEnabled: !(pizzariaConfig.stoneConnectEnabled ?? false) })}
                     className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${pizzariaConfig.stoneConnectEnabled ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
                     <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${pizzariaConfig.stoneConnectEnabled ? 'translate-x-4' : ''}`} />
                   </button>
+                </div>
+                <div className="rounded-xl border border-[#141414]/8 bg-[#fafafa] p-2.5 space-y-2">
+                  <div>
+                    <label htmlFor="stone-terminal-serial" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Serial da máquina</label>
+                    <input
+                      id="stone-terminal-serial"
+                      type="text"
+                      defaultValue={pizzariaConfig.stoneTerminalSerial ?? ''}
+                      onBlur={event => {
+                        const value = event.currentTarget.value.trim();
+                        if (value && !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
+                          toast.error('Informe um serial textual válido (A-Z, a-z, 0-9, _ ou -, até 128 caracteres).');
+                          return;
+                        }
+                        if (value !== (pizzariaConfig.stoneTerminalSerial ?? '')) updateStoneConfig({ stoneTerminalSerial: value || undefined });
+                      }}
+                      placeholder="Informe o serial textual"
+                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[9px] font-mono outline-none focus:border-[#141414]"
+                    />
+                    <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">Use o serial de texto da máquina, não CCID. Chaves e ServiceRefererName ficam no ambiente do servidor.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="stone-order-mode" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Modo da cobrança</label>
+                    <select
+                      id="stone-order-mode"
+                      value={pizzariaConfig.stoneOrderMode ?? 'listed'}
+                      onChange={event => updateStoneConfig({ stoneOrderMode: event.target.value as 'listed' | 'direct' })}
+                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[9px] font-bold outline-none focus:border-[#141414]"
+                    >
+                      <option value="listed">Listado — selecionar na máquina (padrão)</option>
+                      <option value="direct">Direto — crédito/débito em 1 parcela</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-2">
                   <p className="text-[8px] font-bold">Webhook público (POST)</p>
@@ -9689,6 +9734,9 @@ export default function Dashboard({
           pixHandle={pizzariaConfig.infiniteTapHandle}
           pixApiKey={pizzariaConfig.pixApiKey}
           tenantId={tenantId}
+          stoneConnectEnabled={pizzariaConfig.stoneConnectEnabled ?? false}
+          canMutate={canMutateStone}
+          canMutateMessage={stoneMutationBlockedMessage}
         />
       )}
 

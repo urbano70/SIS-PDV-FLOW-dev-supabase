@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { createOrderRequestId } from '../lib/order-command';
 import { QRCodeSVG } from 'qrcode.react';
 import socket from '../lib/socket';
+import StonePaymentPanel from './StonePaymentPanel';
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -23,6 +24,9 @@ interface PaymentModalProps {
   pixHandle?: string;
   pixApiKey?: string;
   tenantId?: string;
+  stoneConnectEnabled?: boolean;
+  canMutate?: () => boolean;
+  canMutateMessage?: string;
 }
 
 type PaymentMethod = 'Crédito' | 'Débito' | 'PIX' | 'Dinheiro' | 'InfiniteTap';
@@ -34,7 +38,7 @@ interface PaymentState {
   received?: number;
 }
 
-export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default' }: PaymentModalProps) {
+export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default', stoneConnectEnabled = false, canMutate = () => false, canMutateMessage }: PaymentModalProps) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
@@ -1477,6 +1481,17 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         )}
                       </div>
                     </div>
+                  )}
+
+                  {stoneConnectEnabled && step === 'methods' && (
+                    <StonePaymentPanel
+                      isOpen={isOpen && step === 'methods'}
+                      orderId={order.id}
+                      tenantId={tenantId}
+                      stoneConnectEnabled={stoneConnectEnabled}
+                      canMutate={canMutate}
+                      canMutateMessage={canMutateMessage}
+                    />
                   )}
                 </div>
 

@@ -110,3 +110,16 @@ Evidências: build aprovado; 14 suítes essenciais passaram, incluindo 378 carga
 - [x] Preservar demais dados do perfil, pedidos, pagamentos, histórico e isolamento; manter limpeza por deploy desativada. Validar caminhos afetados e entregar por PR/merge, sem deploy manual.
 
 Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexistente; execução corrigida em scripts). Build final aprovado, TypeScript baseline31/atual31, zero novos. Diagnóstico real somente de leitura confirmou refresh-token de12caracteres e logo ainda inline; nenhuma credencial/imagem retornada. Nenhum dado real alterado; recuperação real aguarda publicação/renovação da sessão.
+
+
+## Stone POS — envio e vínculo automático, 12/12/2026
+
+- [x] Acrescentar painel Stone administrativo e configuração serial/modo por estabelecimento, listado padrão. Integração continua opcional/desativada por padrão e pagamentos manuais/garçom preservados.
+- [x] Derivar tenant, Account, terminal e saldo no backend; exigir sessão administrativa e caixa aberto. Secret Keys e ServiceRefererName não entram no browser.
+- [x] Reservar tentativa durável antes da rede, deduplicar requestId/fingerprint e venda ativa; guardar order ID Stone no payment_attempt vinculado à venda. Timeout/resultado ambíguo não reenvia POST nem libera segunda criação.
+- [x] Reutilizar webhook/worker para Paid/Refunded, baixa, fiscal e fechamento únicos; recuperar webhook antecipado somente verified, sem conflitos e por vínculo exato. Fixar uma charge integral e impedir reutilização por charge/pedido/terminal divergente.
+- [x] Migração aditiva focal aplicada no Supabase conectado: `stone_pos_orders_20261212`, projeto `iagflqaopurjnnzkunph`, em 12/12/2026 às 13:34 UTC. Resultado success=true; RLS, triggers e RPCs service-role-only conferidos por metadados. Nenhuma função financeira invocada no banco real.
+- [x] Testes locais POS/API/HTTP/UI, 11 cenários SQL e fluxo integrado serviço+SQL+worker aprovados. Build aprovado; TypeScript baseline32/atual32, zero novos, exit2 legado. PRD, mapa e runbook atualizados. Dados preservados; reset desabilitado; e-mail fiscal adiado.
+- [ ] Confirmar PR e merge desta revisão; deploy automático pelo Easypanel, sem acionamento ou monitoramento manual.
+- [ ] Configurar `STONE_SERVICE_REFERER_NAME`, serial/modo e Account/chave corretos; manter desligado até o roteiro autorizado.
+- [ ] Homologar fisicamente com a Stone: unidade/valor exibido, Account/terminal, entrega autenticada originada pelo provedor, pagamento integral, estorno e fiscal/fechamento. Nenhum pedido remoto, cobrança ou nota real foi enviado nesta implementação.
