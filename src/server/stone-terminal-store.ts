@@ -29,15 +29,35 @@ export type TerminalSession = {
 
 const clean = (value: unknown, max: number): string => {
   if (typeof value !== 'string') throw new Error('STONE_TERMINAL_INPUT_INVALID');
-  const result = value.trim();
+  const result = value.trim().replace(/^['"]|['"]$/g, '').trim();
   if (!result || result.length > max || /[\u0000-\u001f\u007f]/.test(result)) {
     throw new Error('STONE_TERMINAL_INPUT_INVALID');
   }
   return result;
 };
 
+const extractActivationToken = (value: unknown): string => {
+  const content = clean(value, 2048);
+  try {
+    const parsed = JSON.parse(content);
+    if (typeof parsed?.activationToken === 'string' && parsed.activationToken.trim()) {
+      return clean(parsed.activationToken, 512);
+    }
+  } catch {
+    // QR text is normally a raw token or URL; JSON is optional.
+  }
+  try {
+    const url = new URL(content);
+    const token = url.searchParams.get('token') || url.searchParams.get('activationToken');
+    if (token?.trim()) return clean(token, 512);
+  } catch {
+    // Raw token path.
+  }
+  return clean(content, 512);
+};
+
 export const normalizeActivationInput = (body: any): ActivationInput => ({
-  activationToken: clean(body?.activationToken, 512),
+  activationToken: extractActivationToken(body?.activationToken),
   deviceId: clean(body?.deviceId, 160),
   terminalSerial: clean(body?.terminalSerial, 160),
   model: clean(body?.model, 80),
