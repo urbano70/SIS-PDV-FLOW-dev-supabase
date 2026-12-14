@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const express = require('express');
+const esbuild = require('esbuild');
+const ROOT = path.resolve(__dirname, '..');
+function load(file) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stone-terminal-test-'));
+  const out = path.join(dir, 'module.cjs');
+  esbuild.buildSync({ entryPoints: [path.join(ROOT, file)], bundle: true, platform: 'node', format: 'cjs', target: 'node18', outfile: out, logLevel: 'silent' });
+  return require(out);
+}
+const routes = load('src/server/stone-terminal-routes.ts');
+
+class MemoryStore {
+  constructor() { this.sessions = new Map(); this.activations = new Map(); }
+  async activate(input) {
+    if (!input.activationToken || input.activationToken === 'used') throw new Error('STONE_ACTIVATION_TOKEN_INVALID');
+    if (this.activations.has(input.activationToken)) throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
+    this.activations.set(input.activationToken, true);
+    const result = { terminalId: 'terminal-1', tenantId: 'tenant-1', companyId: 'tenant-1', terminalSessionToken: 'session-1', expiresAt: new Date(Date.now() + 60000).toISOString() };
+    this.sessions.set('session-1', { terminalId: result.terminalId, tenantId: result.tenantId, expiresAt: result.expiresAt });
+    return result;
+  }
+  async getSession(token) { return this.sessions.get(token) || null; }
+}
+
+(async () => {
+  const app = express(); app.use(express.json());
+  const store = new MemoryStore();
+  routes.registerStoneTerminalRoutes(app, {
+    store,
+    loadTenantIfNeeded: async () => undefined,
+    getState: () => ({ pizzariaConfig: { establishmentName: 'Teste', waiterCanPay: true }, tables: [{ id: 1, status: 'free' }], comandas: [{ id: 2, status: 'free' }] }),
+  });
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    let response = await fetch(`${base}/api/stone-terminals/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ activationToken: 'qr-1', deviceId: 'device-1', terminalSerial: 'serial-1', model: 'SUNMI_P2_B', appVersion: '1.0.0' }) });
+    assert.equal(response.status, 200); const activation = await response.json(); assert.equal(activation.activated, true);
+    response = await fetch(`${base}/api/stone-terminals/me`); assert.equal(response.status, 401);
+    response = await fetch(`${base}/api/stone-terminals/me`, { headers: { authorization: `Bearer ${activation.terminalSessionToken}` } });
+    assert.equal(response.status, 200); const config = await response.json(); assert.equal(config.companyName, 'Teste'); assert.equal(config.tables.length, 1); assert.equal(config.commands.length, 1);
+    response = await fetch(`${base}/api/stone-terminals/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ activationToken: 'qr-1', deviceId: 'device-1', terminalSerial: 'serial-1', model: 'SUNMI_P2_B', appVersion: '1.0.0' }) });
+    assert.equal(response.status, 401);
+    console.log('test-stone-terminal-routes: ok');
+  } finally { server.close(); }
+})().catch((error) => { console.error(error); process.exitCode = 1; });

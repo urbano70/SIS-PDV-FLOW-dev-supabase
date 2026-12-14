@@ -66,7 +66,36 @@ docker compose -f docker/docker-compose.yml ps
 
 Todos devem aparecer como `healthy` ou `running`.
 
-### 5. Configurar DNS
+### 5.1 Ativação do terminal Android Stone
+
+Antes de instalar o APK, aplique a migration
+`supabase/migrations/20261214_stone_terminal_activation.sql` no banco do ambiente.
+Em uma implantação com Supabase, execute o SQL no SQL Editor; em PostgreSQL, use
+`psql` contra o banco da aplicação. O servidor precisa ter `SUPABASE_SERVICE_ROLE_KEY`
+ou `DATABASE_URL` configurado, mas essas credenciais nunca devem ser incluídas no APK.
+
+Gere um token QR administrativo de uso único (o valor bruto só é exibido nessa execução):
+
+```bash
+node scripts/generate-stone-activation-token.mjs TENANT_ID 30 operador@empresa
+```
+
+Converta o campo `activationToken` retornado em QR Code e escaneie-o no APK. O token
+expira em até 24 horas, é invalidado após o primeiro uso e a tabela armazena apenas
+SHA-256. Para o primeiro teste, confirme que o serviço público responde por HTTPS:
+
+```bash
+curl -i https://SEU_DOMINIO/api/stone-terminals/activate \
+  -H 'content-type: application/json' \
+  --data '{"activationToken":"TOKEN_DO_QR","deviceId":"teste-01","terminalSerial":"SERIAL","model":"SUNMI_P2_B","appVersion":"0.1.0"}'
+```
+
+O `GET /api/stone-terminals/me` deve ser chamado depois com
+`Authorization: Bearer <terminalSessionToken>`. A configuração devolvida usa o
+`tenant_id` vinculado ao token e o nome salvo em `config`/`pizzariaConfig`; o APK
+nunca escolhe livremente a empresa.
+
+### 6. Configurar DNS
 
 No painel do seu domínio, crie registros A apontando para o IP da VPS:
 
