@@ -1,0 +1,94 @@
+import type { Express, Request, Response } from 'express';
+import { normalizeActivationInput, StoneTerminalStore } from './stone-terminal-store.ts';
+
+type TerminalState = {
+  pizzariaConfig?: Record<string, any> | null;
+  tables?: any[];
+  comandas?: any[];
+};
+
+export type StoneTerminalRoutesDeps = {
+  store: StoneTerminalStore;
+  loadTenantIfNeeded: (tenantId: string) => Promise<void>;
+  getState: (tenantId: string) => TerminalState;
+};
+
+const bearer = (req: Request): string | null => {
+  const value = req.header('authorization') || '';
+  const match = value.match(/^Bearer\s+([^\s]+)$/i);
+  return match?.[1] || null;
+};
+
+const publicError = (error: unknown): { status: number; code: string } => {
+  const code = error instanceof Error ? error.message : '';
+  if (code === 'STONE_ACTIVATION_TOKEN_INVALID' || code === 'STONE_ACTIVATION_TOKEN_ALREADY_USED') {
+    return { status: 401, code };
+  }
+  if (code === 'STONE_TERMINAL_INPUT_INVALID') return { status: 400, code };
+  if (code === 'STONE_TERMINAL_STORAGE_UNAVAILABLE') return { status: 503, code };
+  return { status: 503, code: 'STONE_TERMINAL_STORAGE_UNAVAILABLE' };
+};
+
+const safeTable = (row: any) => ({
+  id: String(row?.id ?? ''),
+  name: String(row?.name ?? row?.label ?? `Mesa ${row?.id ?? ''}`),
+  active: row?.active !== false,
+  status: String(row?.status ?? 'free'),
+});
+
+const safeCommand = (row: any) => ({
+  id: String(row?.id ?? ''),
+  name: String(row?.name ?? row?.label ?? `Comanda ${row?.id ?? ''}`),
+  active: row?.active !== false,
+  status: String(row?.status ?? 'free'),
+});
+
+export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRoutesDeps): void {
+  app.post('/api/stone-terminals/activate', async (req, res) => {
+    try {
+      const activation = await deps.store.activate(normalizeActivationInput(req.body));
+      await deps.loadTenantIfNeeded(activation.tenantId);
+      const state = deps.getState(activation.tenantId);
+      const config = state.pizzariaConfig || {};
+      return res.status(200).json({
+        activated: true,
+        terminalId: activation.terminalId,
+        companyId: activation.companyId,
+        companyName: String(config.establishmentName || config.companyName || activation.tenantId),
+        terminalSessionToken: activation.terminalSessionToken,
+        expiresAt: activation.expiresAt,
+      });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ activated: false, error: failure.code });
+    }
+  });
+
+  app.get('/api/stone-terminals/me', async (req, res) => {
+    const rawSession = bearer(req);
+    if (!rawSession) return res.status(401).json({ error: 'STONE_TERMINAL_SESSION_REQUIRED' });
+    try {
+      const session = await deps.store.getSession(rawSession);
+      if (!session) return res.status(401).json({ error: 'STONE_TERMINAL_SESSION_INVALID' });
+      await deps.loadTenantIfNeeded(session.tenantId);
+      const state = deps.getState(session.tenantId);
+      const config = state.pizzariaConfig || {};
+      return res.json({
+        companyId: session.tenantId,
+        companyName: String(config.establishmentName || config.companyName || session.tenantId),
+        terminalId: session.terminalId,
+        tables: (state.tables || []).map(safeTable).filter((row) => row.id),
+        commands: (state.comandas || []).map(safeCommand).filter((row) => row.id),
+        paymentMethods: ['CREDIT', 'DEBIT', 'PIX'],
+        features: {
+          tablePayments: config.waiterCanPay !== false,
+          deliveryPayments: config.deliveryPayments !== false,
+        },
+        expiresAt: session.expiresAt,
+      });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ error: failure.code });
+    }
+  });
+}

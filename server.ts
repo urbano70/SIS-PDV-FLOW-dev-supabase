@@ -71,6 +71,8 @@ import { stoneAccountBelongsToTenant, resolveStonePosConfig } from "./src/server
 import { SupabaseStonePosStore } from "./src/server/stone-pos-store.ts";
 import { StonePosService, StonePosError } from "./src/server/stone-pos.ts";
 import { registerStonePosRoutes } from "./src/server/stone-pos-routes.ts";
+import { StoneTerminalStore } from "./src/server/stone-terminal-store.ts";
+import { registerStoneTerminalRoutes } from "./src/server/stone-terminal-routes.ts";
 // DotCompany removida — integração direta SEFAZ-MT via src/lib/fiscal/
 import {
   carregarCertificado, getCertificado, validarCNPJ,
@@ -4475,6 +4477,15 @@ Enviado via FechaConta · fechaconta.app
 
   const stonePosStore = !USE_POSTGRES && db ? new SupabaseStonePosStore(db) : null;
   const stonePosService = stonePosStore ? new StonePosService(stonePosStore) : null;
+  const stoneTerminalStore = new StoneTerminalStore({
+    supabase: !USE_POSTGRES ? db : null,
+    pgPool: USE_POSTGRES ? getPgPool() : null,
+  });
+  registerStoneTerminalRoutes(app, {
+    store: stoneTerminalStore,
+    loadTenantIfNeeded,
+    getState,
+  });
   registerStonePosRoutes(app, {
     authorize: (req, res) => requireAdminHttp(req, res, [], false),
     service: stonePosService,
