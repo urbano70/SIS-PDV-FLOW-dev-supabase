@@ -3,6 +3,8 @@ import { normalizeActivationInput, StoneTerminalStore } from './stone-terminal-s
 
 type TerminalState = {
   pizzariaConfig?: Record<string, any> | null;
+  printerConfig?: Record<string, any> | null;
+  establishmentBranding?: Record<string, any> | null;
   tables?: any[];
   comandas?: any[];
 };
@@ -43,18 +45,46 @@ const safeCommand = (row: any) => ({
   status: String(row?.status ?? 'free'),
 });
 
+const firstMeaningfulText = (...values: unknown[]): string | null => {
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const text = value.trim();
+    if (text) return text;
+  }
+  return null;
+};
+
+const companyNameFor = (state: TerminalState, fallback: string): string => {
+  const config = state.pizzariaConfig || {};
+  const printer = state.printerConfig || {};
+  const branding = state.establishmentBranding || {};
+  return firstMeaningfulText(
+    config.establishmentName,
+    config.establishment_name,
+    config.companyName,
+    config.company_name,
+    config.restaurantName,
+    config.name,
+    printer.establishmentName,
+    printer.establishment_name,
+    printer.companyName,
+    branding.establishmentName,
+    branding.establishment_name,
+    branding.companyName,
+  ) || fallback;
+};
+
 export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRoutesDeps): void {
   app.post('/api/stone-terminals/activate', async (req, res) => {
     try {
       const activation = await deps.store.activate(normalizeActivationInput(req.body));
       await deps.loadTenantIfNeeded(activation.tenantId);
       const state = deps.getState(activation.tenantId);
-      const config = state.pizzariaConfig || {};
       return res.status(200).json({
         activated: true,
         terminalId: activation.terminalId,
         companyId: activation.companyId,
-        companyName: String(config.establishmentName || config.companyName || activation.tenantId),
+        companyName: companyNameFor(state, activation.tenantId),
         terminalSessionToken: activation.terminalSessionToken,
         expiresAt: activation.expiresAt,
       });
@@ -75,7 +105,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       const config = state.pizzariaConfig || {};
       return res.json({
         companyId: session.tenantId,
-        companyName: String(config.establishmentName || config.companyName || session.tenantId),
+        companyName: companyNameFor(state, session.tenantId),
         terminalId: session.terminalId,
         tables: (state.tables || []).map(safeTable).filter((row) => row.id),
         commands: (state.comandas || []).map(safeCommand).filter((row) => row.id),
