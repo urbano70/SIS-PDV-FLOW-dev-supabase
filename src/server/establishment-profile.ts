@@ -346,7 +346,10 @@ export function brandingFromUser(user: AuthUserLike, supabaseUrl?: string): {
 } {
   const metadata = cloneMetadata(user.user_metadata);
   const branding: ReturnType<typeof brandingFromUser> = {};
-  if (hasOwn(metadata, 'establishment_name')) branding.establishmentName = typeof metadata.establishment_name === 'string' ? metadata.establishment_name : '';
+  const establishmentName = ['establishment_name', 'establishmentName', 'activation_name', 'business_name']
+    .map((key) => metadata[key])
+    .find((value) => typeof value === 'string' && value.trim());
+  if (establishmentName !== undefined) branding.establishmentName = String(establishmentName).trim();
   if (hasOwn(metadata, 'cnpj')) branding.cnpj = typeof metadata.cnpj === 'string' ? metadata.cnpj : '';
   if (hasOwn(metadata, 'address')) branding.address = typeof metadata.address === 'string' ? metadata.address : '';
   if (hasOwn(metadata, 'phone_whatsapp')) branding.phone = typeof metadata.phone_whatsapp === 'string' ? metadata.phone_whatsapp : '';

@@ -315,7 +315,10 @@ async function startServer() {
       // fora da projeção até o próximo grant de recuperação.
       const metadata = user?.user_metadata && typeof user.user_metadata === 'object' ? user.user_metadata : {};
       branding = {};
-      if (Object.prototype.hasOwnProperty.call(metadata, 'establishment_name')) branding.establishmentName = typeof metadata.establishment_name === 'string' ? metadata.establishment_name : '';
+      const establishmentName = ['establishment_name', 'establishmentName', 'activation_name', 'business_name']
+        .map((key) => (metadata as any)[key])
+        .find((value) => typeof value === 'string' && value.trim());
+      if (establishmentName !== undefined) branding.establishmentName = String(establishmentName).trim();
       if (Object.prototype.hasOwnProperty.call(metadata, 'cnpj')) branding.cnpj = typeof metadata.cnpj === 'string' ? metadata.cnpj : '';
       if (Object.prototype.hasOwnProperty.call(metadata, 'address')) branding.address = typeof metadata.address === 'string' ? metadata.address : '';
       if (Object.prototype.hasOwnProperty.call(metadata, 'phone_whatsapp')) branding.phone = typeof metadata.phone_whatsapp === 'string' ? metadata.phone_whatsapp : '';
