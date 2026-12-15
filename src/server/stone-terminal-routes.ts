@@ -8,6 +8,7 @@ type TerminalState = {
   establishmentBranding?: Record<string, any> | null;
   tables?: any[];
   comandas?: any[];
+  orders?: any[];
 };
 
 export type StoneTerminalRoutesDeps = {
@@ -18,8 +19,9 @@ export type StoneTerminalRoutesDeps = {
   authenticateUser?: (tenantId: string, pin: string) => Promise<{
     userId: string;
     name: string;
-    role: 'waiter';
+    role: 'waiter' | 'delivery';
     permissions: string[];
+    workItems?: any[];
   } | null>;
   authorizeAdmin?: (req: Request, res: Response, tenantId: string) => Promise<{ userId: string } | null>;
 };
@@ -53,6 +55,39 @@ const safeCommand = (row: any) => ({
   active: row?.active !== false,
   status: String(row?.status ?? 'free'),
 });
+
+const orderBalance = (order: any): number => {
+  const itemsTotal = (Array.isArray(order?.items) ? order.items : [])
+    .filter((item: any) => !item?.removed)
+    .reduce((sum: number, item: any) => sum + (Number(item?.price) || 0), 0);
+  const discount = Number(order?.discount) || 0;
+  const total = order?.discountType === 'percentage'
+    ? itemsTotal * (1 - discount / 100)
+    : Math.max(0, itemsTotal - discount);
+  const paid = (Array.isArray(order?.paymentLog) ? order.paymentLog : [])
+    .reduce((sum: number, payment: any) => sum + (Number(payment?.amount) || 0), 0);
+  return Math.max(0, Math.round((total - paid) * 100) / 100);
+};
+
+const workItemsFor = (state: TerminalState, user: { userId: string; role: 'waiter' | 'delivery' }): any[] => {
+  const orders = Array.isArray(state.orders) ? state.orders : [];
+  return orders.filter((order: any) => {
+    if (['finalizada', 'paid', 'cancelada', 'cancelled'].includes(String(order?.status))) return false;
+    if (orderBalance(order) <= 0) return false;
+    if (user.role === 'waiter') return true;
+    const assigned = [order?.deliveryId, order?.deliveryPersonId, order?.assignedDeliveryId, order?.entregadorId]
+      .filter((value) => value !== undefined && value !== null).map(String);
+    return assigned.includes(String(user.userId));
+  }).map((order: any) => ({
+    orderId: String(order.id),
+    tableId: order.tableId === undefined || order.tableId === null ? null : String(order.tableId),
+    isComanda: order.isComanda === true,
+    customerName: typeof order.customerName === 'string' ? order.customerName.slice(0, 120) : null,
+    address: typeof order.address === 'string' ? order.address.slice(0, 240) : null,
+    amount: orderBalance(order),
+    currency: 'BRL',
+  }));
+};
 
 const firstMeaningfulText = (...values: unknown[]): string | null => {
   for (const value of values) {
@@ -171,7 +206,8 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       if (!session) return res.status(401).json({ authenticated: false, error: 'STONE_TERMINAL_SESSION_INVALID' });
       const user = await deps.authenticateUser(session.tenantId, pin);
       if (!user) return res.status(401).json({ authenticated: false, error: 'STONE_TERMINAL_USER_INVALID' });
-      return res.json({ authenticated: true, ...user });
+      const workItems = workItemsFor(deps.getState(session.tenantId), user);
+      return res.json({ authenticated: true, ...user, workItems });
     } catch (error) {
       const failure = publicError(error);
       return res.status(failure.status).json({ authenticated: false, error: failure.code });

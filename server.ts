@@ -4519,13 +4519,15 @@ Enviado via FechaConta · fechaconta.app
         candidate?.status === 'approved' && String(candidate?.password ?? '') === pin,
       );
       if (!waiter) return null;
+      const declaredRole = String(waiter.role ?? waiter.profile ?? waiter.type ?? '').toLowerCase();
+      const role = ['delivery', 'entregador', 'driver'].includes(declaredRole) ? 'delivery' as const : 'waiter' as const;
       const permissions = Array.isArray(waiter.permissions)
         ? waiter.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
-        : ['receive_payment'];
+        : role === 'delivery' ? ['receive_payment', 'delivery_payment'] : ['receive_payment'];
       return {
         userId: String(waiter.id),
-        name: String(waiter.name || 'Garçom'),
-        role: 'waiter' as const,
+        name: String(waiter.name || (role === 'delivery' ? 'Entregador' : 'Garçom')),
+        role,
         permissions,
       };
     },

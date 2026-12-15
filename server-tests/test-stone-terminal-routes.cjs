@@ -38,7 +38,7 @@ class MemoryStore {
     authenticateUser: async (_tenantId, pin) => pin === '1234' ? {
       userId: 'waiter-1', name: 'Garçom Teste', role: 'waiter', permissions: ['receive_payment'],
     } : null,
-    getState: () => ({ pizzariaConfig: { establishmentName: 'Teste', waiterCanPay: true }, tables: [{ id: 1, status: 'free' }], comandas: [{ id: 2, status: 'free' }] }),
+    getState: () => ({ pizzariaConfig: { establishmentName: 'Teste', waiterCanPay: true }, tables: [{ id: 1, status: 'free' }], comandas: [{ id: 2, status: 'free' }], orders: [{ id: 'order-1', status: 'open', items: [{ id: 'item-1', price: 25 }], paymentLog: [] }] }),
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -50,7 +50,7 @@ class MemoryStore {
     response = await fetch(`${base}/api/stone-terminals/me`, { headers: { authorization: `Bearer ${activation.terminalSessionToken}` } });
     assert.equal(response.status, 200); const config = await response.json(); assert.equal(config.companyName, 'Teste'); assert.equal(config.tables.length, 1); assert.equal(config.commands.length, 1);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '1234' }) });
-    assert.equal(response.status, 200); const login = await response.json(); assert.equal(login.authenticated, true); assert.equal(login.role, 'waiter');
+    assert.equal(response.status, 200); const login = await response.json(); assert.equal(login.authenticated, true); assert.equal(login.role, 'waiter'); assert.equal(login.workItems[0].amount, 25);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '12' }) });
     assert.equal(response.status, 400);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer invalid` }, body: JSON.stringify({ pin: '1234' }) });
