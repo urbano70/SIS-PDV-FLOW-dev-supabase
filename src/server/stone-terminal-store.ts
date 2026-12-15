@@ -27,6 +27,12 @@ export type TerminalSession = {
   expiresAt: string;
 };
 
+export type ActivationTokenResult = {
+  activationToken: string;
+  tenantId: string;
+  expiresAt: string;
+};
+
 const clean = (value: unknown, max: number): string => {
   if (typeof value !== 'string') throw new Error('STONE_TERMINAL_INPUT_INVALID');
   const result = value.trim().replace(/^['"]|['"]$/g, '').trim();
@@ -72,6 +78,31 @@ const tokenExpired = (value: unknown): boolean => !value || new Date(String(valu
 
 export class StoneTerminalStore {
   constructor(private readonly options: StoneTerminalStoreOptions) {}
+
+  async createActivationToken(input: { tenantId: string; ttlMinutes: number; createdBy: string }): Promise<ActivationTokenResult> {
+    const rawToken = `stqr_${randomBytes(32).toString('base64url')}`;
+    const expiresAt = new Date(Date.now() + input.ttlMinutes * 60_000).toISOString();
+    const row = {
+      id: `activation-${randomUUID()}`,
+      tenant_id: input.tenantId,
+      token_hash: hashToken(rawToken),
+      expires_at: expiresAt,
+      created_by: input.createdBy.slice(0, 160),
+    };
+    if (this.options.pgPool) {
+      await this.options.pgPool.query(
+        `INSERT INTO public.stone_terminal_activation_tokens (id, tenant_id, token_hash, expires_at, created_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [row.id, row.tenant_id, row.token_hash, row.expires_at, row.created_by],
+      );
+    } else if (this.options.supabase) {
+      const { error } = await this.options.supabase.from('stone_terminal_activation_tokens').insert(row);
+      if (error) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    } else {
+      throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    }
+    return { activationToken: rawToken, tenantId: input.tenantId, expiresAt };
+  }
 
   async activate(input: ActivationInput): Promise<ActivatedTerminal> {
     const tokenHash = hashToken(input.activationToken);

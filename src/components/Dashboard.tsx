@@ -1127,6 +1127,25 @@ export default function Dashboard({
   // Mantém requests públicos/externalizados no fetch nativo e autentica apenas
   // a allowlist privada via fetchWithAdminAuth.
   const fetch = fetchWithAdminAuth;
+  const [stoneActivationQr, setStoneActivationQr] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [stoneActivationTtl, setStoneActivationTtl] = useState(30);
+  const [stoneActivationLoading, setStoneActivationLoading] = useState(false);
+  const generateStoneActivationQr = async () => {
+    if (!tenantId) { toast.error('Estabelecimento não identificado.'); return; }
+    setStoneActivationLoading(true);
+    try {
+      const response = await adminFetch('/api/stone-terminals/activation-tokens', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId, ttlMinutes: stoneActivationTtl }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      setStoneActivationQr({ url: payload.activationUrl, expiresAt: payload.expiresAt });
+      toast.success('QR Code de ativação gerado. Ele é válido uma única vez.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível gerar o QR Code.');
+    } finally { setStoneActivationLoading(false); }
+  };
   const updateStoneConfig = (patch: Partial<PizzeriaConfig>) => {
     if (!canMutate()) {
       toast.error('Aguarde a conexão sincronizar antes de alterar a configuração Stone.');
@@ -7786,6 +7805,28 @@ export default function Dashboard({
                   <p className="text-[8px] font-bold">Webhook público (POST)</p>
                   <code className="block text-[8px] break-all select-all">https://fechaconta.app/api/webhooks/stone</code>
                   <p className="text-[7px] leading-relaxed opacity-70">A ativação não substitui a configuração e homologação da Stone no servidor. Não informe credenciais nesta tela. Somente cobranças previamente vinculadas e autenticadas podem gerar baixa e emissão fiscal.</p>
+                </div>
+                <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">
+                  <div>
+                    <p className="text-[8px] font-bold">Ativação do terminal por QR Code</p>
+                    <p className="text-[7px] leading-tight opacity-70">Gere um código temporário para vincular a maquininha a este estabelecimento. O token é de uso único e não contém Secret Key.</p>
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <label className="flex-1 text-[7px] uppercase font-bold opacity-60">Validade
+                      <select value={stoneActivationTtl} onChange={event => setStoneActivationTtl(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-2 py-1.5 text-[9px] font-bold">
+                        <option value={15}>15 minutos</option><option value={30}>30 minutos</option><option value={60}>1 hora</option><option value={240}>4 horas</option>
+                      </select>
+                    </label>
+                    <button type="button" onClick={() => void generateStoneActivationQr()} disabled={stoneActivationLoading} className="rounded-lg bg-blue-600 px-3 py-2 text-[8px] font-bold text-white disabled:opacity-50">
+                      {stoneActivationLoading ? 'Gerando...' : stoneActivationQr ? 'Gerar novo QR' : 'Gerar QR Code'}
+                    </button>
+                  </div>
+                  {stoneActivationQr && (
+                    <div className="flex flex-col items-center gap-2 rounded-lg bg-white p-3">
+                      <QRCodeSVG value={stoneActivationQr.url} size={180} includeMargin level="M" />
+                      <p className="text-center text-[7px] text-blue-800">Expira em {new Date(stoneActivationQr.expiresAt).toLocaleString('pt-BR')}<br />Leia este QR no APK Stone. Após usar, gere outro código.</p>
+                    </div>
+                  )}
                 </div>
               </div>
 
