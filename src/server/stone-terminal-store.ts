@@ -256,16 +256,6 @@ export class StoneTerminalStore {
     if (activation.used_at) throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
     if (activation.revoked_at) throw new Error('STONE_ACTIVATION_TOKEN_REVOKED');
 
-    const { data: claimed, error: claimError } = await supabase
-      .from('stone_terminal_activation_tokens')
-      .update({ used_at: new Date().toISOString() })
-      .eq('id', activation.id)
-      .is('used_at', null)
-      .select('id')
-      .maybeSingle();
-    if (claimError) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
-    if (!claimed) throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
-
     await supabase.from('stone_terminals').update({ status: 'INACTIVE', deactivated_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('device_id', input.deviceId).eq('status', 'ACTIVE');
     const terminalId = `terminal-${randomUUID()}`;
     const rawSessionToken = sessionToken();
@@ -282,10 +272,27 @@ export class StoneTerminalStore {
       last_seen_at: new Date().toISOString(),
     });
     if (terminalError) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    const sessionId = randomUUID();
     const { error: sessionError } = await supabase.from('stone_terminal_sessions').insert({
-      id: randomUUID(), terminal_id: terminalId, token_hash: hashToken(rawSessionToken), expires_at: expiresAt,
+      id: sessionId, terminal_id: terminalId, token_hash: hashToken(rawSessionToken), expires_at: expiresAt,
     });
-    if (sessionError) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    if (sessionError) {
+      await supabase.from('stone_terminals').delete().eq('id', terminalId);
+      throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    }
+    const { data: claimed, error: claimError } = await supabase
+      .from('stone_terminal_activation_tokens')
+      .update({ used_at: new Date().toISOString() })
+      .eq('id', activation.id)
+      .is('used_at', null)
+      .select('id')
+      .maybeSingle();
+    if (claimError || !claimed) {
+      await supabase.from('stone_terminal_sessions').delete().eq('id', sessionId);
+      await supabase.from('stone_terminals').delete().eq('id', terminalId);
+      if (claimError) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+      throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
+    }
     return { terminalId, tenantId: String(activation.tenant_id), companyId: String(activation.tenant_id), terminalSessionToken: rawSessionToken, expiresAt };
   }
 }
