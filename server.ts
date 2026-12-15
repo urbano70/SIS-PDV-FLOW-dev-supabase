@@ -241,6 +241,7 @@ async function startServer() {
     dailyCounter: number;
     lastOrderDate: string;
     pizzariaConfig: any;
+    establishmentName?: string;
     fiscalConfig: FiscalConfig | null;
     printerConfig: any;
     establishmentBranding?: Record<string, string>;
@@ -980,7 +981,20 @@ async function startServer() {
       if (pcRes.data) { st.pizzaCrusts = pcRes.data.map((r: any) => r.name); io.to(room).emit('update_pizza_crusts', st.pizzaCrusts); }
 
       if (cfgPizRes.data?.data) {
-        st.pizzariaConfig = { ...st.pizzariaConfig, ...(cfgPizRes.data.data as any) };
+        const persistedPizzaria = cfgPizRes.data.data as any;
+        const persistedName = [
+          persistedPizzaria.establishmentName,
+          persistedPizzaria.establishment_name,
+          persistedPizzaria.companyName,
+          persistedPizzaria.company_name,
+          persistedPizzaria.restaurantName,
+          persistedPizzaria.name,
+          persistedPizzaria.profile?.establishmentName,
+          persistedPizzaria.profile?.establishment_name,
+          persistedPizzaria.establishment?.name,
+        ].find((value) => typeof value === 'string' && value.trim());
+        if (persistedName) st.establishmentName = String(persistedName).trim();
+        st.pizzariaConfig = { ...st.pizzariaConfig, ...persistedPizzaria };
         if ((cfgPizRes.data.data as any).pizzaSizes?.length) {
           st.pizzaSizes = (cfgPizRes.data.data as any).pizzaSizes;
           io.to(room).emit('update_pizza_sizes', st.pizzaSizes);
