@@ -202,9 +202,10 @@ export class StoneTerminalStore {
         [tokenHash],
       );
       const activation = tokenResult.rows[0];
-      if (!activation || tokenExpired(activation.expires_at) || activation.used_at || activation.revoked_at) {
-        throw new Error('STONE_ACTIVATION_TOKEN_INVALID');
-      }
+      if (!activation) throw new Error('STONE_ACTIVATION_TOKEN_NOT_FOUND');
+      if (tokenExpired(activation.expires_at)) throw new Error('STONE_ACTIVATION_TOKEN_EXPIRED');
+      if (activation.used_at) throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
+      if (activation.revoked_at) throw new Error('STONE_ACTIVATION_TOKEN_REVOKED');
       const terminalId = `terminal-${randomUUID()}`;
       await client.query(
         `UPDATE public.stone_terminal_activation_tokens SET used_at = now() WHERE id = $1`,
@@ -250,9 +251,10 @@ export class StoneTerminalStore {
       .eq('token_hash', tokenHash)
       .maybeSingle();
     if (findError) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
-    if (!activation || tokenExpired(activation.expires_at) || activation.used_at || activation.revoked_at) {
-      throw new Error('STONE_ACTIVATION_TOKEN_INVALID');
-    }
+    if (!activation) throw new Error('STONE_ACTIVATION_TOKEN_NOT_FOUND');
+    if (tokenExpired(activation.expires_at)) throw new Error('STONE_ACTIVATION_TOKEN_EXPIRED');
+    if (activation.used_at) throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
+    if (activation.revoked_at) throw new Error('STONE_ACTIVATION_TOKEN_REVOKED');
 
     const { data: claimed, error: claimError } = await supabase
       .from('stone_terminal_activation_tokens')

@@ -34,7 +34,7 @@ const bearer = (req: Request): string | null => {
 
 const publicError = (error: unknown): { status: number; code: string } => {
   const code = error instanceof Error ? error.message : '';
-  if (code === 'STONE_ACTIVATION_TOKEN_INVALID' || code === 'STONE_ACTIVATION_TOKEN_ALREADY_USED') {
+  if (code === 'STONE_ACTIVATION_TOKEN_INVALID' || code === 'STONE_ACTIVATION_TOKEN_NOT_FOUND' || code === 'STONE_ACTIVATION_TOKEN_EXPIRED' || code === 'STONE_ACTIVATION_TOKEN_REVOKED' || code === 'STONE_ACTIVATION_TOKEN_ALREADY_USED') {
     return { status: 401, code };
   }
   if (code === 'STONE_TERMINAL_INPUT_INVALID') return { status: 400, code };
