@@ -4509,6 +4509,22 @@ Enviado via FechaConta · fechaconta.app
     loadTenantIfNeeded,
     reloadTenantIfNeeded,
     getState,
+    authenticateUser: async (tenantId, pin) => {
+      await loadTenantIfNeeded(tenantId);
+      const waiter = getState(tenantId).waiters.find((candidate: any) =>
+        candidate?.status === 'approved' && String(candidate?.password ?? '') === pin,
+      );
+      if (!waiter) return null;
+      const permissions = Array.isArray(waiter.permissions)
+        ? waiter.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+        : ['receive_payment'];
+      return {
+        userId: String(waiter.id),
+        name: String(waiter.name || 'Garçom'),
+        role: 'waiter' as const,
+        permissions,
+      };
+    },
   });
   registerStonePosRoutes(app, {
     authorize: (req, res) => requireAdminHttp(req, res, [], false),

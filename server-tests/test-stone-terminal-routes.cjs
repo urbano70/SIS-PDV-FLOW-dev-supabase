@@ -35,6 +35,9 @@ class MemoryStore {
   routes.registerStoneTerminalRoutes(app, {
     store,
     loadTenantIfNeeded: async () => undefined,
+    authenticateUser: async (_tenantId, pin) => pin === '1234' ? {
+      userId: 'waiter-1', name: 'Garçom Teste', role: 'waiter', permissions: ['receive_payment'],
+    } : null,
     getState: () => ({ pizzariaConfig: { establishmentName: 'Teste', waiterCanPay: true }, tables: [{ id: 1, status: 'free' }], comandas: [{ id: 2, status: 'free' }] }),
   });
   const server = http.createServer(app);
@@ -46,6 +49,12 @@ class MemoryStore {
     response = await fetch(`${base}/api/stone-terminals/me`); assert.equal(response.status, 401);
     response = await fetch(`${base}/api/stone-terminals/me`, { headers: { authorization: `Bearer ${activation.terminalSessionToken}` } });
     assert.equal(response.status, 200); const config = await response.json(); assert.equal(config.companyName, 'Teste'); assert.equal(config.tables.length, 1); assert.equal(config.commands.length, 1);
+    response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '1234' }) });
+    assert.equal(response.status, 200); const login = await response.json(); assert.equal(login.authenticated, true); assert.equal(login.role, 'waiter');
+    response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '12' }) });
+    assert.equal(response.status, 400);
+    response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer invalid` }, body: JSON.stringify({ pin: '1234' }) });
+    assert.equal(response.status, 401);
     response = await fetch(`${base}/api/stone-terminals/activate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ activationToken: 'qr-1', deviceId: 'device-1', terminalSerial: 'serial-1', model: 'SUNMI_P2_B', appVersion: '1.0.0' }) });
     assert.equal(response.status, 401);
     console.log('test-stone-terminal-routes: ok');

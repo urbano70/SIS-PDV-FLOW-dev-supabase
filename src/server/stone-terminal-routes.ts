@@ -15,6 +15,12 @@ export type StoneTerminalRoutesDeps = {
   loadTenantIfNeeded: (tenantId: string) => Promise<void>;
   reloadTenantIfNeeded?: (tenantId: string) => Promise<void>;
   getState: (tenantId: string) => TerminalState;
+  authenticateUser?: (tenantId: string, pin: string) => Promise<{
+    userId: string;
+    name: string;
+    role: 'waiter';
+    permissions: string[];
+  } | null>;
 };
 
 const bearer = (req: Request): string | null => {
@@ -122,6 +128,28 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
     } catch (error) {
       const failure = publicError(error);
       return res.status(failure.status).json({ error: failure.code });
+    }
+  });
+
+  app.post('/api/stone-terminals/login', async (req, res) => {
+    const rawSession = bearer(req);
+    if (!rawSession) return res.status(401).json({ authenticated: false, error: 'STONE_TERMINAL_SESSION_REQUIRED' });
+    const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+    if (!/^\d{4}$/.test(pin)) {
+      return res.status(400).json({ authenticated: false, error: 'STONE_TERMINAL_PIN_INVALID' });
+    }
+    if (!deps.authenticateUser) {
+      return res.status(503).json({ authenticated: false, error: 'STONE_TERMINAL_LOGIN_UNAVAILABLE' });
+    }
+    try {
+      const session = await deps.store.getSession(rawSession);
+      if (!session) return res.status(401).json({ authenticated: false, error: 'STONE_TERMINAL_SESSION_INVALID' });
+      const user = await deps.authenticateUser(session.tenantId, pin);
+      if (!user) return res.status(401).json({ authenticated: false, error: 'STONE_TERMINAL_USER_INVALID' });
+      return res.json({ authenticated: true, ...user });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ authenticated: false, error: failure.code });
     }
   });
 }
