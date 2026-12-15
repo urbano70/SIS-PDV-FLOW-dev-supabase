@@ -207,10 +207,43 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       const user = await deps.authenticateUser(session.tenantId, pin);
       if (!user) return res.status(401).json({ authenticated: false, error: 'STONE_TERMINAL_USER_INVALID' });
       const workItems = workItemsFor(deps.getState(session.tenantId), user);
-      return res.json({ authenticated: true, ...user, workItems });
+      const userSession = await deps.store.createUserSession(rawSession, user.userId, user.role);
+      return res.json({ authenticated: true, ...user, userSessionToken: userSession.userSessionToken, userSessionExpiresAt: userSession.expiresAt, workItems });
     } catch (error) {
       const failure = publicError(error);
       return res.status(failure.status).json({ authenticated: false, error: failure.code });
+    }
+  });
+
+  app.get('/api/stone-terminals/work-items', async (req, res) => {
+    const rawUserSession = bearer(req);
+    if (!rawUserSession) return res.status(401).json({ error: 'STONE_USER_SESSION_REQUIRED' });
+    try {
+      const userSession = await deps.store.getUserSession(rawUserSession);
+      if (!userSession) return res.status(401).json({ error: 'STONE_USER_SESSION_INVALID' });
+      if (userSession.role !== 'waiter') return res.status(403).json({ error: 'STONE_WAITER_ROLE_REQUIRED' });
+      await deps.loadTenantIfNeeded(userSession.tenantId);
+      return res.json({ role: userSession.role, items: workItemsFor(deps.getState(userSession.tenantId), userSession) });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ error: failure.code });
+    }
+  });
+
+  app.get('/api/stone-terminals/work-items/:orderId', async (req, res) => {
+    const rawUserSession = bearer(req);
+    if (!rawUserSession) return res.status(401).json({ error: 'STONE_USER_SESSION_REQUIRED' });
+    try {
+      const userSession = await deps.store.getUserSession(rawUserSession);
+      if (!userSession) return res.status(401).json({ error: 'STONE_USER_SESSION_INVALID' });
+      if (userSession.role !== 'waiter') return res.status(403).json({ error: 'STONE_WAITER_ROLE_REQUIRED' });
+      await deps.loadTenantIfNeeded(userSession.tenantId);
+      const order = (deps.getState(userSession.tenantId).orders || []).find((candidate: any) => String(candidate?.id) === String(req.params.orderId));
+      if (!order || !workItemsFor({ orders: [order] }, userSession).length) return res.status(404).json({ error: 'STONE_WORK_ITEM_UNAVAILABLE' });
+      return res.json({ order: { id: String(order.id), tableId: order.tableId ?? null, isComanda: order.isComanda === true, items: (order.items || []).filter((item: any) => !item?.removed).map((item: any) => ({ id: String(item.id), name: String(item.name || 'Item'), quantity: Number(item.quantity) || 1, price: Number(item.price) || 0 })), amount: orderBalance(order), currency: 'BRL' } });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ error: failure.code });
     }
   });
 }

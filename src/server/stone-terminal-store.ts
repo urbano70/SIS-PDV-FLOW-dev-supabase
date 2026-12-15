@@ -27,6 +27,12 @@ export type TerminalSession = {
   expiresAt: string;
 };
 
+export type StoneUserSession = TerminalSession & {
+  userId: string;
+  role: 'waiter' | 'delivery';
+  userSessionToken: string;
+};
+
 export type ActivationTokenResult = {
   activationToken: string;
   tenantId: string;
@@ -144,6 +150,41 @@ export class StoneTerminalStore {
       tenantId: String(data.stone_terminals.tenant_id),
       expiresAt: new Date(data.expires_at).toISOString(),
     };
+  }
+
+  async createUserSession(rawTerminalToken: string, userId: string, role: 'waiter' | 'delivery'): Promise<StoneUserSession> {
+    const terminal = await this.getSession(rawTerminalToken);
+    if (!terminal) throw new Error('STONE_TERMINAL_SESSION_INVALID');
+    const rawUserToken = `su_${randomBytes(32).toString('base64url')}`;
+    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+    const row = { id: randomUUID(), terminal_id: terminal.terminalId, user_id: userId, role, token_hash: hashToken(rawUserToken), expires_at: expiresAt };
+    if (this.options.pgPool) {
+      await this.options.pgPool.query(
+        `INSERT INTO public.stone_terminal_user_sessions (id, terminal_id, user_id, role, token_hash, expires_at) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [row.id, row.terminal_id, row.user_id, row.role, row.token_hash, row.expires_at],
+      );
+    } else if (this.options.supabase) {
+      const { error } = await this.options.supabase.from('stone_terminal_user_sessions').insert(row);
+      if (error) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    } else throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    return { ...terminal, userId, role, userSessionToken: rawUserToken, expiresAt };
+  }
+
+  async getUserSession(rawToken: string): Promise<StoneUserSession | null> {
+    const tokenHash = hashToken(clean(rawToken, 512));
+    if (this.options.pgPool) {
+      const result = await this.options.pgPool.query(
+        `SELECT s.user_id, s.role, s.expires_at, s.terminal_id, t.tenant_id
+           FROM public.stone_terminal_user_sessions s
+           JOIN public.stone_terminals t ON t.id = s.terminal_id
+          WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND t.status = 'ACTIVE' LIMIT 1`, [tokenHash]);
+      const row = result.rows[0];
+      return row ? { terminalId: String(row.terminal_id), tenantId: String(row.tenant_id), userId: String(row.user_id), role: row.role, userSessionToken: rawToken, expiresAt: new Date(row.expires_at).toISOString() } : null;
+    }
+    if (!this.options.supabase) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    const { data, error } = await this.options.supabase.from('stone_terminal_user_sessions').select('user_id, role, expires_at, terminal_id, stone_terminals!inner(tenant_id, status)').eq('token_hash', tokenHash).is('revoked_at', null).gt('expires_at', new Date().toISOString()).eq('stone_terminals.status', 'ACTIVE').maybeSingle();
+    if (error) throw new Error('STONE_TERMINAL_STORAGE_UNAVAILABLE');
+    return data ? { terminalId: String(data.terminal_id), tenantId: String(data.stone_terminals.tenant_id), userId: String(data.user_id), role: data.role, userSessionToken: rawToken, expiresAt: new Date(data.expires_at).toISOString() } : null;
   }
 
   private async activatePostgres(input: ActivationInput, tokenHash: string): Promise<ActivatedTerminal> {

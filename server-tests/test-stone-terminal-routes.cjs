@@ -17,7 +17,7 @@ function load(file) {
 const routes = load('src/server/stone-terminal-routes.ts');
 
 class MemoryStore {
-  constructor() { this.sessions = new Map(); this.activations = new Map(); }
+  constructor() { this.sessions = new Map(); this.userSessions = new Map(); this.activations = new Map(); }
   async activate(input) {
     if (!input.activationToken || input.activationToken === 'used') throw new Error('STONE_ACTIVATION_TOKEN_INVALID');
     if (this.activations.has(input.activationToken)) throw new Error('STONE_ACTIVATION_TOKEN_ALREADY_USED');
@@ -27,6 +27,8 @@ class MemoryStore {
     return result;
   }
   async getSession(token) { return this.sessions.get(token) || null; }
+  async createUserSession(_terminalToken, userId, role) { const result = { terminalId: 'terminal-1', tenantId: 'tenant-1', userId, role, userSessionToken: 'user-session-1', expiresAt: new Date(Date.now() + 3600000).toISOString() }; this.userSessions.set(result.userSessionToken, result); return result; }
+  async getUserSession(token) { return this.userSessions.get(token) || null; }
 }
 
 (async () => {
@@ -50,7 +52,11 @@ class MemoryStore {
     response = await fetch(`${base}/api/stone-terminals/me`, { headers: { authorization: `Bearer ${activation.terminalSessionToken}` } });
     assert.equal(response.status, 200); const config = await response.json(); assert.equal(config.companyName, 'Teste'); assert.equal(config.tables.length, 1); assert.equal(config.commands.length, 1);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '1234' }) });
-    assert.equal(response.status, 200); const login = await response.json(); assert.equal(login.authenticated, true); assert.equal(login.role, 'waiter'); assert.equal(login.workItems[0].amount, 25);
+    assert.equal(response.status, 200); const login = await response.json(); assert.equal(login.authenticated, true); assert.equal(login.role, 'waiter'); assert.equal(login.workItems[0].amount, 25); assert.equal(login.userSessionToken, 'user-session-1');
+    response = await fetch(`${base}/api/stone-terminals/work-items`, { headers: { authorization: `Bearer ${login.userSessionToken}` } });
+    assert.equal(response.status, 200); const workItems = await response.json(); assert.equal(workItems.items[0].orderId, 'order-1');
+    response = await fetch(`${base}/api/stone-terminals/work-items/order-1`, { headers: { authorization: `Bearer ${login.userSessionToken}` } });
+    assert.equal(response.status, 200); const detail = await response.json(); assert.equal(detail.order.amount, 25);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '12' }) });
     assert.equal(response.status, 400);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer invalid` }, body: JSON.stringify({ pin: '1234' }) });
