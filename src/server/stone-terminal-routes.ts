@@ -3,6 +3,7 @@ import { normalizeActivationInput, StoneTerminalStore } from './stone-terminal-s
 
 type TerminalState = {
   pizzariaConfig?: Record<string, any> | null;
+  establishmentName?: string | null;
   printerConfig?: Record<string, any> | null;
   establishmentBranding?: Record<string, any> | null;
   tables?: any[];
@@ -59,6 +60,7 @@ const companyNameFor = (state: TerminalState, fallback: string): string => {
   const printer = state.printerConfig || {};
   const branding = state.establishmentBranding || {};
   return firstMeaningfulText(
+    state.establishmentName,
     config.establishmentName,
     config.establishment_name,
     config.companyName,
