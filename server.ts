@@ -1095,6 +1095,12 @@ async function startServer() {
     return p;
   };
 
+  const reloadTenantIfNeeded = (tenantId: string): Promise<void> => {
+    const state = getState(tenantId);
+    state.loaded = false;
+    return loadTenantIfNeeded(tenantId);
+  };
+
   // ── Seed: subcategorias de bebidas ──────────────────────────────────────────
   const seedBebidasSubcategories = async (tenantId: string) => {
     const st = getState(tenantId);
@@ -4501,6 +4507,7 @@ Enviado via FechaConta · fechaconta.app
   registerStoneTerminalRoutes(app, {
     store: stoneTerminalStore,
     loadTenantIfNeeded,
+    reloadTenantIfNeeded,
     getState,
   });
   registerStonePosRoutes(app, {

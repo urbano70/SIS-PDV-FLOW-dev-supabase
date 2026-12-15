@@ -13,6 +13,7 @@ type TerminalState = {
 export type StoneTerminalRoutesDeps = {
   store: StoneTerminalStore;
   loadTenantIfNeeded: (tenantId: string) => Promise<void>;
+  reloadTenantIfNeeded?: (tenantId: string) => Promise<void>;
   getState: (tenantId: string) => TerminalState;
 };
 
@@ -80,7 +81,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
   app.post('/api/stone-terminals/activate', async (req, res) => {
     try {
       const activation = await deps.store.activate(normalizeActivationInput(req.body));
-      await deps.loadTenantIfNeeded(activation.tenantId);
+      await (deps.reloadTenantIfNeeded || deps.loadTenantIfNeeded)(activation.tenantId);
       const state = deps.getState(activation.tenantId);
       return res.status(200).json({
         activated: true,
