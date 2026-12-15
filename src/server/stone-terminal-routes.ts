@@ -21,6 +21,7 @@ export type StoneTerminalRoutesDeps = {
     role: 'waiter';
     permissions: string[];
   } | null>;
+  authorizeAdmin?: (req: Request, res: Response, tenantId: string) => Promise<{ userId: string } | null>;
 };
 
 const bearer = (req: Request): string | null => {
@@ -84,6 +85,30 @@ const companyNameFor = (state: TerminalState, fallback: string): string => {
 };
 
 export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRoutesDeps): void {
+  app.post('/api/stone-terminals/activation-tokens', async (req, res) => {
+    const tenantId = typeof req.body?.tenantId === 'string' ? req.body.tenantId.trim() : '';
+    const ttlMinutes = Number(req.body?.ttlMinutes ?? 30);
+    if (!tenantId || !Number.isInteger(ttlMinutes) || ttlMinutes < 5 || ttlMinutes > 1440) {
+      return res.status(400).json({ error: 'STONE_ACTIVATION_TOKEN_INPUT_INVALID' });
+    }
+    if (!deps.authorizeAdmin) return res.status(503).json({ error: 'STONE_ADMIN_AUTH_UNAVAILABLE' });
+    const authorization = await deps.authorizeAdmin(req, res, tenantId);
+    if (!authorization) return;
+    try {
+      const token = await deps.store.createActivationToken({ tenantId, ttlMinutes, createdBy: authorization.userId });
+      return res.status(201).json({
+        activationToken: token.activationToken,
+        activationUrl: `https://fechaconta.app/stone-activation?token=${encodeURIComponent(token.activationToken)}`,
+        tenantId: token.tenantId,
+        expiresAt: token.expiresAt,
+        singleUse: true,
+      });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ error: failure.code });
+    }
+  });
+
   app.post('/api/stone-terminals/activate', async (req, res) => {
     try {
       const activation = await deps.store.activate(normalizeActivationInput(req.body));

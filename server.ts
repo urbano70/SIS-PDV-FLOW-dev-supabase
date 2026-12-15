@@ -4506,6 +4506,10 @@ Enviado via FechaConta · fechaconta.app
   });
   registerStoneTerminalRoutes(app, {
     store: stoneTerminalStore,
+    authorizeAdmin: async (req, res, requestedTenantId) => {
+      const authorization = await requireAdminHttp(req, res, [requestedTenantId]);
+      return authorization ? { userId: authorization.userId } : null;
+    },
     loadTenantIfNeeded,
     reloadTenantIfNeeded,
     getState,
