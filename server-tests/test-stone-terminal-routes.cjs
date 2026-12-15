@@ -29,6 +29,7 @@ class MemoryStore {
   async getSession(token) { return this.sessions.get(token) || null; }
   async createUserSession(_terminalToken, userId, role) { const result = { terminalId: 'terminal-1', tenantId: 'tenant-1', userId, role, userSessionToken: 'user-session-1', expiresAt: new Date(Date.now() + 3600000).toISOString() }; this.userSessions.set(result.userSessionToken, result); return result; }
   async getUserSession(token) { return this.userSessions.get(token) || null; }
+  async createPaymentAttempt(input) { return { paymentAttemptId: 'attempt-1', ...input, status: 'CREATED', createdAt: new Date().toISOString() }; }
 }
 
 (async () => {
@@ -40,7 +41,7 @@ class MemoryStore {
     authenticateUser: async (_tenantId, pin) => pin === '1234' ? {
       userId: 'waiter-1', name: 'Garçom Teste', role: 'waiter', permissions: ['receive_payment'],
     } : null,
-    getState: () => ({ pizzariaConfig: { establishmentName: 'Teste', waiterCanPay: true }, tables: [{ id: 1, status: 'free' }], comandas: [{ id: 2, status: 'free' }], orders: [{ id: 'order-1', status: 'open', items: [{ id: 'item-1', price: 25 }], paymentLog: [] }] }),
+    getState: () => ({ pizzariaConfig: { establishmentName: 'Teste', waiterCanPay: true }, tables: Array.from({ length: 40 }, (_, index) => ({ id: index + 1, name: `Mesa ${String(index + 1).padStart(2, '0')}`, status: 'free' })), comandas: [{ id: 2, status: 'free' }], orders: [{ id: 'order-1', tableId: 1, waiterId: 'waiter-1', waiterName: 'Garçom Teste', status: 'open', items: [{ id: 'item-1', quantity: 2, price: 25 }], paymentLog: [] }] }),
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -50,13 +51,20 @@ class MemoryStore {
     assert.equal(response.status, 200); const activation = await response.json(); assert.equal(activation.activated, true);
     response = await fetch(`${base}/api/stone-terminals/me`); assert.equal(response.status, 401);
     response = await fetch(`${base}/api/stone-terminals/me`, { headers: { authorization: `Bearer ${activation.terminalSessionToken}` } });
-    assert.equal(response.status, 200); const config = await response.json(); assert.equal(config.companyName, 'Teste'); assert.equal(config.tables.length, 1); assert.equal(config.commands.length, 1);
+    assert.equal(response.status, 200); const config = await response.json(); assert.equal(config.companyName, 'Teste'); assert.equal(config.tables.length, 40); assert.equal(config.commands.length, 1);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '1234' }) });
     assert.equal(response.status, 200); const login = await response.json(); assert.equal(login.authenticated, true); assert.equal(login.role, 'waiter'); assert.equal(login.workItems[0].amount, 25); assert.equal(login.userSessionToken, 'user-session-1');
     response = await fetch(`${base}/api/stone-terminals/work-items`, { headers: { authorization: `Bearer ${login.userSessionToken}` } });
     assert.equal(response.status, 200); const workItems = await response.json(); assert.equal(workItems.items[0].orderId, 'order-1');
+    response = await fetch(`${base}/api/stone-terminals/tables`, { headers: { authorization: `Bearer ${login.userSessionToken}` } });
+    assert.equal(response.status, 200); const salon = await response.json();
+    assert.equal(salon.tables.length, 40); assert.equal(salon.summary.total, 40); assert.equal(salon.summary.occupied, 1); assert.equal(salon.summary.free, 39);
+    assert.equal(salon.tables[0].status, 'occupied'); assert.equal(salon.tables[0].waiterName, 'Garçom Teste'); assert.equal(salon.tables[0].itemsCount, 2); assert.equal(salon.tables[0].amount, 25);
+    assert.equal(salon.tables[1].status, 'free'); assert.equal(salon.tables[1].amount, 0);
     response = await fetch(`${base}/api/stone-terminals/work-items/order-1`, { headers: { authorization: `Bearer ${login.userSessionToken}` } });
     assert.equal(response.status, 200); const detail = await response.json(); assert.equal(detail.order.amount, 25);
+    response = await fetch(`${base}/api/stone-terminals/payment-attempts`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${login.userSessionToken}`, 'idempotency-key': 'test-attempt-1' }, body: JSON.stringify({ orderId: 'order-1', paymentMethod: 'CREDIT' }) });
+    assert.equal(response.status, 201); const attempt = await response.json(); assert.equal(attempt.paymentAttemptId, 'attempt-1'); assert.equal(attempt.amount, 25); assert.equal(attempt.amountCents, 2500); assert.equal(attempt.status, 'CREATED');
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${activation.terminalSessionToken}` }, body: JSON.stringify({ pin: '12' }) });
     assert.equal(response.status, 400);
     response = await fetch(`${base}/api/stone-terminals/login`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer invalid` }, body: JSON.stringify({ pin: '1234' }) });

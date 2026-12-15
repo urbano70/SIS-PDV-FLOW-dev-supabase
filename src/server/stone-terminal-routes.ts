@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from 'express';
+import { randomUUID } from 'node:crypto';
 import { normalizeActivationInput, StoneTerminalStore } from './stone-terminal-store.ts';
 
 type TerminalState = {
@@ -39,6 +40,8 @@ const publicError = (error: unknown): { status: number; code: string } => {
   }
   if (code === 'STONE_TERMINAL_INPUT_INVALID') return { status: 400, code };
   if (code === 'STONE_TERMINAL_STORAGE_UNAVAILABLE') return { status: 503, code };
+  if (code === 'STONE_PAYMENT_ATTEMPT_INPUT_INVALID') return { status: 400, code };
+  if (code === 'STONE_WORK_ITEM_UNAVAILABLE') return { status: 404, code };
   return { status: 503, code: 'STONE_TERMINAL_STORAGE_UNAVAILABLE' };
 };
 
@@ -87,6 +90,54 @@ const workItemsFor = (state: TerminalState, user: { userId: string; role: 'waite
     amount: orderBalance(order),
     currency: 'BRL',
   }));
+};
+
+const activeOrderForTable = (state: TerminalState, tableId: string, user: { userId: string; role: 'waiter' | 'delivery' }): any | null => {
+  const orders = Array.isArray(state.orders) ? state.orders : [];
+  return orders.find((order: any) => {
+    if (String(order?.tableId ?? '') !== tableId) return false;
+    if (!workItemsFor({ orders: [order] }, user).length) return false;
+    return true;
+  }) || null;
+};
+
+const waiterNameFor = (table: any, order: any): string | null => firstMeaningfulText(
+  order?.waiterName,
+  order?.garcomName,
+  order?.waiter,
+  order?.serverName,
+  table?.waiterName,
+  table?.garcomName,
+);
+
+const waiterIdFor = (table: any, order: any): string | null => {
+  const value = order?.waiterId ?? order?.garcomId ?? order?.serverId ?? table?.waiterId ?? table?.garcomId;
+  return value === undefined || value === null || String(value).trim() === '' ? null : String(value);
+};
+
+const tableItemsCount = (order: any): number => (Array.isArray(order?.items) ? order.items : [])
+  .filter((item: any) => !item?.removed)
+  .reduce((sum: number, item: any) => sum + Math.max(1, Number(item?.quantity ?? item?.qty) || 1), 0);
+
+const tablesFor = (state: TerminalState, user: { userId: string; role: 'waiter' | 'delivery' }): any[] => {
+  const configuredTables = Array.isArray(state.tables) ? state.tables : [];
+  return configuredTables.map((table: any) => {
+    const tableId = String(table?.id ?? table?.tableId ?? '');
+    const order = tableId ? activeOrderForTable(state, tableId, user) : null;
+    const occupied = Boolean(order);
+    return {
+      id: tableId,
+      name: String(table?.name ?? table?.label ?? `Mesa ${tableId}`),
+      number: table?.number ?? table?.tableNumber ?? null,
+      status: occupied ? 'occupied' : 'free',
+      waiterId: waiterIdFor(table, order),
+      waiterName: waiterNameFor(table, order),
+      orderId: occupied ? String(order.id) : null,
+      itemsCount: occupied ? tableItemsCount(order) : 0,
+      amount: occupied ? orderBalance(order) : 0,
+      currency: 'BRL',
+    };
+  }).filter((table: any) => table.id);
 };
 
 const firstMeaningfulText = (...values: unknown[]): string | null => {
@@ -215,6 +266,52 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
     }
   });
 
+  app.post('/api/stone-terminals/payment-attempts', async (req, res) => {
+    const rawUserSession = bearer(req);
+    if (!rawUserSession) return res.status(401).json({ error: 'STONE_USER_SESSION_REQUIRED' });
+    const paymentMethod = typeof req.body?.paymentMethod === 'string' ? req.body.paymentMethod.trim().toUpperCase() : '';
+    const orderId = typeof req.body?.orderId === 'string' || typeof req.body?.orderId === 'number' ? String(req.body.orderId).trim() : '';
+    const idempotencyKey = String(req.header('Idempotency-Key') || req.body?.idempotencyKey || randomUUID()).trim();
+    if (!orderId || !['CREDIT', 'DEBIT', 'PIX'].includes(paymentMethod) || !idempotencyKey || idempotencyKey.length > 160) {
+      return res.status(400).json({ error: 'STONE_PAYMENT_ATTEMPT_INPUT_INVALID' });
+    }
+    try {
+      const userSession = await deps.store.getUserSession(rawUserSession);
+      if (!userSession) return res.status(401).json({ error: 'STONE_USER_SESSION_INVALID' });
+      if (userSession.role !== 'waiter') return res.status(403).json({ error: 'STONE_WAITER_ROLE_REQUIRED' });
+      await deps.loadTenantIfNeeded(userSession.tenantId);
+      const order = (deps.getState(userSession.tenantId).orders || []).find((candidate: any) => String(candidate?.id) === orderId);
+      if (!order || !workItemsFor({ orders: [order] }, userSession).length) {
+        return res.status(404).json({ error: 'STONE_WORK_ITEM_UNAVAILABLE' });
+      }
+      const amount = orderBalance(order);
+      if (amount <= 0) return res.status(409).json({ error: 'STONE_PAYMENT_ALREADY_SETTLED' });
+      const attempt = await deps.store.createPaymentAttempt({
+        tenantId: userSession.tenantId,
+        terminalId: userSession.terminalId,
+        userId: userSession.userId,
+        orderId,
+        amount,
+        paymentMethod: paymentMethod as 'CREDIT' | 'DEBIT' | 'PIX',
+        idempotencyKey,
+      });
+      return res.status(201).json({
+        paymentAttemptId: attempt.paymentAttemptId,
+        orderId: attempt.orderId,
+        amount: attempt.amount,
+        amountCents: Math.round(attempt.amount * 100),
+        currency: 'BRL',
+        paymentMethod: attempt.paymentMethod,
+        status: attempt.status,
+        idempotencyKey: attempt.idempotencyKey,
+        createdAt: attempt.createdAt,
+      });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ error: failure.code });
+    }
+  });
+
   app.get('/api/stone-terminals/work-items', async (req, res) => {
     const rawUserSession = bearer(req);
     if (!rawUserSession) return res.status(401).json({ error: 'STONE_USER_SESSION_REQUIRED' });
@@ -224,6 +321,31 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       if (userSession.role !== 'waiter') return res.status(403).json({ error: 'STONE_WAITER_ROLE_REQUIRED' });
       await deps.loadTenantIfNeeded(userSession.tenantId);
       return res.json({ role: userSession.role, items: workItemsFor(deps.getState(userSession.tenantId), userSession) });
+    } catch (error) {
+      const failure = publicError(error);
+      return res.status(failure.status).json({ error: failure.code });
+    }
+  });
+
+  app.get('/api/stone-terminals/tables', async (req, res) => {
+    const rawUserSession = bearer(req);
+    if (!rawUserSession) return res.status(401).json({ error: 'STONE_USER_SESSION_REQUIRED' });
+    try {
+      const userSession = await deps.store.getUserSession(rawUserSession);
+      if (!userSession) return res.status(401).json({ error: 'STONE_USER_SESSION_INVALID' });
+      if (userSession.role !== 'waiter') return res.status(403).json({ error: 'STONE_WAITER_ROLE_REQUIRED' });
+      await deps.loadTenantIfNeeded(userSession.tenantId);
+      const tables = tablesFor(deps.getState(userSession.tenantId), userSession);
+      const occupied = tables.filter((table) => table.status === 'occupied').length;
+      return res.json({
+        role: userSession.role,
+        tables,
+        summary: {
+          total: tables.length,
+          occupied,
+          free: Math.max(0, tables.length - occupied),
+        },
+      });
     } catch (error) {
       const failure = publicError(error);
       return res.status(failure.status).json({ error: failure.code });
