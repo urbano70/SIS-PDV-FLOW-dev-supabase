@@ -10085,56 +10085,79 @@ export default function Dashboard({
                       )}
 
                       <div className="space-y-1.5">
-                        {(order.items || []).map((item, idx) => (
-                          <div key={idx} className={`flex flex-col space-y-0.5 pb-1.5 border-b border-[#141414]/5 last:border-0 ${item.removed ? 'opacity-40' : ''}`}>
-                            <div className="flex justify-between items-start text-sm gap-2">
-                              <div className="flex-1 min-w-0">
-                                <span className={item.removed ? 'line-through' : ''}>
-                                  {(() => {
-                                    const q = Number(item.quantity) || 1;
-                                    return Number.isInteger(q) && q > 0 ? `${q}× ` : '';
-                                  })()}{item.name}
-                                </span>
-                                {item.guestName && (
-                                  <span className="ml-1.5 text-[9px] bg-blue-50 text-blue-600 border border-blue-200 px-1.5 py-0.5 rounded-full font-semibold">{item.guestName}</span>
-                                )}
-                                {item.waiterName && (
-                                  <span className="ml-1.5 text-[9px] bg-[#141414]/8 px-1.5 py-0.5 rounded font-semibold opacity-60">{item.waiterName}</span>
-                                )}
-                                {item.observations && (
-                                  <p className="text-[10px] text-blue-600 mt-0.5">Obs: {item.observations}</p>
-                                )}
-                                {item.removed && item.removalReason && (
-                                  <p className="text-[10px] text-red-500 mt-0.5">
-                                    Motivo: {item.removalReason}{item.removedBy ? ` · por ${item.removedBy}` : ''}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex flex-col items-end shrink-0">
+                        {(() => {
+                          // Consolidate items that were fractionally split (partial payments).
+                          // Group by identity key; sum qty and price within each group.
+                          const groups: Map<string, any> = new Map();
+                          for (const item of (order.items || [])) {
+                            const key = [
+                              item.removed ? '1' : '0',
+                              String(item.menuItemId ?? ''),
+                              item.name ?? '',
+                              item.observations ?? '',
+                              JSON.stringify(item.flavors ?? []),
+                              item.guestName ?? '',
+                            ].join('\x00');
+                            if (groups.has(key)) {
+                              const g = groups.get(key)!;
+                              g.quantity = (Number(g.quantity) || 1) + (Number(item.quantity) || 1);
+                              g.price = (Number(g.price) || 0) + (Number(item.price) || 0);
+                            } else {
+                              groups.set(key, { ...item, quantity: Number(item.quantity) || 1, price: Number(item.price) || 0 });
+                            }
+                          }
+                          return Array.from(groups.values()).map((item, idx) => {
+                            const qty = Math.round(item.quantity * 1000) / 1000;
+                            const qtyLabel = Number.isInteger(qty) && qty >= 1 ? `${qty}× ` : '';
+                            return (
+                              <div key={idx} className={`flex flex-col space-y-0.5 pb-1.5 border-b border-[#141414]/5 last:border-0 ${item.removed ? 'opacity-40' : ''}`}>
+                                <div className="flex justify-between items-start text-sm gap-2">
+                                  <div className="flex-1 min-w-0">
+                                    <span className={item.removed ? 'line-through' : ''}>
+                                      {qtyLabel}{item.name}
+                                    </span>
+                                    {item.guestName && (
+                                      <span className="ml-1.5 text-[9px] bg-blue-50 text-blue-600 border border-blue-200 px-1.5 py-0.5 rounded-full font-semibold">{item.guestName}</span>
+                                    )}
+                                    {item.waiterName && (
+                                      <span className="ml-1.5 text-[9px] bg-[#141414]/8 px-1.5 py-0.5 rounded font-semibold opacity-60">{item.waiterName}</span>
+                                    )}
+                                    {item.observations && (
+                                      <p className="text-[10px] text-blue-600 mt-0.5">Obs: {item.observations}</p>
+                                    )}
+                                    {item.removed && item.removalReason && (
+                                      <p className="text-[10px] text-red-500 mt-0.5">
+                                        Motivo: {item.removalReason}{item.removedBy ? ` · por ${item.removedBy}` : ''}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-col items-end shrink-0">
+                                    {item.discount && (
+                                      <span className="text-[10px] line-through opacity-40 font-mono">
+                                        R$ {item.price.toFixed(2)}
+                                      </span>
+                                    )}
+                                    <span className="font-mono font-bold">
+                                      R$ {(() => {
+                                        let price = item.price;
+                                        if (item.discount) {
+                                          if (item.discountType === 'percentage') price *= (1 - item.discount / 100);
+                                          else price = Math.max(0, price - item.discount);
+                                        }
+                                        return price.toFixed(2);
+                                      })()}
+                                    </span>
+                                  </div>
+                                </div>
                                 {item.discount && (
-                                  <span className="text-[10px] line-through opacity-40 font-mono">
-                                    R$ {item.price.toFixed(2)}
+                                  <span className="text-[8px] text-green-600 font-bold uppercase text-right">
+                                    Desconto: -{item.discountType === 'percentage' ? `${item.discount}%` : `R$ ${item.discount.toFixed(2)}`}
                                   </span>
                                 )}
-                                <span className="font-mono font-bold">
-                                  R$ {(() => {
-                                    let price = item.price;
-                                    if (item.discount) {
-                                      if (item.discountType === 'percentage') price *= (1 - item.discount / 100);
-                                      else price = Math.max(0, price - item.discount);
-                                    }
-                                    return price.toFixed(2);
-                                  })()}
-                                </span>
                               </div>
-                            </div>
-                            {item.discount && (
-                              <span className="text-[8px] text-green-600 font-bold uppercase text-right">
-                                Desconto: -{item.discountType === 'percentage' ? `${item.discount}%` : `R$ ${item.discount.toFixed(2)}`}
-                              </span>
-                            )}
-                          </div>
-                        ))}
+                            );
+                          });
+                        })()}
                       </div>
 
                       <div className="pt-4 border-t border-dashed space-y-1">
