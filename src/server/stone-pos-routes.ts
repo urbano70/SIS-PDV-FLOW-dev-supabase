@@ -1,0 +1,64 @@
+import type { Express, Request, Response } from 'express';
+import { StonePosError, StonePosService, publicStonePosRequest, type StonePosPrepared } from './stone-pos.ts';
+
+export interface StonePosRoutesDeps {
+  authorize(req: Request, res: Response): Promise<{ tenantId: string } | null>;
+  service: StonePosService | null;
+  options(tenantId: string): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; missing: string[] }>;
+  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit' }): Promise<StonePosPrepared>;
+}
+const reference = (value: unknown): value is string => typeof value === 'string' && value.length <= 128 && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value);
+const errorCode = (error: any): string => {
+  if (typeof error?.code === 'string' && /^STONE_[A-Z0-9_]{1,72}$/.test(error.code)) return error.code;
+  const message = typeof error?.message === 'string' ? error.message.toUpperCase() : '';
+  return /^STONE_[A-Z0-9_]{1,72}$/.test(message) ? message : 'STONE_POS_STORAGE_UNAVAILABLE';
+};
+const fail = (res: Response, error: unknown) => {
+  const code = errorCode(error);
+  const status = error instanceof StonePosError ? error.status
+    : /CONFLICT|ACTIVE|ALREADY|UNAVAILABLE|DISABLED/.test(code) && code !== 'STONE_POS_STORAGE_UNAVAILABLE' ? 409 : 503;
+  return res.status(status).json({ error: code });
+};
+
+export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): void {
+  app.get('/api/payments/stone/options', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    try { return res.json(await deps.options(auth.tenantId)); } catch (error) { return fail(res, error); }
+  });
+  app.get('/api/payments/stone/orders/:orderId', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    if (!reference(req.params.orderId)) return res.status(400).json({ error: 'STONE_REFERENCE_INVALID' });
+    try {
+      const request = await deps.service.store.getLatest(auth.tenantId, req.params.orderId);
+      return res.json(request ? publicStonePosRequest(request) : { request: null });
+    } catch (error) { return fail(res, error); }
+  });
+  app.post('/api/payments/stone/orders', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod'].includes(key)) ||
+        !reference(body.orderId) || !reference(body.requestId) ||
+        (body.paymentMethod !== undefined && !['credit', 'debit'].includes(body.paymentMethod))) {
+      return res.status(400).json({ error: 'STONE_POS_INPUT_INVALID' });
+    }
+    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit' };
+    try {
+      // Successful/ambiguous retries remain readable even if the webhook has since closed the sale.
+      const previous = await deps.service.store.getByRequestId(auth.tenantId, input.requestId);
+      if (previous) {
+        if (previous.orderId !== input.orderId || previous.paymentMethod !== input.paymentMethod) {
+          return res.status(409).json({ error: 'STONE_POS_REQUEST_CONFLICT' });
+        }
+        return res.json(publicStonePosRequest(previous));
+      }
+      const prepared = await deps.prepare(auth.tenantId, input);
+      const result = await deps.service.send(prepared);
+      const publicRequest = publicStonePosRequest(result.request);
+      return res.status(publicRequest.state === 'UNKNOWN' ? 202 : result.created ? 201 : 200).json(publicRequest);
+    } catch (error) { return fail(res, error); }
+  });
+}

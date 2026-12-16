@@ -1,0 +1,20 @@
+{
+  "id": "hook_fechaconta_refund_fixture",
+  "type": "Charge.Refunded",
+  "created_at": "2026-12-11T17:05:00Z",
+  "account": { "id": "acc_fixture" },
+  "data": {
+    "id": "ch_fixture",
+    "code": "000123",
+    "amount": 2500,
+    "paid_amount": 2500,
+    "canceled_amount": 2500,
+    "currency": "BRL",
+    "status": "canceled",
+    "payment_method": "credit_card",
+    "canceled_at": "2026-12-11T17:05:00Z",
+    "order": { "id": "or_fixture", "code": "pdv-order-fixture", "closed": true },
+    "last_transaction": { "id": "tran_fixture_refund", "status": "canceled" },
+    "metadata": { "scheme_name": "Visa", "initiator_transaction_key": "pos_fixture" }
+  }
+}

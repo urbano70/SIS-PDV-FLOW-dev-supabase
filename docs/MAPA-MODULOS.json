@@ -33,7 +33,7 @@
     "deploy_performed": false,
     "secrets_or_fixture_values_exposed": false,
     "module_count": 15,
-    "subsection_count": 172,
+    "subsection_count": 174,
     "status_legend": {
       "implementado_no_codigo": "caminho conectado observado no snapshot",
       "dependente_de_configuracao": "requer ambiente/migracao/servico/hardware não verificado",
@@ -46,7 +46,7 @@
       "Manter PDV_TEST_RESET_ON_DEPLOY desabilitado.",
       "Não acoplar seed/reset/fix/force_release_all_tables ao deploy ou atualização.",
       "Não habilitar e-mail fiscal adiado.",
-      "Não afirmar integração Stone.",
+      "Stone: distinguir código do webhook/processamento de autenticação e homologação pendentes; nunca aceitar pagamento não verificado.",
       "Easypanel live, Supabase live, periféricos e integrações externas não foram verificados."
     ],
     "inventory_counts": {
@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.1",
+    "documentation_revision": "1.5-stone-terminal",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -158,6 +158,106 @@
           "Configurar ABACATEPAY_API_KEY, ABACATEPAY_PUBLIC_KEY e ABACATEPAY_WEBHOOK_SECRET (e opcional ABACATEPAY_WEBHOOK_PUBLIC_KEY) no Easypanel",
           "Cadastrar webhook https://fechaconta.app/api/webhooks/abacatepay?webhookSecret=<ABACATEPAY_WEBHOOK_SECRET> no painel da AbacatePay"
         ]
+      },
+      {
+        "date": "2026-12-11",
+        "revision": "1.2-stone",
+        "code_ref": "feat/stone-connect-webhook-20261211",
+        "base_commit": "5b2dccfa8a88006f5349ab7d04de9728a27f4fb5",
+        "affected_ids": [
+          "PAY-09",
+          "PAY-07",
+          "DASH-09",
+          "FISC-03",
+          "SYNC-06"
+        ],
+        "summary": "Pagamento Stone, webhook público auditável, correlação por tentativas, worker e efeitos duráveis; assinatura oficial pendente mantém quarentena.",
+        "validation": "Resultados e limitações em docs/STONE-IMPLANTACAO.md.",
+        "migrations": [
+          "supabase/migrations/20261211_stone_connect_webhook.sql"
+        ],
+        "pending_config": [
+          "Mecanismo oficial de autenticação/assinatura Stone",
+          "Vínculos Account/tenant e Secret Keys somente no servidor",
+          "Homologação e unidade monetária do contrato Stone"
+        ],
+        "pr": 661,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/661"
+      },
+      {
+        "date": "2026-12-11",
+        "revision": "1.3-stone-auth",
+        "code_ref": "fix/stone-webhook-auth-20261211",
+        "base_commit": "afcfd4aba3c9347499703cae0939fd1bbc54aec1",
+        "affected_ids": [
+          "PAY-09",
+          "SYNC-06"
+        ],
+        "summary": "Verificador HTTP Basic server-side preparado para homologação, auditoria não autenticada sem reservar ID legítimo e instruções de configuração. Transporte do Dashboard ainda exige confirmação.",
+        "validation": "Core/API/HTTP/pedido e persistência aprovados; build completo e backend final aprovados. TypeScript: 32 diagnósticos legados, zero novos, saída 2; lint não limpo. Nenhuma operação real.",
+        "migrations": [],
+        "pending_config": [
+          "STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD no Easypanel, iguais ao Dashboard",
+          "Confirmação de entrega HTTP Basic em homologação",
+          "Vínculos Account/tenant e Secret Keys do ambiente correto",
+          "Homologação de pagamentos/POS e unidade monetária"
+        ],
+        "pr": 662,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662",
+        "code_commit": "17ce852"
+      },
+      {
+        "date": "2026-12-12",
+        "revision": "1.4-stone-pos",
+        "code_ref": "feat/stone-pos-sale-link-20261212",
+        "base_commit": "fcee13310ec802b12106950118cb35f965582068",
+        "affected_ids": [
+          "PAY-09",
+          "PAY-01",
+          "PAY-07",
+          "DASH-09",
+          "SYNC-06"
+        ],
+        "summary": "Envio privado da venda ao POS, reserva durável antes da rede, vínculo or_ automático e recuperação restrita de webhook antecipado; painel listado/direto e resultado desconhecido sem reenvio.",
+        "validation": "POS/API/HTTP/UI/auth e regressões aprovados; 11 cenários SQL e fluxo SQL+serviço+worker aprovados em banco descartável. Build aprovado. TypeScript baseline32/atual32, zero novos, exit2 legado. Migração focal aplicada pelo conector Supabase, RLS/triggers/permissões conferidos; nenhuma operação financeira real.",
+        "migrations": [
+          "supabase/migrations/20261212_stone_pos_orders.sql"
+        ],
+        "pending_config": [
+          "STONE_SERVICE_REFERER_NAME somente no backend",
+          "Serial do terminal e modo em Configurações → Operação → Pagamento Stone",
+          "Account/chave de produção destinada ao roteiro físico e transporte autenticado originado pela Stone",
+          "Homologação de pagamento integral, valor/unidade, estorno, fiscal e fechamento no terminal"
+        ],
+        "migration_applied": "stone_pos_orders_20261212, 2026-12-12T13:34Z; sem RPC financeira invocada",
+        "pr": 663,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663",
+        "code_commit": "453c8f6f5fd4f240db483e144fa10292535e6c0e"
+      },
+      {
+        "date": "2026-12-16",
+        "revision": "1.5-stone-terminal",
+        "code_ref": "claude/stone-pos-terminal-api",
+        "base_commit": "6208c39",
+        "affected_ids": [
+          "PAY-10",
+          "PAY-07",
+          "CUST-08"
+        ],
+        "summary": "API REST do APK FechaConta POS: login por perfil (garçom/entregador) com PIN único, salão, cardápio, lançamento com preço do servidor e requestId idempotente, pagamento total/parcial por Deeplink com resultado idempotente, perfil entregador sobre delivery_orders e alertas por polling. Corrige createPaymentAttempt inexistente. Handlers de socket do app garçom inalterados.",
+        "validation": "test-stone-terminal-routes e test-stone-terminal-payments-sql (7 cenários PGlite) aprovados; regressões order-command, stone-api/core/http/order/pos/pos-flow/pos-store-sql aprovadas; test-waiter-auth falha igual na base (legado). TypeScript baseline 33, atual 32, zero novos, saída 2 legado. npm run build aprovado. Nenhuma operação real.",
+        "migrations": [
+          "supabase/migrations/20261216_stone_terminal_pos_payments.sql"
+        ],
+        "pending_config": [
+          "Aplicar a migração somente após aprovação do merge",
+          "PIN único de 4 dígitos para garçons e entregadores",
+          "Schema do fechaconta-delivery no mesmo Supabase",
+          "Homologação Stone do APK (Deeplink, impressão da conferência)"
+        ],
+        "pr": 673,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/673",
+        "code_commit": "67f5d81"
       }
     ]
   },
@@ -3189,7 +3289,7 @@
             "Aguardar ACK/durabilidade antes de toast de sucesso quando a ação muda dados.",
             "Atualizar os consumidores do provider ao mudar init_data/update_* shapes."
           ],
-          "technical_spec_markdown": "**Finalidade de negócio.** Ajustar funcionamento do estabelecimento e integrações opcionais que o painel apresenta como flags de tenant.\n\n**Entrada UI.** Configurações → Operação → “Funcionamento”: modo pizzaria, tempos amarelo/laranja/vermelho, inatividade, modo alerta, KDS, “Garçom pode pagar”, “Garçom pode cancelar item”, `TesteDeForgo` e card “Pagamento via InfiniteTap” [src/components/Dashboard.tsx:L7426-L7556][src/components/Dashboard.tsx:L7558-L7603].\n\n**Fluxo.** Toggles chamam `updatePizzeriaConfig` via provider/socket `update_pizzaria_config`. Tempos ficam locais até “Salvar Alertas”, que envia `yellowMinutes`, `orangeMinutes`, `redMinutes`, `inactivityMinutes`; `getPizzeriaTableColor` deriva cor por item pendente, timestamp e turno [src/components/Dashboard.tsx:L1493-L1539]. KDS pode gerar `kdsScanToken` com `crypto.randomUUID()` ao ativar e expõe link `/app/kitchen` e QR de `/kds-scan?token=...` [src/components/Dashboard.tsx:L7490-L7522].\n\n**Dados/regras.** Flags observadas: `enabled`, `alertModeEnabled`, `kdsEnabled`, `kdsScanToken`, `waiterCanPay`, `waiterCanCancelItem`, `infiniteTapEnabled`, `infiniteTapHandle`, `infiniteTapDocument`, `cashRegisters` e limites. O default do provider mantém `kdsEnabled`, `parquinhoEnabled`, InfiniteTap e outros desligados [src/components/FirebaseProvider.tsx:L58-L72].\n\n**InfiniteTap.** O código oferece toggle e campos de handle/documento salvos automaticamente no blur [src/components/Dashboard.tsx:L7558-L7603]. Isso é capacidade/configuração de InfinitePay no cliente; não é evidência de Stone e não autoriza afirmar integração de pagamento existente, transação ou liquidação.\n\n**Alertas e efeitos.** `alert:item_exceeded`, `alert:table_idle` e `alert:ack` aparecem na coordenação de alertas [src/components/Dashboard.tsx:L3107-L3166]; `waiter_called` e `stock_low_alert` são entradas reais [src/components/Dashboard.tsx:L1184-L1227].\n\n**Falhas/recuperação.** KDS depende de configuração, token e rota; status visual não comprova que KDS esteja online. Se `update_pizzaria_config` falhar, o provider mostra erro e o broadcast authoritative deve prevalecer. Não gerar novo token em cada render; o código só gera ao habilitar sem token.\n\n**Dependências/impactos.** KDS, alertas, WaiterTerminal, pedidos, caixa, Parquinho e pagamentos. Alterar `waiterCanPay`/`waiterCanCancelItem` muda autorização operacional em domínio vizinho; alterar `enabled` muda o cardápio exibido e a montagem de pizzas.\n\n**Testes/aceitação.** Flag default desligada, ativação persistente, tempos respeitando turno/clock offset, KDS token estável, modo de garçom respeitando flags, InfiniteTap sem alegação de pagamento e falha de Socket.IO sem estado falso.",
+          "technical_spec_markdown": "**Finalidade de negócio.** Ajustar funcionamento do estabelecimento e integrações opcionais que o painel apresenta como flags de tenant.\n\n**Entrada UI.** Configurações → Operação → “Funcionamento”: modo pizzaria, tempos amarelo/laranja/vermelho, inatividade, modo alerta, KDS, “Garçom pode pagar”, “Garçom pode cancelar item”, `TesteDeForgo` e card “Pagamento via InfiniteTap” [src/components/Dashboard.tsx:L7426-L7556][src/components/Dashboard.tsx:L7558-L7603].\n\n**Fluxo.** Toggles chamam `updatePizzeriaConfig` via provider/socket `update_pizzaria_config`. Tempos ficam locais até “Salvar Alertas”, que envia `yellowMinutes`, `orangeMinutes`, `redMinutes`, `inactivityMinutes`; `getPizzeriaTableColor` deriva cor por item pendente, timestamp e turno [src/components/Dashboard.tsx:L1493-L1539]. KDS pode gerar `kdsScanToken` com `crypto.randomUUID()` ao ativar e expõe link `/app/kitchen` e QR de `/kds-scan?token=...` [src/components/Dashboard.tsx:L7490-L7522].\n\n**Dados/regras.** Flags observadas: `enabled`, `alertModeEnabled`, `kdsEnabled`, `kdsScanToken`, `waiterCanPay`, `waiterCanCancelItem`, `infiniteTapEnabled`, `infiniteTapHandle`, `infiniteTapDocument`, `cashRegisters` e limites. O default do provider mantém `kdsEnabled`, `parquinhoEnabled`, InfiniteTap e outros desligados [src/components/FirebaseProvider.tsx:L58-L72].\n\n**InfiniteTap.** O código oferece toggle e campos de handle/documento salvos automaticamente no blur [src/components/Dashboard.tsx:L7558-L7603]. Isso é capacidade/configuração de InfinitePay no cliente; não é evidência de Stone e não autoriza afirmar integração de pagamento existente, transação ou liquidação.\n\n**Alertas e efeitos.** `alert:item_exceeded`, `alert:table_idle` e `alert:ack` aparecem na coordenação de alertas [src/components/Dashboard.tsx:L3107-L3166]; `waiter_called` e `stock_low_alert` são entradas reais [src/components/Dashboard.tsx:L1184-L1227].\n\n**Falhas/recuperação.** KDS depende de configuração, token e rota; status visual não comprova que KDS esteja online. Se `update_pizzaria_config` falhar, o provider mostra erro e o broadcast authoritative deve prevalecer. Não gerar novo token em cada render; o código só gera ao habilitar sem token.\n\n**Dependências/impactos.** KDS, alertas, WaiterTerminal, pedidos, caixa, Parquinho e pagamentos. Alterar `waiterCanPay`/`waiterCanCancelItem` muda autorização operacional em domínio vizinho; alterar `enabled` muda o cardápio exibido e a montagem de pizzas.\n\n**Testes/aceitação.** Flag default desligada, ativação persistente, tempos respeitando turno/clock offset, KDS token estável, modo de garçom respeitando flags, InfiniteTap sem alegação de pagamento e falha de Socket.IO sem estado falso. Adicionado Pagamento Stone (stoneConnectEnabled), sem campos de segredo; configuração e homologação server-side pendentes.",
           "local_evidence": [
             "src/components/Dashboard.tsx:L7426-L7556",
             "src/components/Dashboard.tsx:L7558-L7603",
@@ -13196,7 +13296,7 @@
             "Não habilitar XML-email/fiscal adiado.",
             "Aplicar/confirmar migrations/RLS/SEFAZ/certificado antes de afirmar operação."
           ],
-          "technical_spec_markdown": "**Finalidade de negócio.** Emitir NFC-e depois de um pagamento durável, manualmente após confirmação, automaticamente por método de pagamento ou sempre, preservando a operação de pagamento mesmo se a emissão falhar.\n\n**UI/fluxo de pagamento.** `Dashboard.tsx:2892–2964` usa `runOrderCommand({event:'pay_items'})`; somente após `ack.ok` (`2923–2934`) calcula total, desconto e valor parcial (`2936–2955`). `emissaoNfce` controla: `apos_confirmacao` abre o diálogo; `automatico_cartao_pix` emite automaticamente para PIX/cartões e abre diálogo para dinheiro; `automatico_sempre` emite para todos (`2956–2963`). Essa ordem é uma invariante de preservação: pagamento não deve depender do sucesso da SEFAZ.\n\n**Dialog pós-pagamento.** `nfcePostPayment` permite recusar, emitir NFC-e ou abrir NF-e (`Dashboard.tsx:12432–12534`). Pode editar valor se `permitirEdicaoValorNfce`, informar CPF e aplicar `itemConsolidado`; o clique chama `emitirNfceAuto` (`12459–12528`). O total parcial usa o valor efetivamente pago; o endpoint recebe `asyncMode` quando habilitado (`Dashboard.tsx:2669–2704`).\n\n**Rota/handler.** `POST /api/fiscal/nfce/:orderId` (`server.ts:4934–4948`) valida owner/tenant, config, certificado, pedido e duplicata (`4978–4990`), reserva/sincroniza número, remove itens removidos, aplica `valorOverride`/fator de escala, consolida em um item quando solicitado e cria `IntencaoFiscal` modelo 65 `tpEmis='1'` (`4993–5099`). Persistência e autorização normal são `fiscal_notes` + `autorizarNFCe` (`5158–5211`).\n\n**Modo assíncrono.** Com `asyncMode`, grava uma linha `PENDENTE_TRANSMISSAO`, retorna imediatamente `{status:'PENDENTE_TRANSMISSAO', intencaoId}`, e transmite em IIFE; sucesso/erro atualiza a linha e emite `fiscal_note_emitted` (`server.ts:5101–5155`). No modo síncrono, a resposta JSON traz resultado, `intencaoId`, `urlDanfe` e metadado de pagamento (`5193–5200`).\n\n**Retorno/eventos.** O cliente mostra toast, atualiza `fiscalNotes`, chama `autoPrintNfce` quando autorizado e remove pendência quando rejeitado (`Dashboard.tsx:2508–2530`, `2663–2704`). O socket `fiscal_note_emitted` inclui `orderId`, `status`, `chaveAcesso`, QR, protocolo, cStat, xMotivo e URL DANFE; a sala é `tenant:<tenantId>` (`server.ts:5137–5152`, `5195–5200`). Conflito 409 diferencia transmissão pendente de nota já emitida (`Dashboard.tsx:2678–2685`).\n\n**Dados/regras.** A NFC-e grava `fiscal_notes` com `tenant_id`, `order_id`, modelo 65, série, ambiente, total, hash, intenção, chave, QR, protocolo, `cstat`, `xmotivo`, `xml_assinado`, `xml_proc_nfe`, `autorizado_em`. Pagamento é mapeado por `T_PAG`; valores usam descontos do pedido no caminho pós-pagamento, mas o handler normal usa sua própria construção de itens — alteração de cálculo deve ser analisada junto com `Dashboard.tsx` e `server.ts`. Pedido sem itens retorna 400.\n\n**Falhas/recuperação/extensão.** Falha de emissão não desfaz o ACK do pagamento; fica registrada como rejeitada ou pendente. Alterar emissão assíncrona impacta UX, evento socket, reconciliação e impressão. Cuidado: o cliente usa `fetch` simples no endpoint normal em `emitirNfceAuto`, enquanto `adminFetch` é a política segura de APIs privadas; qualquer alteração deve padronizar autenticação sem abrir bypass. **Não verificado em execução.**",
+          "technical_spec_markdown": "**Finalidade de negócio.** Emitir NFC-e depois de um pagamento durável, manualmente após confirmação, automaticamente por método de pagamento ou sempre, preservando a operação de pagamento mesmo se a emissão falhar.\n\n**UI/fluxo de pagamento.** `Dashboard.tsx:2892–2964` usa `runOrderCommand({event:'pay_items'})`; somente após `ack.ok` (`2923–2934`) calcula total, desconto e valor parcial (`2936–2955`). `emissaoNfce` controla: `apos_confirmacao` abre o diálogo; `automatico_cartao_pix` emite automaticamente para PIX/cartões e abre diálogo para dinheiro; `automatico_sempre` emite para todos (`2956–2963`). Essa ordem é uma invariante de preservação: pagamento não deve depender do sucesso da SEFAZ.\n\n**Dialog pós-pagamento.** `nfcePostPayment` permite recusar, emitir NFC-e ou abrir NF-e (`Dashboard.tsx:12432–12534`). Pode editar valor se `permitirEdicaoValorNfce`, informar CPF e aplicar `itemConsolidado`; o clique chama `emitirNfceAuto` (`12459–12528`). O total parcial usa o valor efetivamente pago; o endpoint recebe `asyncMode` quando habilitado (`Dashboard.tsx:2669–2704`).\n\n**Rota/handler.** `POST /api/fiscal/nfce/:orderId` (`server.ts:4934–4948`) valida owner/tenant, config, certificado, pedido e duplicata (`4978–4990`), reserva/sincroniza número, remove itens removidos, aplica `valorOverride`/fator de escala, consolida em um item quando solicitado e cria `IntencaoFiscal` modelo 65 `tpEmis='1'` (`4993–5099`). Persistência e autorização normal são `fiscal_notes` + `autorizarNFCe` (`5158–5211`).\n\n**Modo assíncrono.** Com `asyncMode`, grava uma linha `PENDENTE_TRANSMISSAO`, retorna imediatamente `{status:'PENDENTE_TRANSMISSAO', intencaoId}`, e transmite em IIFE; sucesso/erro atualiza a linha e emite `fiscal_note_emitted` (`server.ts:5101–5155`). No modo síncrono, a resposta JSON traz resultado, `intencaoId`, `urlDanfe` e metadado de pagamento (`5193–5200`).\n\n**Retorno/eventos.** O cliente mostra toast, atualiza `fiscalNotes`, chama `autoPrintNfce` quando autorizado e remove pendência quando rejeitado (`Dashboard.tsx:2508–2530`, `2663–2704`). O socket `fiscal_note_emitted` inclui `orderId`, `status`, `chaveAcesso`, QR, protocolo, cStat, xMotivo e URL DANFE; a sala é `tenant:<tenantId>` (`server.ts:5137–5152`, `5195–5200`). Conflito 409 diferencia transmissão pendente de nota já emitida (`Dashboard.tsx:2678–2685`).\n\n**Dados/regras.** A NFC-e grava `fiscal_notes` com `tenant_id`, `order_id`, modelo 65, série, ambiente, total, hash, intenção, chave, QR, protocolo, `cstat`, `xmotivo`, `xml_assinado`, `xml_proc_nfe`, `autorizado_em`. Pagamento é mapeado por `T_PAG`; valores usam descontos do pedido no caminho pós-pagamento, mas o handler normal usa sua própria construção de itens — alteração de cálculo deve ser analisada junto com `Dashboard.tsx` e `server.ts`. Pedido sem itens retorna 400.\n\n**Falhas/recuperação/extensão.** Falha de emissão não desfaz o ACK do pagamento; fica registrada como rejeitada ou pendente. Alterar emissão assíncrona impacta UX, evento socket, reconciliação e impressão. Cuidado: o cliente usa `fetch` simples no endpoint normal em `emitirNfceAuto`, enquanto `adminFetch` é a política segura de APIs privadas; qualquer alteração deve padronizar autenticação sem abrir bypass. **Não verificado em execução.** Serviço issueNfceForOrder reutilizado por Stone; autorização HTTP preservada e reserva ativa única por pedido/modelo65.",
           "local_evidence": [],
           "domain_fields_inherited": true
         },
@@ -17015,6 +17115,343 @@
           "domain_fields_inherited": [
             "PAY"
           ]
+        },
+        {
+          "id": "PAY-09",
+          "name": "Pagamento Stone Connect, envio POS, inbox e efeitos idempotentes",
+          "status": "implementado_no_codigo_dependente_de_configuracao",
+          "scope_note": "Receptor dos PRs #661/#662 e envio POS na revisão feat/stone-pos-sale-link-20261212. Código depende de configuração e homologação; não houve pedido/pagamento real. PR #663; commit funcional 453c8f6.",
+          "ui_entrypoints": [
+            "Configurações → Operação → Pagamento Stone",
+            "src/components/Dashboard.tsx",
+            "Dashboard → pagamento da venda → painel Stone"
+          ],
+          "code_locations": [
+            {
+              "path": "src/server/stone-routes.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão de autenticação 11/12/2026, preservação de Authorization duplicado",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/fix/stone-webhook-auth-20261211/src/server/stone-routes.ts"
+            },
+            {
+              "path": "src/server/stone-core.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-core.ts"
+            },
+            {
+              "path": "src/server/stone-store.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-store.ts"
+            },
+            {
+              "path": "src/server/stone-order.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-order.ts"
+            },
+            {
+              "path": "src/server/stone-api.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-api.ts"
+            },
+            {
+              "path": "src/server/stone-config.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-config.ts"
+            },
+            {
+              "path": "server.ts",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Revisão POS 12/12/2026; preserva webhook/autenticação existentes",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/server.ts"
+            },
+            {
+              "path": "supabase/migrations/20261211_stone_connect_webhook.sql",
+              "symbol": "Stone Connect integration",
+              "lines": null,
+              "note": "Implementação 11/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-connect-webhook-20261211/supabase/migrations/20261211_stone_connect_webhook.sql"
+            },
+            {
+              "path": "src/server/stone-pos.ts",
+              "symbol": "StonePosService",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-pos.ts"
+            },
+            {
+              "path": "src/server/stone-pos-routes.ts",
+              "symbol": "registerStonePosRoutes",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-pos-routes.ts"
+            },
+            {
+              "path": "src/server/stone-pos-store.ts",
+              "symbol": "SupabaseStonePosStore",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/server/stone-pos-store.ts"
+            },
+            {
+              "path": "src/components/StonePaymentPanel.tsx",
+              "symbol": "StonePaymentPanel",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/components/StonePaymentPanel.tsx"
+            },
+            {
+              "path": "src/lib/stone-pos-client.ts",
+              "symbol": "createStonePosOrder",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/src/lib/stone-pos-client.ts"
+            },
+            {
+              "path": "supabase/migrations/20261212_stone_pos_orders.sql",
+              "symbol": "stone_pos_reserve / stone_pos_finish",
+              "lines": null,
+              "note": "Criação POS com vínculo durável, 12/12/2026",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/feat/stone-pos-sale-link-20261212/supabase/migrations/20261212_stone_pos_orders.sql"
+            }
+          ],
+          "symbols": [
+            "registerStoneWebhook",
+            "parseStoneWebhook",
+            "runStoneWorkerOnce",
+            "verifyStoneWebhook",
+            "issueNfceForOrder",
+            "commitCriticalOrderState",
+            "StonePosService",
+            "registerStonePosRoutes",
+            "SupabaseStonePosStore",
+            "resolveStonePosConfig",
+            "createStonePosOrder",
+            "getStoneOrderBalanceCents",
+            "StonePaymentPanel"
+          ],
+          "data_entities": [
+            "payment_attempts",
+            "stone_webhook_inbox",
+            "stone_payment_effects",
+            "stone_fiscal_effects",
+            "orders",
+            "tables",
+            "comandas",
+            "fiscal_notes",
+            "stone_pos_requests"
+          ],
+          "api_or_events": [
+            "POST /api/webhooks/stone",
+            "POST /api/payments/stone/attempts",
+            "charge.paid",
+            "charge.refunded",
+            "update_orders",
+            "update_tables",
+            "update_comandas",
+            "stone_payment_updated",
+            "fiscal_note_emitted",
+            "GET /api/payments/stone/options",
+            "POST /api/payments/stone/orders",
+            "GET /api/payments/stone/orders/:orderId"
+          ],
+          "dependencies": [
+            "Supabase service_role e migração aditiva",
+            "Account Stone vinculada ao tenant por configuração server-side",
+            "Configuração fiscal/certificado A1",
+            "Secret Key server-side para fechar pedidos",
+            "STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD somente no servidor",
+            "Confirmação do transporte HTTP Basic do Dashboard em homologação",
+            "STONE_SERVICE_REFERER_NAME no backend",
+            "Serial/mode persistidos por tenant e caixa aberto",
+            "Account/chave de produção para homologação física; sandbox não alcança POS"
+          ],
+          "tests": [
+            "server-tests/test-stone-core.cjs",
+            "server-tests/test-stone-http.cjs",
+            "server-tests/test-stone-order.cjs",
+            "server-tests/test-stone-api.cjs",
+            "server-tests/test-order-command.cjs",
+            "server-tests/test-stone-pos.cjs",
+            "server-tests/test-stone-pos-store-sql.mjs",
+            "scripts/test-stone-pos-ui.cjs",
+            "server-tests/test-stone-pos-flow.mjs"
+          ],
+          "test_status": "Validação local da revisão em docs/STONE-IMPLANTACAO.md; pagamento, fiscal, hardware e entrega Stone reais não executados.",
+          "change_guardrails": [
+            "Não processar webhook sem autenticação oficial verificada.",
+            "Não confiar em tenant ou valor enviado pelo frontend.",
+            "Não duplicar pagamento, baixa, NFC-e nem fechamento externo em retry/restart.",
+            "Preservar pagamentos e mesa após refund; reabertura/cancelamento fiscal são ações separadas.",
+            "Não reativar limpeza nem envio de e-mail fiscal.",
+            "Reservar antes da rede e não repetir POST externo com resultado desconhecido.",
+            "Criação de order não confirma pagamento; uma charge integral por pedido nesta revisão.",
+            "Preservar PAID/REFUNDED em respostas tardias e recuperar só eventos verified sem conflitos por Account/order."
+          ],
+          "technical_spec_markdown": "Pagamento Stone em Configurações → Operação usa somente stoneConnectEnabled, padrão false. POST /api/webhooks/stone é público, registrado antes de express.json, com limite de 256 KiB e auditoria bruta em tabela restrita ao service_role. Somente após inserção durável há ACK; JSON inválido recebe 400 após registro, armazenamento indisponível recebe 503. O inbox deduplica o ID externo, detecta conteúdo divergente e mantém status/erro/timestamps. O worker usa claims duráveis e leases. Correlaciona STONE_CONNECT por conta e cobrança/pedido/referência previamente registrados, nunca por tenant declarado no webhook. POST /api/payments/stone/attempts exige Supabase Auth, resolve tenant no servidor, confere vínculo da Account configurado por ambiente e calcula o saldo da venda. Paid/Refunded preservam paymentLog e o histórico; baixa por commitCriticalOrderState/expectedCurrentOrder, com broadcast somente após commit. Efeitos fiscais e fechamento têm guardas duráveis: não há retry cego de resultado ambíguo. A NFC-e reutiliza issueNfceForOrder e a rota HTTP mantém requireAdminHttp; índice parcial impede duas reservas ativas do mesmo pedido/modelo65. Fechamento segue PATCH https://api.pagar.me/core/v5/orders/{id}/closed, status paid, autenticação Basic server-side. verifyStoneWebhook prepara HTTP Basic com STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD, header único, Base64 estrito e comparação em tempo constante. Sem configuração ou credenciais válidas, eventos permanecem em quarentena, sem pagamentos/baixa/notas. O transporte do Dashboard exige confirmação em homologação; não há assinatura/HMAC inventado. Auditorias não autenticadas usam unverified:<sha256>, preservando o ID original no payload e impedindo bloqueio do ID legítimo. STONE_SECRET_KEY não habilita a autenticação do webhook. Implementação real do processamento está coberta por verificador injetado nos testes; configuração, confirmação do transporte e homologação permanecem pendentes. Stone exige Supabase nesta entrega; modo DATABASE_URL falha fechado na integração, sem mudar vendas PostgreSQL existentes. PDV_TEST_RESET_ON_DEPLOY continua desabilitado; envio fiscal por e-mail segue adiado. Revisão 12/12/2026: configuração acrescenta stoneTerminalSerial e stoneOrderMode, listed por padrão. Rotas privadas POS usam requireAdminHttp e saldo persistido, caixa aberto e Account do tenant. Reserva SQL precede POST externo; or_ é salvo e o webhook registra ch_. Estado de criação SENDING/AWAITING_PAYMENT/UNKNOWN/FAILED separado do financeiro. Resultado ambíguo bloqueia outra criação. Painel não confirma pagamento manual, consulta somente backend local com limite de tempo e não reexecuta POST ao remontar. Recuperação de webhook antecipado exige verified e vínculo exato sem conflitos. Configuração e roteiro físico permanecem pendentes; nenhum dado operacional foi removido.",
+          "local_evidence": [
+            "src/server/stone-routes.ts",
+            "src/server/stone-core.ts",
+            "src/server/stone-store.ts",
+            "src/server/stone-order.ts",
+            "src/server/stone-api.ts",
+            "src/server/stone-config.ts",
+            "server.ts",
+            "supabase/migrations/20261211_stone_connect_webhook.sql",
+            "src/server/stone-pos.ts",
+            "src/server/stone-pos-routes.ts",
+            "src/server/stone-pos-store.ts",
+            "src/components/StonePaymentPanel.tsx",
+            "src/lib/stone-pos-client.ts",
+            "supabase/migrations/20261212_stone_pos_orders.sql"
+          ],
+          "domain_fields_inherited": true
+        },
+        {
+          "id": "PAY-10",
+          "name": "Terminal Stone POS (APK FechaConta POS: garçom e entregador)",
+          "status": "implementado_no_codigo_dependente_de_configuracao",
+          "scope_note": "Branch claude/stone-pos-terminal-api, base 6208c39. API REST do APK br.com.fechaconta.pos (repositório fechaconta-pos-garcom). Sem terminal físico, pagamento real ou homologação Stone; migração pendente até aprovação do merge.",
+          "ui_entrypoints": [
+            "APK FechaConta POS (Sunmi P2-B) → login por perfil Garçom/Entregador",
+            "Dashboard → QR de ativação do terminal Stone"
+          ],
+          "code_locations": [
+            {
+              "path": "src/server/stone-terminal-routes.ts",
+              "symbol": "registerStoneTerminalRoutes",
+              "lines": null,
+              "note": "Rotas /api/stone-terminals/*; porta StoneTerminalCommandPort",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-routes.ts"
+            },
+            {
+              "path": "src/server/stone-terminal-domain.ts",
+              "symbol": "stageTerminalOrder / stageTerminalPayment",
+              "lines": null,
+              "note": "Regras puras de cardápio, preço, lançamento, salão, pagamento e alertas",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-domain.ts"
+            },
+            {
+              "path": "src/server/stone-terminal-delivery.ts",
+              "symbol": "SupabaseStoneTerminalDelivery",
+              "lines": null,
+              "note": "Perfil entregador sobre delivery_riders/delivery_orders",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-delivery.ts"
+            },
+            {
+              "path": "src/server/stone-terminal-store.ts",
+              "symbol": "StoneTerminalStore",
+              "lines": null,
+              "note": "Sessões e tentativas STONE_POS_APP em payment_attempts",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-store.ts"
+            },
+            {
+              "path": "server.ts",
+              "symbol": "stoneTerminalCommands / recordWaiterCall",
+              "lines": null,
+              "note": "Liga fila por tenant, commit crítico, broadcasts, impressão por setor e chamados de garçom",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/server.ts"
+            },
+            {
+              "path": "supabase/migrations/20261216_stone_terminal_pos_payments.sql",
+              "symbol": "uq_stone_pos_app_attempt_*",
+              "lines": null,
+              "note": "Índices parciais aditivos STONE_POS_APP",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/supabase/migrations/20261216_stone_terminal_pos_payments.sql"
+            }
+          ],
+          "symbols": [
+            "registerStoneTerminalRoutes",
+            "StoneTerminalCommandPort",
+            "priceTerminalItems",
+            "stageTerminalOrder",
+            "stageTerminalPayment",
+            "salonEntityDetail",
+            "terminalMenu",
+            "terminalAlerts",
+            "SupabaseStoneTerminalDelivery",
+            "verifyRiderPin",
+            "createPaymentAttempt",
+            "recordPaymentAttemptResult",
+            "withTenantCommand",
+            "commitCriticalOrderState"
+          ],
+          "data_entities": [
+            "payment_attempts",
+            "stone_terminals",
+            "stone_terminal_sessions",
+            "stone_terminal_user_sessions",
+            "orders",
+            "tables",
+            "comandas",
+            "waiters",
+            "delivery_riders",
+            "delivery_orders"
+          ],
+          "api_or_events": [
+            "POST /api/stone-terminals/login",
+            "GET /api/stone-terminals/tables",
+            "GET /api/stone-terminals/commands",
+            "GET /api/stone-terminals/tables/:id",
+            "GET /api/stone-terminals/commands/:id",
+            "GET /api/stone-terminals/menu",
+            "GET /api/stone-terminals/alerts",
+            "POST /api/stone-terminals/orders",
+            "GET /api/stone-terminals/deliveries",
+            "POST /api/stone-terminals/payment-attempts",
+            "GET /api/stone-terminals/payment-attempts/:id",
+            "POST /api/stone-terminals/payment-attempts/:id/abandon",
+            "POST /api/stone-terminals/payment-attempts/:id/result",
+            "update_orders",
+            "update_tables",
+            "update_comandas",
+            "kitchen_new_order",
+            "kitchen_print_order"
+          ],
+          "dependencies": [
+            "Migração 20261216_stone_terminal_pos_payments.sql aplicada após o merge",
+            "PIN de 4 dígitos único no cadastro de garçons",
+            "Schema do fechaconta-delivery no mesmo Supabase para o perfil entregador",
+            "PIN único entre entregadores (riders.ts ainda aceita duplicados)",
+            "Homologação Stone do APK (Deeplink e impressão)"
+          ],
+          "tests": [
+            "server-tests/test-stone-terminal-routes.cjs",
+            "server-tests/test-stone-terminal-payments-sql.mjs"
+          ],
+          "test_status": "Aprovados localmente em 16/12/2026 (rotas em memória; SQL em PGlite descartável). Terminal físico, Deeplink real, impressão e homologação não executados.",
+          "change_guardrails": [
+            "Não alterar os handlers de socket new_order/pay_items para atender o terminal.",
+            "Preço e valor sempre do servidor; nunca do APK.",
+            "Commit crítico com expectedCurrentOrder antes de aplicar em memória e transmitir.",
+            "Resultado de pagamento gravado uma vez; mesmo ATK não quita duas tentativas.",
+            "requestId do paymentLog = stone-pos:<attemptId>.",
+            "Não emitir NFC-e pela rota do terminal.",
+            "Login sempre restrito ao cadastro do perfil escolhido; PIN ambíguo é recusado."
+          ],
+          "technical_spec_markdown": "**Estado:** implementado no código e dependente de configuração. Testes locais aprovados (rotas com estado em memória e SQL em PGlite descartável); sem terminal físico, sem pagamento real e sem homologação Stone. A migração `20261216_stone_terminal_pos_payments.sql` só deve ser aplicada após aprovação do merge.\n\n**Finalidade de negócio.** O APK nativo `br.com.fechaconta.pos` (repositório `fechaconta-pos-garcom`, Sunmi P2-B) usa a maquininha Stone como terminal do garçom e do entregador. O garçom vê mesas e comandas, lança itens e recebe pagamentos (total ou parcial por valor). O entregador cobra, no cartão, as entregas atribuídas a ele. O APK fala somente HTTPS com `https://api.fechaconta.app`; o pagamento usa o Deeplink Stone `payment-app://pay`.\n\n**Login por perfil.** O operador escolhe Garçom ou Entregador e digita o PIN de 4 dígitos. `POST /api/stone-terminals/login` recebe `{pin, role}` (`role` padrão `waiter`). Garçom: busca somente no cadastro de garçons aprovados. Entregador: busca somente em `delivery_riders` ativos (hash `scrypt$salt$hex`, mesmo formato do fechaconta-delivery). PIN repetido no mesmo cadastro devolve 409 `STONE_TERMINAL_PIN_AMBIGUOUS` com mensagem para o gerente corrigir; PIN inexistente devolve 401 com mensagem do perfil.\n\n**Rotas (todas sob `/api/stone-terminals`, sessão de terminal + sessão de usuário Bearer).**\n\n- Garçom: `GET tables`, `GET commands`, `GET tables/:id`, `GET commands/:id` (detalhe completo com itens, pagamentos, totais, `canAddItems`, `canPay`; serve também para a conferência de mesa impressa no terminal), `GET work-items`, `GET work-items/:orderId` (legado), `GET menu` (categorias, itens, adicionais, tamanhos, sabores e bordas), `GET alerts?since=` (polling de chamados de garçom e pedidos de conta), `POST orders`.\n- Entregador: `GET deliveries` (entregas `card_delivery` do próprio entregador, ativas e a cobrar).\n- Ambos: `POST payment-attempts`, `GET payment-attempts/:id`, `POST payment-attempts/:id/abandon`, `POST payment-attempts/:id/result`.\n\n**Lançamento (`POST orders`).** Corpo `{kind: 'table'|'command', targetId, items: [{menuItemId, quantity, adicionais[], observations}], observations, requestId}`. O preço vem do cardápio do servidor (item + adicionais, linha = unitário × quantidade); preço enviado pelo terminal é ignorado. Pizza com escolha de sabores responde 422 (fora do escopo da v1). Regras iguais ao `new_order`: caixa aberto, garçom ativo, segue mesas vinculadas, `aguardando_baixa` bloqueia, mesa ocupada recebe append, senão cria pedido `ddmmyyyy` + contador. IDs dos itens são `pos-<requestId>-<n>`: reenviar o mesmo `requestId` devolve 200 `alreadyApplied` sem duplicar. Executa em `withTenantCommand`, faz `commitCriticalOrderState` com `expectedCurrentOrder` **antes** de aplicar em memória e transmitir `update_*`; depois emite `kitchen_new_order` e `kitchen_print_order` (mesma impressão por setor configurada no Dashboard), baixa estoque e ativa a sessão do cliente da mesa.\n\n**Pagamento.** `POST payment-attempts` cria a tentativa com provider `STONE_POS_APP` em `payment_attempts`, isolada de `STONE_CONNECT`. O valor vem do servidor: saldo da conta (ou valor parcial ≤ saldo) para o garçom; total de `delivery_orders.total` para o entregador. Chave de idempotência repetida devolve a mesma tentativa; com dados diferentes, 409. Outra tentativa aberta há menos de 15 minutos para a mesma conta devolve 409 `STONE_PAYMENT_ATTEMPT_PENDING`. `POST result` grava uma única vez (update condicional `status = 'CREATED'`) o código, ATK, ITK, autorização, bandeira e parcelas; o mesmo ATK não quita duas tentativas. Aprovado no salão: entrada `paymentLog` tipo `partial` com `requestId = stone-pos:<attemptId>` (idempotente), regra `waiterCanPayAndClose` igual ao `pay_items` (`finalizada` libera a mesa; senão `aguardando_baixa`), auditoria e broadcast após commit. Aprovado na entrega: `delivery_orders.payment_status = 'paid'`, `collected_amount` e `payment_attempt_id`; o pedido do PDV recebe o pagamento somente se estiver em memória. Quando o pagamento foi registrado mas a conta não pôde ser atualizada, a resposta é 202 com `reconciliation`.\n\n**Fiscal.** A rota do terminal não emite NFC-e. A emissão continua no fluxo existente do caixa/baixa (`confirm_baixa`) ou do fechamento já configurado.\n\n**Compatibilidade.** Os handlers de socket `new_order`, `pay_items` e o app garçom web não foram alterados; a única linha nova em socket é o registro efêmero do `call_waiter` para o polling de alertas. Modo `DATABASE_URL` não oferece o perfil entregador.\n\n**Pendências.** Aplicar a migração após o merge; PIN único no cadastro de garçons e de entregadores (o `riders.ts` do fechaconta-delivery ainda aceita duplicados); schema do delivery aplicado no mesmo Supabase; homologação Stone do APK; impressão da conferência pelo mecanismo de impressão Stone a confirmar.",
+          "local_evidence": [
+            "src/server/stone-terminal-routes.ts",
+            "src/server/stone-terminal-domain.ts",
+            "src/server/stone-terminal-delivery.ts",
+            "src/server/stone-terminal-store.ts",
+            "server.ts",
+            "supabase/migrations/20261216_stone_terminal_pos_payments.sql",
+            "server-tests/test-stone-terminal-routes.cjs",
+            "server-tests/test-stone-terminal-payments-sql.mjs"
+          ],
+          "domain_fields_inherited": true
         }
       ],
       "flows": [
@@ -18054,7 +18491,7 @@
             "Não reintroduzir reset por deploy; snapshot vazio é válido.",
             "Mudanças de schema/RLS/RPC devem acompanhar mappers e dois modos de banco."
           ],
-          "technical_spec_markdown": "### Finalidade de negócio\nGravar pedido e vínculos de mesa/comanda como uma unidade, evitando pedido sem mesa, mesa liberada sobre vínculo novo, pagamento duplicado ou baixa parcial.\n\n### Cliente/helper\n`src/lib/order-command.ts` fornece `orderToCommitRow`, `entityToCommitRow`, `normalizeTenant`, `commitOrderState`, `makeAck` e `OrderCommandError` [src/lib/order-command.ts:L1-L77][src/lib/order-command.ts:L242-L246]. Campos duráveis são `id`, `table_id`, `waiter_id`, `waiter_name`, `status`, `is_comanda`, `timestamp`, `items`, `payment_log`, `delivery_log`; entidades exigem ID inteiro e podem carregar `expected_current_order` [src/lib/order-command.ts:L41-L70].\n\n### Supabase\n`commitOrderState` chama RPC `order_state_commit(p_tenant_id,p_order,p_tables,p_comandas)`, valida `data.ok === true` e tenant da resposta; mapeia RPC ausente para `ORDER_STATE_COMMIT_RPC_MISSING` 503, conflito para 409 e resposta inválida para 503 [src/lib/order-command.ts:L200-L240].\n\n### PostgreSQL local\n`commitPostgres` abre `BEGIN`, bloqueia `tables`/`comandas` por `tenant_id,id FOR UPDATE`, compara vínculo esperado, insere/upserta pedido e entidades, faz `COMMIT`; qualquer erro faz `ROLLBACK` e libera client [src/lib/order-command.ts:L113-L198].\n\n### RPC/migração\n`supabase/migrations/20261123_order_state_commit.sql` valida tenant, shape JSON, IDs e vínculo atual, faz `FOR UPDATE`, upsert em `orders`, `tables`, `comandas` com `ON CONFLICT (tenant_id,id)` e retorna `{ok,tenantId,orderId}` [supabase/migrations/20261123_order_state_commit.sql:L6-L140]. Execução é revogada de `PUBLIC`, `anon` e `authenticated`, concedida somente a `service_role` [supabase/migrations/20261123_order_state_commit.sql:L143-L148].\n\n### Handlers e retorno\n- `new_order`: exige caixa aberto, recusa item reservado, resolve mesa/comanda ligada, gera ID diário no servidor, atualiza memória, persiste config do contador, faz commit crítico e emite `update_orders`, `update_tables`, `update_comandas`, `kitchen_new_order` [server.ts:L2438-L2585]. Há caminho de pedido existente que deduplica item por ID.\n- `add_item_to_order`: localiza por orderId ou fallback mesa, rejeita finalizado/aguardando baixa, repara pointer da mesa, faz commit crítico, emite update/kitchen/print e reduz estoque [server.ts:L3084-L3197].\n- `pay_items`: usa `requestId` para idempotência no `paymentLog`, rejeita finalizado antes do log, calcula parcial/itens/desconto, distingue caixa/admin de garçom e grava commit atômico; pagamento integral do garçom vira `aguardando_baixa`, admin pode finalizar e liberar [server.ts:L3302-L3459].\n- `confirm_baixa`: aceita somente `aguardando_baixa`, finaliza pedido, libera todas as entidades apontando para ele, rebaixa estoque devolvido e invalida sessão de cliente [server.ts:L3822-L3876].\n- `force_release_table` e API HTTP equivalente preservam pedido finalizado, exigem vínculo esperado e somente inferem mesa quando `tableId` explicitamente aponta para o orderId [server.ts:L3887-L3951][server.ts:L6905-L6963].\n- `close_table` finaliza pedido antes de emitir mesas livres e persiste todas as entidades ligadas ao alvo [server.ts:L4008-L4087].\n\n### Invariantes e impactos\n- Nunca reintroduzir save independente de pedido/mesa para uma mutação que altera ambos; usar `commitCriticalOrderState`.\n- `paymentLog` é histórico append-only lógico; retry deve reconhecer `requestId`, não criar segundo pagamento.\n- A baixa e o pagamento afetam estoque, sessão de cliente, relatórios/auditoria, impressão e fiscal; alterações aqui atravessam `tables-comandas-orders`, `cash-finance-reports`, `payment-integrations`, `printing-agent` e `fiscal-documents`.\n\n### Testes/cenários\n`server-tests/test-order-command.cjs:L29-L132` cobre tenant explícito, rollback PG, conflito expected link, RPC ausente/resposta inválida. `scripts/test-order-command-client.cjs:L103-L202` cobre not-ready sem emissão, ACK falso, timeout sem retry, scope change, ID server-side, alreadyApplied e pagamento rejeitado sem efeitos downstream. `scripts/test-close-table-sync.cjs:L104-L180` cobre fechamento, linked entities e persistência após writes. Não executar como evidência de aprovação.\n\n---",
+          "technical_spec_markdown": "### Finalidade de negócio\nGravar pedido e vínculos de mesa/comanda como uma unidade, evitando pedido sem mesa, mesa liberada sobre vínculo novo, pagamento duplicado ou baixa parcial.\n\n### Cliente/helper\n`src/lib/order-command.ts` fornece `orderToCommitRow`, `entityToCommitRow`, `normalizeTenant`, `commitOrderState`, `makeAck` e `OrderCommandError` [src/lib/order-command.ts:L1-L77][src/lib/order-command.ts:L242-L246]. Campos duráveis são `id`, `table_id`, `waiter_id`, `waiter_name`, `status`, `is_comanda`, `timestamp`, `items`, `payment_log`, `delivery_log`; entidades exigem ID inteiro e podem carregar `expected_current_order` [src/lib/order-command.ts:L41-L70].\n\n### Supabase\n`commitOrderState` chama RPC `order_state_commit(p_tenant_id,p_order,p_tables,p_comandas)`, valida `data.ok === true` e tenant da resposta; mapeia RPC ausente para `ORDER_STATE_COMMIT_RPC_MISSING` 503, conflito para 409 e resposta inválida para 503 [src/lib/order-command.ts:L200-L240].\n\n### PostgreSQL local\n`commitPostgres` abre `BEGIN`, bloqueia `tables`/`comandas` por `tenant_id,id FOR UPDATE`, compara vínculo esperado, insere/upserta pedido e entidades, faz `COMMIT`; qualquer erro faz `ROLLBACK` e libera client [src/lib/order-command.ts:L113-L198].\n\n### RPC/migração\n`supabase/migrations/20261123_order_state_commit.sql` valida tenant, shape JSON, IDs e vínculo atual, faz `FOR UPDATE`, upsert em `orders`, `tables`, `comandas` com `ON CONFLICT (tenant_id,id)` e retorna `{ok,tenantId,orderId}` [supabase/migrations/20261123_order_state_commit.sql:L6-L140]. Execução é revogada de `PUBLIC`, `anon` e `authenticated`, concedida somente a `service_role` [supabase/migrations/20261123_order_state_commit.sql:L143-L148].\n\n### Handlers e retorno\n- `new_order`: exige caixa aberto, recusa item reservado, resolve mesa/comanda ligada, gera ID diário no servidor, atualiza memória, persiste config do contador, faz commit crítico e emite `update_orders`, `update_tables`, `update_comandas`, `kitchen_new_order` [server.ts:L2438-L2585]. Há caminho de pedido existente que deduplica item por ID.\n- `add_item_to_order`: localiza por orderId ou fallback mesa, rejeita finalizado/aguardando baixa, repara pointer da mesa, faz commit crítico, emite update/kitchen/print e reduz estoque [server.ts:L3084-L3197].\n- `pay_items`: usa `requestId` para idempotência no `paymentLog`, rejeita finalizado antes do log, calcula parcial/itens/desconto, distingue caixa/admin de garçom e grava commit atômico; pagamento integral do garçom vira `aguardando_baixa`, admin pode finalizar e liberar [server.ts:L3302-L3459].\n- `confirm_baixa`: aceita somente `aguardando_baixa`, finaliza pedido, libera todas as entidades apontando para ele, rebaixa estoque devolvido e invalida sessão de cliente [server.ts:L3822-L3876].\n- `force_release_table` e API HTTP equivalente preservam pedido finalizado, exigem vínculo esperado e somente inferem mesa quando `tableId` explicitamente aponta para o orderId [server.ts:L3887-L3951][server.ts:L6905-L6963].\n- `close_table` finaliza pedido antes de emitir mesas livres e persiste todas as entidades ligadas ao alvo [server.ts:L4008-L4087].\n\n### Invariantes e impactos\n- Nunca reintroduzir save independente de pedido/mesa para uma mutação que altera ambos; usar `commitCriticalOrderState`.\n- `paymentLog` é histórico append-only lógico; retry deve reconhecer `requestId`, não criar segundo pagamento.\n- A baixa e o pagamento afetam estoque, sessão de cliente, relatórios/auditoria, impressão e fiscal; alterações aqui atravessam `tables-comandas-orders`, `cash-finance-reports`, `payment-integrations`, `printing-agent` e `fiscal-documents`.\n\n### Testes/cenários\n`server-tests/test-order-command.cjs:L29-L132` cobre tenant explícito, rollback PG, conflito expected link, RPC ausente/resposta inválida. `scripts/test-order-command-client.cjs:L103-L202` cobre not-ready sem emissão, ACK falso, timeout sem retry, scope change, ID server-side, alreadyApplied e pagamento rejeitado sem efeitos downstream. `scripts/test-close-table-sync.cjs:L104-L180` cobre fechamento, linked entities e persistência após writes. Não executar como evidência de aprovação.\n\n--- Stone usa os mesmos commits críticos e broadcasts pós-persistência; inbox/effect ledger duráveis não substituem o estado de vendas.",
           "local_evidence": [
             "src/lib/order-command.ts:L1-L77",
             "src/lib/order-command.ts:L242-L246",

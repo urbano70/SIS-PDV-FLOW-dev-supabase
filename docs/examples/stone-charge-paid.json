@@ -1,0 +1,25 @@
+{
+  "id": "hook_fechaconta_paid_fixture",
+  "type": "charge.paid",
+  "created_at": "2026-12-11T17:00:00Z",
+  "account": { "id": "acc_fixture" },
+  "data": {
+    "id": "ch_fixture",
+    "code": "000123",
+    "amount": 2500,
+    "paid_amount": 2500,
+    "currency": "BRL",
+    "status": "paid",
+    "payment_method": "credit_card",
+    "paid_at": "2026-12-11T17:00:00Z",
+    "order": { "id": "or_fixture", "code": "pdv-order-fixture", "closed": false },
+    "last_transaction": { "id": "tran_fixture_paid", "status": "paid", "success": true },
+    "metadata": {
+      "scheme_name": "Visa",
+      "authorization_code": "000001",
+      "installment_quantity": "1",
+      "initiator_transaction_key": "pos_fixture",
+      "terminal_serial_number": "terminal_fixture"
+    }
+  }
+}

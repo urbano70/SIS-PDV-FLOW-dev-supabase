@@ -315,6 +315,9 @@ Base: [`src/components/PaymentModal.tsx`](https://github.com/urbano70/SIS-PDV-FL
 - `PAY-05` Página de teste/deep link. Ver ficha técnica `PAY-05` na seção 17.
 - `PAY-06` Webhook e status PIX. Ver ficha técnica `PAY-06` na seção 17.
 - `PAY-07` Migrações de integrações e tentativas. Ver ficha técnica `PAY-07` na seção 17.
+- `PAY-08` Assinatura de planos e Checkout Transparente AbacatePay v2. Ver ficha técnica `PAY-08` na seção 17.
+- `PAY-09` Pagamento Stone Connect, envio POS, inbox e efeitos idempotentes. Ver revisões de 11 e 12/12/2026 no fim deste documento.
+- `PAY-10` Terminal Stone POS (APK garçom/entregador). Ver ficha técnica `PAY-10` na seção 17.
 
 ### 5.11 `SYNC` — Sincronização, persistência, API e isolamento
 
@@ -3441,6 +3444,30 @@ Foram localizados somente os testes unitários/funcionais estáticos específico
 
 **Variáveis de ambiente (nomes apenas):** `ABACATEPAY_API_KEY`, `ABACATEPAY_PUBLIC_KEY`, `ABACATEPAY_WEBHOOK_SECRET`, `ABACATEPAY_WEBHOOK_PUBLIC_KEY` (opcional), `CHECKOUT_ENCRYPTION_KEY` (opcional), `BILLING_SCHEDULER_ENABLED`, `RESEND_API_KEY`, `RESEND_FROM`.
 
+#### PAY-10 — Terminal Stone POS (APK FechaConta POS: garçom e entregador)
+
+**Estado:** implementado no código e dependente de configuração. Testes locais aprovados (rotas com estado em memória e SQL em PGlite descartável); sem terminal físico, sem pagamento real e sem homologação Stone. A migração `20261216_stone_terminal_pos_payments.sql` só deve ser aplicada após aprovação do merge.
+
+**Finalidade de negócio.** O APK nativo `br.com.fechaconta.pos` (repositório `fechaconta-pos-garcom`, Sunmi P2-B) usa a maquininha Stone como terminal do garçom e do entregador. O garçom vê mesas e comandas, lança itens e recebe pagamentos (total ou parcial por valor). O entregador cobra, no cartão, as entregas atribuídas a ele. O APK fala somente HTTPS com `https://api.fechaconta.app`; o pagamento usa o Deeplink Stone `payment-app://pay`.
+
+**Login por perfil.** O operador escolhe Garçom ou Entregador e digita o PIN de 4 dígitos. `POST /api/stone-terminals/login` recebe `{pin, role}` (`role` padrão `waiter`). Garçom: busca somente no cadastro de garçons aprovados. Entregador: busca somente em `delivery_riders` ativos (hash `scrypt$salt$hex`, mesmo formato do fechaconta-delivery). PIN repetido no mesmo cadastro devolve 409 `STONE_TERMINAL_PIN_AMBIGUOUS` com mensagem para o gerente corrigir; PIN inexistente devolve 401 com mensagem do perfil.
+
+**Rotas (todas sob `/api/stone-terminals`, sessão de terminal + sessão de usuário Bearer).**
+
+- Garçom: `GET tables`, `GET commands`, `GET tables/:id`, `GET commands/:id` (detalhe completo com itens, pagamentos, totais, `canAddItems`, `canPay`; serve também para a conferência de mesa impressa no terminal), `GET work-items`, `GET work-items/:orderId` (legado), `GET menu` (categorias, itens, adicionais, tamanhos, sabores e bordas), `GET alerts?since=` (polling de chamados de garçom e pedidos de conta), `POST orders`.
+- Entregador: `GET deliveries` (entregas `card_delivery` do próprio entregador, ativas e a cobrar).
+- Ambos: `POST payment-attempts`, `GET payment-attempts/:id`, `POST payment-attempts/:id/abandon`, `POST payment-attempts/:id/result`.
+
+**Lançamento (`POST orders`).** Corpo `{kind: 'table'|'command', targetId, items: [{menuItemId, quantity, adicionais[], observations}], observations, requestId}`. O preço vem do cardápio do servidor (item + adicionais, linha = unitário × quantidade); preço enviado pelo terminal é ignorado. Pizza com escolha de sabores responde 422 (fora do escopo da v1). Regras iguais ao `new_order`: caixa aberto, garçom ativo, segue mesas vinculadas, `aguardando_baixa` bloqueia, mesa ocupada recebe append, senão cria pedido `ddmmyyyy` + contador. IDs dos itens são `pos-<requestId>-<n>`: reenviar o mesmo `requestId` devolve 200 `alreadyApplied` sem duplicar. Executa em `withTenantCommand`, faz `commitCriticalOrderState` com `expectedCurrentOrder` **antes** de aplicar em memória e transmitir `update_*`; depois emite `kitchen_new_order` e `kitchen_print_order` (mesma impressão por setor configurada no Dashboard), baixa estoque e ativa a sessão do cliente da mesa.
+
+**Pagamento.** `POST payment-attempts` cria a tentativa com provider `STONE_POS_APP` em `payment_attempts`, isolada de `STONE_CONNECT`. O valor vem do servidor: saldo da conta (ou valor parcial ≤ saldo) para o garçom; total de `delivery_orders.total` para o entregador. Chave de idempotência repetida devolve a mesma tentativa; com dados diferentes, 409. Outra tentativa aberta há menos de 15 minutos para a mesma conta devolve 409 `STONE_PAYMENT_ATTEMPT_PENDING`. `POST result` grava uma única vez (update condicional `status = 'CREATED'`) o código, ATK, ITK, autorização, bandeira e parcelas; o mesmo ATK não quita duas tentativas. Aprovado no salão: entrada `paymentLog` tipo `partial` com `requestId = stone-pos:<attemptId>` (idempotente), regra `waiterCanPayAndClose` igual ao `pay_items` (`finalizada` libera a mesa; senão `aguardando_baixa`), auditoria e broadcast após commit. Aprovado na entrega: `delivery_orders.payment_status = 'paid'`, `collected_amount` e `payment_attempt_id`; o pedido do PDV recebe o pagamento somente se estiver em memória. Quando o pagamento foi registrado mas a conta não pôde ser atualizada, a resposta é 202 com `reconciliation`.
+
+**Fiscal.** A rota do terminal não emite NFC-e. A emissão continua no fluxo existente do caixa/baixa (`confirm_baixa`) ou do fechamento já configurado.
+
+**Compatibilidade.** Os handlers de socket `new_order`, `pay_items` e o app garçom web não foram alterados; a única linha nova em socket é o registro efêmero do `call_waiter` para o polling de alertas. Modo `DATABASE_URL` não oferece o perfil entregador.
+
+**Pendências.** Aplicar a migração após o merge; PIN único no cadastro de garçons e de entregadores (o `riders.ts` do fechaconta-delivery ainda aceita duplicados); schema do delivery aplicado no mesmo Supabase; homologação Stone do APK; impressão da conferência pelo mecanismo de impressão Stone a confirmar.
+
 ### 17.11 SYNC — Sincronização, persistência, API e isolamento de dados
 
 <a id="ficha-sync-01"></a>
@@ -5055,3 +5082,50 @@ Os helpers Firestore capturam erro e delegam a `handleFirestoreError`, mas vári
 ## Referências técnicas
 
 A referência de código de todas as fichas é [o commit analisado](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/tree/9d394026eb9e7b4d4638cf9b1df2fb4d50440ebe). As localizações detalhadas, evidências e especificações completas por ID estão em `MAPA-MODULOS.json`. Não foi realizada verificação de produção.
+
+## Revisão 11/12/2026 — PAY-09: Pagamento Stone Connect
+
+**Referência:** [PR #661](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/661), `feat/stone-connect-webhook-20261211`, base `5b2dccfa`. IDs afetados: PAY-09, PAY-07, DASH-09, FISC-03 e SYNC-06.
+
+Pagamento Stone em Configurações → Operação usa somente stoneConnectEnabled, padrão false. POST /api/webhooks/stone é público, registrado antes de express.json, com limite de 256 KiB e auditoria bruta em tabela restrita ao service_role. Somente após inserção durável há ACK; JSON inválido recebe 400 após registro, armazenamento indisponível recebe 503. O inbox deduplica o ID externo, detecta conteúdo divergente e mantém status/erro/timestamps. O worker usa claims duráveis e leases. Correlaciona STONE_CONNECT por conta e cobrança/pedido/referência previamente registrados, nunca por tenant declarado no webhook. POST /api/payments/stone/attempts exige Supabase Auth, resolve tenant no servidor, confere vínculo da Account configurado por ambiente e calcula o saldo da venda. Paid/Refunded preservam paymentLog e o histórico; baixa por commitCriticalOrderState/expectedCurrentOrder, com broadcast somente após commit. Efeitos fiscais e fechamento têm guardas duráveis: não há retry cego de resultado ambíguo. A NFC-e reutiliza issueNfceForOrder e a rota HTTP mantém requireAdminHttp; índice parcial impede duas reservas ativas do mesmo pedido/modelo65. Fechamento segue PATCH https://api.pagar.me/core/v5/orders/{id}/closed, status paid, autenticação Basic server-side. Assinatura do webhook não foi publicada nas fontes Stone consultadas: verifyStoneWebhook retorna unconfigured; eventos permanecem em quarentena e não geram pagamentos, baixa ou notas. STONE_SECRET_KEY não habilita a autenticação do webhook. Implementação real do processamento está coberta por verificador injetado nos testes; homologação e mecanismo oficial permanecem pendentes. Stone exige Supabase nesta entrega; modo DATABASE_URL falha fechado na integração, sem mudar vendas PostgreSQL existentes. PDV_TEST_RESET_ON_DEPLOY continua desabilitado; envio fiscal por e-mail segue adiado.
+
+Migração, variáveis, testes executados, comandos e pendências estão em [STONE-IMPLANTACAO.md](./STONE-IMPLANTACAO.md). Contratos e fontes oficiais estão em [STONE-CONTRATO-OFICIAL.md](./STONE-CONTRATO-OFICIAL.md). O mapa anterior e as implementações AbacatePay, fiscais e de impressão permanecem preservados.
+
+## Revisão 11/12/2026 — PAY-09: credenciais do webhook Stone
+
+**Referência:** [PR #662](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/662), `fix/stone-webhook-auth-20261211`, commit funcional `17ce852`, base `afcfd4aba3c9347499703cae0939fd1bbc54aec1` (PR #661 já mesclado). IDs afetados: PAY-09 e SYNC-06. Esta revisão substitui a pendência de implementação do verificador da revisão anterior; configuração e homologação permanecem necessárias.
+
+`verifyStoneWebhook` agora confere HTTP Basic com `STONE_WEBHOOK_USERNAME` e `STONE_WEBHOOK_PASSWORD` exclusivamente no servidor. Exige um único Authorization, limita tamanho, valida Base64 e compara hashes de tamanho fixo em tempo constante. Senhas não são aparadas, gravadas no inbox, expostas ao frontend ou usadas como Secret Key. Configuração incompleta retorna `unconfigured`; header ausente, errado ou malformado retorna `invalid`. Esses eventos continuam auditados em quarentena, com HTTP 200 para schema válido, sem efeito financeiro/fiscal. O transporte das credenciais do Dashboard não está especificado nas fontes públicas; Basic é a capacidade preparada no receptor e exige confirmação em homologação, não uma assinatura Stone comprovada.
+
+`ingressFromParse` separa a identidade não autenticada em `unverified:<sha256>` para impedir que um POST forjado reserve o ID confiável. Mantém o ID original no corpo/evento normalizado restrito. Não promove nem reprocessa auditorias antigas. Os pagamentos, reservas de NFC-e, vínculo Account/tenant, fechamento, migração e opção `stoneConnectEnabled` permanecem como no PR #661. Não há nova migração, limpeza ou mudança no pagamento manual.
+
+Aceitação local: credenciais corretas/erradas/ausentes, headers duplicados/malformados, limites, UTF-8, dois-pontos na senha, leitura de ambiente, HTTP Paid/Refunded com o verificador real, quarentena e identidade não autenticada sem bloquear evento legítimo. Configuração no Easypanel, entrega real da Loja de teste e homologação Stone não foram executadas. O runbook descreve a sequência: manter inativo, configurar ambiente, confirmar transporte sem ativar o PDV, vincular cobrança, homologar e só então operar.
+
+
+## Revisão 12/12/2026 — PAY-09: envio da venda ao POS e vínculo automático
+
+**Referência:** [PR #663](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663), commit funcional `453c8f6`, `feat/stone-pos-sale-link-20261212`, base `fcee13310ec802b12106950118cb35f965582068` (PR #662). IDs afetados: PAY-09, PAY-01, PAY-07, DASH-09 e SYNC-06; fiscal preservado pela reutilização do worker existente. Esta revisão substitui a limitação anterior de apenas registrar referências externas manualmente.
+
+O modal de pagamento administrativo recebe um painel Stone opcional, sem substituir dinheiro, PIX ou InfiniteTap. Configurações → Operação → Pagamento Stone permite salvar o serial do POS e o modo listado/direto por estabelecimento. `stoneConnectEnabled` continua false por padrão. `STONE_SERVICE_REFERER_NAME` é configuração server-side adicional, obtida no Partner Hub; Account/chave e credenciais do webhook continuam exclusivamente no backend. O modo listado é o padrão, compatível com a tela “Escolha a Comanda”. Nesta versão, cada envio representa um pagamento integral pelo saldo atual; dividir ou alterar o valor no POS não produz baixa automática indevida e exige reconciliação.
+
+Novas rotas privadas: `GET /api/payments/stone/options`, `POST /api/payments/stone/orders` e `GET /api/payments/stone/orders/:orderId`. Todas usam `requireAdminHttp` e tenant derivado da identidade Supabase verificada. O POST recebe somente orderId/requestId/paymentMethod; rejeita tenant, saldo, Account, terminal e chave arbitrários. Confere caixa aberto, integração habilitada e configuração do próprio tenant. Reutiliza `getStoneOrderBalanceCents`, com descontos e pagamentos persistidos, e drena escritas antes de preparar o envio. Dados sensíveis de configuração não aparecem nas respostas.
+
+A migração aditiva `20261212_stone_pos_orders.sql` cria a reserva durável de criação `stone_pos_requests` e RPCs service_role-only. O backend registra a tentativa `STONE_CONNECT` antes da rede e deduplica requisições/conflitos e envios ativos para a venda. O POST externo usa o contrato POS `customer/items/closed:false/poi_payment_settings`, Basic com SK e header ServiceRefererName. O terminal é roteado por `devices_serial_number`; no modo direto envia `payment_setup` em crédito/débito à vista. Sem objeto payments de checkout online, referência code/metadata inventada ou header de idempotência externo não documentado. Chaves públicas e `sk_test_` não liberam envio ao POS físico.
+
+O ID `or_...` retornado é salvo na tentativa ligada à venda. A criação não retorna nem exige charge ID e não dá baixa nem emite nota. O webhook verificado correlaciona Account/order, registra `ch_...` e reutiliza pagamento, atualização da venda, NFC-e única e fechamento já existentes. Se o webhook anteceder a gravação da resposta, deferral limitado e requeue restrito aos eventos verificados com Account/order correspondentes recuperam a correlação; auditorias inválidas/conflitantes não são promovidas. O estado financeiro não é rebaixado por resposta tardia da criação.
+
+Timeout, 5xx, resposta inválida e falha de persistência pós-envio preservam barreira de resultado desconhecido, sem novo POST automático. O cliente mantém requestId para recuperar uma resposta perdida, lê a tentativa após remontar o painel e consulta apenas o backend local, de forma finita; não faz polling transacional da API Stone. Não chama o callback de pagamento manual ao enviar ou receber PAID. Resultado desconhecido deve ser conciliado operacionalmente antes de outra cobrança.
+
+Escopo preservado: pedidos/históricos de todos os tenants, `PDV_TEST_RESET_ON_DEPLOY=false`, topologia single-writer, pagamentos manuais, estorno sem reabertura/cancelamento fiscal automático e e-mail fiscal adiado. Nenhuma configuração real, pedido remoto, cobrança, estorno ou nota foi executada para validar esta revisão. Resultados de testes/migração e pendências de configuração/homologação constam no runbook.
+
+## Revisão 16/12/2026 — PAY-10: API do terminal Stone POS (garçom e entregador)
+
+**Referência:** [PR #673](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/673), branch `claude/stone-pos-terminal-api`, commit funcional `67f5d81`, base `6208c39` (main). IDs afetados: PAY-10 (novo), PAY-07 (novo provider e índices) e CUST-08 (registro efêmero do `call_waiter` para polling). ORD-05, ORD-07, ORD-08, CUST-03, CUST-07 e PRINT-06 são reutilizados sem mudança de comportamento. Ficha completa em `PAY-10` (seção 17).
+
+Antes: as rotas `/api/stone-terminals/*` ativavam o terminal, autenticavam o garçom e listavam o salão; o POST de tentativa de pagamento chamava `store.createPaymentAttempt`, que não existia (erro TS2339 e falha em execução). O entregador era inferido de campos inexistentes no cadastro de garçons.
+
+Agora: login com perfil escolhido (garçom ou entregador) e PIN único por cadastro; cardápio, detalhe de mesa/comanda, lançamento de itens com preço do servidor e idempotência por `requestId`; pagamento total ou parcial por valor via Deeplink com resultado idempotente; perfil entregador sobre `delivery_riders`/`delivery_orders` do fechaconta-delivery; alertas por polling. Os handlers de socket do app garçom não foram alterados.
+
+Validação local: `node server-tests/test-stone-terminal-routes.cjs` aprovado (login por perfil, PIN ambíguo, salão, cardápio, lançamento idempotente, pizza 422, item indisponível, caixa fechado, pagamento parcial, recusa, abandono, quitação para `aguardando_baixa`, entregador e alertas); `node server-tests/test-stone-terminal-payments-sql.mjs` aprovado (7 cenários em PGlite descartável, migração aplicada duas vezes). Regressões `test-order-command`, `test-stone-api`, `test-stone-core`, `test-stone-http`, `test-stone-order`, `test-stone-pos`, `test-stone-pos-flow` e `test-stone-pos-store-sql` aprovadas. `test-waiter-auth.cjs` falha igualmente na base (`writeAudit is not defined`, legado). TypeScript: baseline 33, atual 32, zero novos (o removido é o TS2339 do terminal), saída 2 por erros legados. `npm run build` aprovado (servidor + Vite). Os testes SQL usam `@electric-sql/pglite`, que não está no `package.json`; foi instalado localmente com `--no-save` só para executá-los.
+
+Migração pendente (aplicar somente após aprovação do merge): `supabase/migrations/20261216_stone_terminal_pos_payments.sql` (índices parciais `STONE_POS_APP`; aditiva, sem alterar linhas). Nenhum pagamento real, impressão física ou homologação foi executado.
