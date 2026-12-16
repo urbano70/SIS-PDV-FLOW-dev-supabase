@@ -222,7 +222,7 @@ const delivery = {
     r = await request('POST', '/orders', waiter, { kind: 'table', targetId: '1', requestId: 'req-table-1-0001', items: [{ menuItemId: 'x-burger' }] });
     assert.equal(r.status, 201); assert.equal(r.body.orderId, 'order-1'); assert.equal(state.orders[0].items.length, 2); assert.equal(calls.created.length, 1);
     r = await request('POST', '/orders', waiter, { kind: 'table', targetId: '3', requestId: 'req-pizza-0001', items: [{ menuItemId: 'pz-1' }] });
-    assert.equal(r.status, 422); assert.equal(r.body.error, 'STONE_PIZZA_FLAVOR_SELECTION_UNSUPPORTED');
+    assert.equal(r.status, 400); assert.equal(r.body.error, 'STONE_PIZZA_FLAVORS_INVALID');
     r = await request('POST', '/orders', waiter, { kind: 'table', targetId: '3', requestId: 'req-off-0001', items: [{ menuItemId: 'x-off' }] });
     assert.equal(r.status, 409); assert.equal(r.body.error, 'STONE_MENU_ITEM_UNAVAILABLE');
     r = await request('POST', '/orders', waiter, { kind: 'table', targetId: '3', requestId: 'curto', items: [{ menuItemId: 'x-burger' }] });
