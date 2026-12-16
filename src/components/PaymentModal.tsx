@@ -465,17 +465,19 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       return;
     }
 
-    // If we have a remaining balance, we adjust the selection to match what was actually paid
+    // If we have a remaining balance, we adjust the selection to match what was actually paid.
+    // Items fully covered by the payment keep their whole quantity; any "leftover" that would
+    // require a fractional quantity is passed as a pure partialAmount (empty selectedItems) to
+    // avoid storing confusing decimals like 0.1666× in the order history.
     if (remaining > 0.01 && totalPaid > 0) {
-      // Partial payment of the selection
       const adjustedSelected: Record<string, number> = {};
       let amountToCover = totalPaid;
+      let needsFractional = false;
 
-      // We iterate through currently selected items and reduce their quantity to match totalPaid
       const selectedItemIds = Object.keys(selectedItems);
       for (const id of selectedItemIds) {
-        if (amountToCover <= 0) break;
-        
+        if (amountToCover <= 0.005) break;
+
         const item = activeItems.find(i => i.id === id);
         if (!item) continue;
 
@@ -483,16 +485,22 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
         const unitPrice = item.price / (item.quantity || 1);
         const itemSelectedTotal = unitPrice * selectedQty;
 
-        if (amountToCover >= itemSelectedTotal) {
+        if (amountToCover >= itemSelectedTotal - 0.005) {
           adjustedSelected[id] = selectedQty;
           amountToCover -= itemSelectedTotal;
         } else {
-          adjustedSelected[id] = amountToCover / unitPrice;
-          amountToCover = 0;
+          // Amount covers only part of this item — would require a fractional quantity.
+          needsFractional = true;
+          break;
         }
       }
-      
-      await submitPayment(adjustedSelected, totalPaid, method);
+
+      if (needsFractional || Object.keys(adjustedSelected).length === 0) {
+        // Fall back to partial-amount mode (no item splitting) to keep quantities whole.
+        await submitPayment({}, totalPaid, method);
+      } else {
+        await submitPayment(adjustedSelected, totalPaid, method);
+      }
       return;
     }
 

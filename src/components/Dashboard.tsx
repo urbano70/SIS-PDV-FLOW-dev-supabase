@@ -10090,7 +10090,10 @@ export default function Dashboard({
                             <div className="flex justify-between items-start text-sm gap-2">
                               <div className="flex-1 min-w-0">
                                 <span className={item.removed ? 'line-through' : ''}>
-                                  {item.quantity || 1}× {item.name}
+                                  {(() => {
+                                    const q = Number(item.quantity) || 1;
+                                    return Number.isInteger(q) && q > 0 ? `${q}× ` : '';
+                                  })()}{item.name}
                                 </span>
                                 {item.guestName && (
                                   <span className="ml-1.5 text-[9px] bg-blue-50 text-blue-600 border border-blue-200 px-1.5 py-0.5 rounded-full font-semibold">{item.guestName}</span>
