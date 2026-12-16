@@ -72,7 +72,8 @@ import { SupabaseStonePosStore } from "./src/server/stone-pos-store.ts";
 import { StonePosService, StonePosError } from "./src/server/stone-pos.ts";
 import { registerStonePosRoutes } from "./src/server/stone-pos-routes.ts";
 import { StoneTerminalStore } from "./src/server/stone-terminal-store.ts";
-import { registerStoneTerminalRoutes } from "./src/server/stone-terminal-routes.ts";
+import { registerStoneTerminalRoutes, type StoneTerminalCommandPort } from "./src/server/stone-terminal-routes.ts";
+import { SupabaseStoneTerminalDelivery } from "./src/server/stone-terminal-delivery.ts";
 // DotCompany removida — integração direta SEFAZ-MT via src/lib/fiscal/
 import {
   carregarCertificado, getCertificado, validarCNPJ,
@@ -411,6 +412,14 @@ async function startServer() {
 
   // callWaiterCooldown and clientSessions keyed by `${tenantId}:...`
   const callWaiterCooldown = new Map<string, number>();
+  // Últimos chamados de garçom por tenant (efêmero), lidos pelo terminal Stone via polling.
+  const recentWaiterCalls = new Map<string, Array<{ tableId: number; timestamp: number }>>();
+  const recordWaiterCall = (tenantId: string, tableId: number, timestamp: number) => {
+    const cutoff = timestamp - 60 * 60 * 1000;
+    const calls = (recentWaiterCalls.get(tenantId) || []).filter(call => call.timestamp > cutoff);
+    calls.push({ tableId, timestamp });
+    recentWaiterCalls.set(tenantId, calls.slice(-50));
+  };
 
   // â"€â"€ Mappers: Supabase row â†" app object â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   const rowToTable  = (r: any) => ({ id: r.id, status: r.status, currentOrder: r.current_order ?? null, linkedTo: r.linked_to ?? null });
@@ -4418,6 +4427,7 @@ async function startServer() {
 
       socket.emit("call_waiter_result", { success: true, tableId: id });
       io.to(_room()).emit("waiter_called", { tableId: id, timestamp: now });
+      recordWaiterCall(_tid(), id, now);
     });
     // ── End Chama Garçom ───────────────────────────────────────────────────
 
@@ -4504,6 +4514,53 @@ Enviado via FechaConta · fechaconta.app
     supabase: !USE_POSTGRES ? db : null,
     pgPool: USE_POSTGRES ? getPgPool() : null,
   });
+  // Terminal Stone POS (APK garçom/entregador). As rotas REST reutilizam a
+  // mesma fila por tenant, o commit durável e os broadcasts dos comandos de
+  // socket, sem alterar os handlers `new_order`/`pay_items` do app garçom.
+  const emitTenantPrintOrder = (tenantId: string, payload: any) => {
+    const ps = getState(tenantId).printSocket;
+    if (ps?.connected) ps.emit("kitchen_print_order", payload);
+    else io.to(`tenant:${tenantId}`).emit("kitchen_print_order", payload);
+  };
+  const stoneTerminalCommands: StoneTerminalCommandPort = {
+    run: (tenantId, operation) => withTenantCommand(tenantId, operation),
+    commitOrder: async (tenantId, staged) => {
+      const tables = staged.tables || [];
+      const comandas = staged.comandas || [];
+      await commitCriticalOrderState({ tenantId, order: staged.order, tables, comandas });
+      const st = getState(tenantId);
+      replaceStagedOrderState(st, { order: staged.order, tables, comandas });
+      const room = `tenant:${tenantId}`;
+      io.to(room).emit("update_orders", st.orders);
+      if (tables.length > 0) io.to(room).emit("update_tables", st.tables);
+      if (comandas.length > 0) io.to(room).emit("update_comandas", st.comandas);
+    },
+    onItemsLaunched: (tenantId, order, newItems) => {
+      if (newItems.length === 0) return;
+      const payload = { id: order.id, items: newItems, tableId: order.tableId, isComanda: order.isComanda };
+      io.to(`tenant:${tenantId}`).emit("kitchen_new_order", payload);
+      emitTenantPrintOrder(tenantId, payload);
+      applyStockReduction(getState(tenantId), tenantId, newItems);
+      const session = getClientSession(tenantId, order.tableId, order.isComanda === true);
+      if (session) session.lastActivity = Date.now();
+      else activateClientSession(tenantId, order.tableId, order.isComanda === true);
+    },
+    onOrderCreated: (tenantId, counter) => {
+      const st = getState(tenantId);
+      st.dailyCounter = counter.dailyCounter;
+      st.lastOrderDate = counter.lastOrderDate;
+      saveToSupabase('config', cashRegisterConfigPatch(st, counter), 'app', tenantId).catch(() => {});
+    },
+    onPaymentApplied: (tenantId, { order, payment, closed, tables, comandas, operatorName }) => {
+      writeAudit(tenantId, 'payment', operatorName,
+        `Pagamento R$ ${Number(payment.amount).toFixed(2)} (${payment.method}) — Terminal Stone — Mesa ${order.tableId ?? '?'}`,
+        { orderId: order.id, amount: payment.amount, method: payment.method, provider: 'STONE_POS_APP', paymentAttemptId: payment.stone?.paymentAttemptId });
+      if (closed) {
+        tables.forEach((table: any) => invalidateClientSession(tenantId, table.id, false));
+        comandas.forEach((comanda: any) => invalidateClientSession(tenantId, comanda.id, true));
+      }
+    },
+  };
   registerStoneTerminalRoutes(app, {
     store: stoneTerminalStore,
     authorizeAdmin: async (req, res, requestedTenantId) => {
@@ -4513,21 +4570,27 @@ Enviado via FechaConta · fechaconta.app
     loadTenantIfNeeded,
     reloadTenantIfNeeded,
     getState,
+    commands: stoneTerminalCommands,
+    delivery: !USE_POSTGRES && db ? new SupabaseStoneTerminalDelivery(db) : null,
+    getWaiterCalls: (tenantId) => recentWaiterCalls.get(tenantId) || [],
+    isReservedItem: (item, tenantId) => isPlaygroundReservedItem(item, tenantId),
+    // Perfil garçom: busca somente no cadastro de garçons. O PIN deve ser
+    // único; mais de um garçom com o mesmo PIN é recusado (AMBIGUOUS).
     authenticateUser: async (tenantId, pin) => {
       await loadTenantIfNeeded(tenantId);
-      const waiter = getState(tenantId).waiters.find((candidate: any) =>
+      const matches = getState(tenantId).waiters.filter((candidate: any) =>
         candidate?.status === 'approved' && String(candidate?.password ?? '') === pin,
       );
+      if (matches.length > 1) return 'AMBIGUOUS';
+      const waiter = matches[0];
       if (!waiter) return null;
-      const declaredRole = String(waiter.role ?? waiter.profile ?? waiter.type ?? '').toLowerCase();
-      const role = ['delivery', 'entregador', 'driver'].includes(declaredRole) ? 'delivery' as const : 'waiter' as const;
       const permissions = Array.isArray(waiter.permissions)
         ? waiter.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
-        : role === 'delivery' ? ['receive_payment', 'delivery_payment'] : ['receive_payment'];
+        : ['receive_payment', 'launch_items'];
       return {
         userId: String(waiter.id),
-        name: String(waiter.name || (role === 'delivery' ? 'Entregador' : 'Garçom')),
-        role,
+        name: String(waiter.name || 'Garçom'),
+        role: 'waiter' as const,
         permissions,
       };
     },

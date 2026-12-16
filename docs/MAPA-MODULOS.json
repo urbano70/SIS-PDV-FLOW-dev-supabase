@@ -33,7 +33,7 @@
     "deploy_performed": false,
     "secrets_or_fixture_values_exposed": false,
     "module_count": 15,
-    "subsection_count": 173,
+    "subsection_count": 174,
     "status_legend": {
       "implementado_no_codigo": "caminho conectado observado no snapshot",
       "dependente_de_configuracao": "requer ambiente/migracao/servico/hardware não verificado",
@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.4-stone-pos",
+    "documentation_revision": "1.5-stone-terminal",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -233,6 +233,31 @@
         "pr": 663,
         "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663",
         "code_commit": "453c8f6f5fd4f240db483e144fa10292535e6c0e"
+      },
+      {
+        "date": "2026-12-16",
+        "revision": "1.5-stone-terminal",
+        "code_ref": "claude/stone-pos-terminal-api",
+        "base_commit": "6208c39",
+        "affected_ids": [
+          "PAY-10",
+          "PAY-07",
+          "CUST-08"
+        ],
+        "summary": "API REST do APK FechaConta POS: login por perfil (garçom/entregador) com PIN único, salão, cardápio, lançamento com preço do servidor e requestId idempotente, pagamento total/parcial por Deeplink com resultado idempotente, perfil entregador sobre delivery_orders e alertas por polling. Corrige createPaymentAttempt inexistente. Handlers de socket do app garçom inalterados.",
+        "validation": "test-stone-terminal-routes e test-stone-terminal-payments-sql (7 cenários PGlite) aprovados; regressões order-command, stone-api/core/http/order/pos/pos-flow/pos-store-sql aprovadas; test-waiter-auth falha igual na base (legado). TypeScript baseline 33, atual 32, zero novos, saída 2 legado. npm run build aprovado. Nenhuma operação real.",
+        "migrations": [
+          "supabase/migrations/20261216_stone_terminal_pos_payments.sql"
+        ],
+        "pending_config": [
+          "Aplicar a migração somente após aprovação do merge",
+          "PIN único de 4 dígitos para garçons e entregadores",
+          "Schema do fechaconta-delivery no mesmo Supabase",
+          "Homologação Stone do APK (Deeplink, impressão da conferência)"
+        ],
+        "pr": 673,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/673",
+        "code_commit": "67f5d81"
       }
     ]
   },
@@ -17290,6 +17315,141 @@
             "src/components/StonePaymentPanel.tsx",
             "src/lib/stone-pos-client.ts",
             "supabase/migrations/20261212_stone_pos_orders.sql"
+          ],
+          "domain_fields_inherited": true
+        },
+        {
+          "id": "PAY-10",
+          "name": "Terminal Stone POS (APK FechaConta POS: garçom e entregador)",
+          "status": "implementado_no_codigo_dependente_de_configuracao",
+          "scope_note": "Branch claude/stone-pos-terminal-api, base 6208c39. API REST do APK br.com.fechaconta.pos (repositório fechaconta-pos-garcom). Sem terminal físico, pagamento real ou homologação Stone; migração pendente até aprovação do merge.",
+          "ui_entrypoints": [
+            "APK FechaConta POS (Sunmi P2-B) → login por perfil Garçom/Entregador",
+            "Dashboard → QR de ativação do terminal Stone"
+          ],
+          "code_locations": [
+            {
+              "path": "src/server/stone-terminal-routes.ts",
+              "symbol": "registerStoneTerminalRoutes",
+              "lines": null,
+              "note": "Rotas /api/stone-terminals/*; porta StoneTerminalCommandPort",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-routes.ts"
+            },
+            {
+              "path": "src/server/stone-terminal-domain.ts",
+              "symbol": "stageTerminalOrder / stageTerminalPayment",
+              "lines": null,
+              "note": "Regras puras de cardápio, preço, lançamento, salão, pagamento e alertas",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-domain.ts"
+            },
+            {
+              "path": "src/server/stone-terminal-delivery.ts",
+              "symbol": "SupabaseStoneTerminalDelivery",
+              "lines": null,
+              "note": "Perfil entregador sobre delivery_riders/delivery_orders",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-delivery.ts"
+            },
+            {
+              "path": "src/server/stone-terminal-store.ts",
+              "symbol": "StoneTerminalStore",
+              "lines": null,
+              "note": "Sessões e tentativas STONE_POS_APP em payment_attempts",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/src/server/stone-terminal-store.ts"
+            },
+            {
+              "path": "server.ts",
+              "symbol": "stoneTerminalCommands / recordWaiterCall",
+              "lines": null,
+              "note": "Liga fila por tenant, commit crítico, broadcasts, impressão por setor e chamados de garçom",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/server.ts"
+            },
+            {
+              "path": "supabase/migrations/20261216_stone_terminal_pos_payments.sql",
+              "symbol": "uq_stone_pos_app_attempt_*",
+              "lines": null,
+              "note": "Índices parciais aditivos STONE_POS_APP",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/claude/stone-pos-terminal-api/supabase/migrations/20261216_stone_terminal_pos_payments.sql"
+            }
+          ],
+          "symbols": [
+            "registerStoneTerminalRoutes",
+            "StoneTerminalCommandPort",
+            "priceTerminalItems",
+            "stageTerminalOrder",
+            "stageTerminalPayment",
+            "salonEntityDetail",
+            "terminalMenu",
+            "terminalAlerts",
+            "SupabaseStoneTerminalDelivery",
+            "verifyRiderPin",
+            "createPaymentAttempt",
+            "recordPaymentAttemptResult",
+            "withTenantCommand",
+            "commitCriticalOrderState"
+          ],
+          "data_entities": [
+            "payment_attempts",
+            "stone_terminals",
+            "stone_terminal_sessions",
+            "stone_terminal_user_sessions",
+            "orders",
+            "tables",
+            "comandas",
+            "waiters",
+            "delivery_riders",
+            "delivery_orders"
+          ],
+          "api_or_events": [
+            "POST /api/stone-terminals/login",
+            "GET /api/stone-terminals/tables",
+            "GET /api/stone-terminals/commands",
+            "GET /api/stone-terminals/tables/:id",
+            "GET /api/stone-terminals/commands/:id",
+            "GET /api/stone-terminals/menu",
+            "GET /api/stone-terminals/alerts",
+            "POST /api/stone-terminals/orders",
+            "GET /api/stone-terminals/deliveries",
+            "POST /api/stone-terminals/payment-attempts",
+            "GET /api/stone-terminals/payment-attempts/:id",
+            "POST /api/stone-terminals/payment-attempts/:id/abandon",
+            "POST /api/stone-terminals/payment-attempts/:id/result",
+            "update_orders",
+            "update_tables",
+            "update_comandas",
+            "kitchen_new_order",
+            "kitchen_print_order"
+          ],
+          "dependencies": [
+            "Migração 20261216_stone_terminal_pos_payments.sql aplicada após o merge",
+            "PIN de 4 dígitos único no cadastro de garçons",
+            "Schema do fechaconta-delivery no mesmo Supabase para o perfil entregador",
+            "PIN único entre entregadores (riders.ts ainda aceita duplicados)",
+            "Homologação Stone do APK (Deeplink e impressão)"
+          ],
+          "tests": [
+            "server-tests/test-stone-terminal-routes.cjs",
+            "server-tests/test-stone-terminal-payments-sql.mjs"
+          ],
+          "test_status": "Aprovados localmente em 16/12/2026 (rotas em memória; SQL em PGlite descartável). Terminal físico, Deeplink real, impressão e homologação não executados.",
+          "change_guardrails": [
+            "Não alterar os handlers de socket new_order/pay_items para atender o terminal.",
+            "Preço e valor sempre do servidor; nunca do APK.",
+            "Commit crítico com expectedCurrentOrder antes de aplicar em memória e transmitir.",
+            "Resultado de pagamento gravado uma vez; mesmo ATK não quita duas tentativas.",
+            "requestId do paymentLog = stone-pos:<attemptId>.",
+            "Não emitir NFC-e pela rota do terminal.",
+            "Login sempre restrito ao cadastro do perfil escolhido; PIN ambíguo é recusado."
+          ],
+          "technical_spec_markdown": "**Estado:** implementado no código e dependente de configuração. Testes locais aprovados (rotas com estado em memória e SQL em PGlite descartável); sem terminal físico, sem pagamento real e sem homologação Stone. A migração `20261216_stone_terminal_pos_payments.sql` só deve ser aplicada após aprovação do merge.\n\n**Finalidade de negócio.** O APK nativo `br.com.fechaconta.pos` (repositório `fechaconta-pos-garcom`, Sunmi P2-B) usa a maquininha Stone como terminal do garçom e do entregador. O garçom vê mesas e comandas, lança itens e recebe pagamentos (total ou parcial por valor). O entregador cobra, no cartão, as entregas atribuídas a ele. O APK fala somente HTTPS com `https://api.fechaconta.app`; o pagamento usa o Deeplink Stone `payment-app://pay`.\n\n**Login por perfil.** O operador escolhe Garçom ou Entregador e digita o PIN de 4 dígitos. `POST /api/stone-terminals/login` recebe `{pin, role}` (`role` padrão `waiter`). Garçom: busca somente no cadastro de garçons aprovados. Entregador: busca somente em `delivery_riders` ativos (hash `scrypt$salt$hex`, mesmo formato do fechaconta-delivery). PIN repetido no mesmo cadastro devolve 409 `STONE_TERMINAL_PIN_AMBIGUOUS` com mensagem para o gerente corrigir; PIN inexistente devolve 401 com mensagem do perfil.\n\n**Rotas (todas sob `/api/stone-terminals`, sessão de terminal + sessão de usuário Bearer).**\n\n- Garçom: `GET tables`, `GET commands`, `GET tables/:id`, `GET commands/:id` (detalhe completo com itens, pagamentos, totais, `canAddItems`, `canPay`; serve também para a conferência de mesa impressa no terminal), `GET work-items`, `GET work-items/:orderId` (legado), `GET menu` (categorias, itens, adicionais, tamanhos, sabores e bordas), `GET alerts?since=` (polling de chamados de garçom e pedidos de conta), `POST orders`.\n- Entregador: `GET deliveries` (entregas `card_delivery` do próprio entregador, ativas e a cobrar).\n- Ambos: `POST payment-attempts`, `GET payment-attempts/:id`, `POST payment-attempts/:id/abandon`, `POST payment-attempts/:id/result`.\n\n**Lançamento (`POST orders`).** Corpo `{kind: 'table'|'command', targetId, items: [{menuItemId, quantity, adicionais[], observations}], observations, requestId}`. O preço vem do cardápio do servidor (item + adicionais, linha = unitário × quantidade); preço enviado pelo terminal é ignorado. Pizza com escolha de sabores responde 422 (fora do escopo da v1). Regras iguais ao `new_order`: caixa aberto, garçom ativo, segue mesas vinculadas, `aguardando_baixa` bloqueia, mesa ocupada recebe append, senão cria pedido `ddmmyyyy` + contador. IDs dos itens são `pos-<requestId>-<n>`: reenviar o mesmo `requestId` devolve 200 `alreadyApplied` sem duplicar. Executa em `withTenantCommand`, faz `commitCriticalOrderState` com `expectedCurrentOrder` **antes** de aplicar em memória e transmitir `update_*`; depois emite `kitchen_new_order` e `kitchen_print_order` (mesma impressão por setor configurada no Dashboard), baixa estoque e ativa a sessão do cliente da mesa.\n\n**Pagamento.** `POST payment-attempts` cria a tentativa com provider `STONE_POS_APP` em `payment_attempts`, isolada de `STONE_CONNECT`. O valor vem do servidor: saldo da conta (ou valor parcial ≤ saldo) para o garçom; total de `delivery_orders.total` para o entregador. Chave de idempotência repetida devolve a mesma tentativa; com dados diferentes, 409. Outra tentativa aberta há menos de 15 minutos para a mesma conta devolve 409 `STONE_PAYMENT_ATTEMPT_PENDING`. `POST result` grava uma única vez (update condicional `status = 'CREATED'`) o código, ATK, ITK, autorização, bandeira e parcelas; o mesmo ATK não quita duas tentativas. Aprovado no salão: entrada `paymentLog` tipo `partial` com `requestId = stone-pos:<attemptId>` (idempotente), regra `waiterCanPayAndClose` igual ao `pay_items` (`finalizada` libera a mesa; senão `aguardando_baixa`), auditoria e broadcast após commit. Aprovado na entrega: `delivery_orders.payment_status = 'paid'`, `collected_amount` e `payment_attempt_id`; o pedido do PDV recebe o pagamento somente se estiver em memória. Quando o pagamento foi registrado mas a conta não pôde ser atualizada, a resposta é 202 com `reconciliation`.\n\n**Fiscal.** A rota do terminal não emite NFC-e. A emissão continua no fluxo existente do caixa/baixa (`confirm_baixa`) ou do fechamento já configurado.\n\n**Compatibilidade.** Os handlers de socket `new_order`, `pay_items` e o app garçom web não foram alterados; a única linha nova em socket é o registro efêmero do `call_waiter` para o polling de alertas. Modo `DATABASE_URL` não oferece o perfil entregador.\n\n**Pendências.** Aplicar a migração após o merge; PIN único no cadastro de garçons e de entregadores (o `riders.ts` do fechaconta-delivery ainda aceita duplicados); schema do delivery aplicado no mesmo Supabase; homologação Stone do APK; impressão da conferência pelo mecanismo de impressão Stone a confirmar.",
+          "local_evidence": [
+            "src/server/stone-terminal-routes.ts",
+            "src/server/stone-terminal-domain.ts",
+            "src/server/stone-terminal-delivery.ts",
+            "src/server/stone-terminal-store.ts",
+            "server.ts",
+            "supabase/migrations/20261216_stone_terminal_pos_payments.sql",
+            "server-tests/test-stone-terminal-routes.cjs",
+            "server-tests/test-stone-terminal-payments-sql.mjs"
           ],
           "domain_fields_inherited": true
         }
