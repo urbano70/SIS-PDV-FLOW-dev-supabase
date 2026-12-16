@@ -5120,7 +5120,7 @@ Escopo preservado: pedidos/históricos de todos os tenants, `PDV_TEST_RESET_ON_D
 
 ## Revisão 16/12/2026 — PAY-10: API do terminal Stone POS (garçom e entregador)
 
-**Referência:** branch `claude/stone-pos-terminal-api`, base `6208c39` (main). IDs afetados: PAY-10 (novo), PAY-07 (novo provider e índices) e CUST-08 (registro efêmero do `call_waiter` para polling). ORD-05, ORD-07, ORD-08, CUST-03, CUST-07 e PRINT-06 são reutilizados sem mudança de comportamento. Ficha completa em `PAY-10` (seção 17).
+**Referência:** [PR #673](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/673), branch `claude/stone-pos-terminal-api`, commit funcional `67f5d81`, base `6208c39` (main). IDs afetados: PAY-10 (novo), PAY-07 (novo provider e índices) e CUST-08 (registro efêmero do `call_waiter` para polling). ORD-05, ORD-07, ORD-08, CUST-03, CUST-07 e PRINT-06 são reutilizados sem mudança de comportamento. Ficha completa em `PAY-10` (seção 17).
 
 Antes: as rotas `/api/stone-terminals/*` ativavam o terminal, autenticavam o garçom e listavam o salão; o POST de tentativa de pagamento chamava `store.createPaymentAttempt`, que não existia (erro TS2339 e falha em execução). O entregador era inferido de campos inexistentes no cadastro de garçons.
 

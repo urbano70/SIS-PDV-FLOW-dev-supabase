@@ -254,7 +254,10 @@
           "PIN único de 4 dígitos para garçons e entregadores",
           "Schema do fechaconta-delivery no mesmo Supabase",
           "Homologação Stone do APK (Deeplink, impressão da conferência)"
-        ]
+        ],
+        "pr": 673,
+        "pr_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/673",
+        "code_commit": "67f5d81"
       }
     ]
   },
