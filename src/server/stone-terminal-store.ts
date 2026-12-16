@@ -51,6 +51,9 @@ export type CreatePaymentAttemptInput = {
   paymentMethod: StonePaymentMethod;
   installments?: number;
   idempotencyKey: string;
+  /** Pagamento por itens: `{ itemId: quantidade }` (guardado em request_params). */
+  selectedItems?: Record<string, number> | null;
+  payerName?: string | null;
 };
 
 export type StonePaymentAttempt = {
@@ -73,6 +76,8 @@ export type StonePaymentAttempt = {
   transactionKey: string | null;
   paidAt: string | null;
   createdAt: string;
+  selectedItems: Record<string, number> | null;
+  payerName: string | null;
   reused?: boolean;
 };
 
@@ -105,6 +110,16 @@ const jsonObject = (value: unknown): Record<string, any> => {
   return {};
 };
 
+const selectedItemsFrom = (value: unknown): Record<string, number> | null => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const result: Record<string, number> = {};
+  for (const [itemId, qty] of Object.entries(value as Record<string, unknown>)) {
+    const quantity = Number(qty);
+    if (itemId && Number.isInteger(quantity) && quantity > 0) result[itemId] = quantity;
+  }
+  return Object.keys(result).length > 0 ? result : null;
+};
+
 export const rowToPaymentAttempt = (row: any): StonePaymentAttempt => {
   const params = jsonObject(row?.request_params);
   const response = row?.response_data == null ? null : jsonObject(row.response_data);
@@ -130,6 +145,8 @@ export const rowToPaymentAttempt = (row: any): StonePaymentAttempt => {
     transactionKey: row?.external_charge_id ? String(row.external_charge_id) : null,
     paidAt: row?.paid_at ? new Date(row.paid_at).toISOString() : null,
     createdAt: row?.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+    selectedItems: selectedItemsFrom(params.selectedItems),
+    payerName: typeof params.payerName === 'string' && params.payerName ? params.payerName : null,
   };
 };
 
@@ -304,6 +321,8 @@ export class StoneTerminalStore {
       kind: input.kind === 'delivery' ? 'delivery' : 'salon',
       deliveryOrderId: input.deliveryOrderId || null,
       stoneOrderReference: stoneOrderReferenceFor(id),
+      ...(input.selectedItems && Object.keys(input.selectedItems).length > 0 ? { selectedItems: input.selectedItems } : {}),
+      ...(input.payerName ? { payerName: String(input.payerName).slice(0, 40) } : {}),
     };
     const row = {
       id,

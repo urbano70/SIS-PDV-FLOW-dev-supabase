@@ -420,6 +420,18 @@ async function startServer() {
     calls.push({ tableId, timestamp });
     recentWaiterCalls.set(tenantId, calls.slice(-50));
   };
+  // OK dos alertas (alertId → horário), compartilhado entre app web e terminal Stone.
+  const recentAlertAcks = new Map<string, Map<string, number>>();
+  const recordAlertAck = (tenantId: string, alertId: string, timestamp: number) => {
+    if (!tenantId || typeof alertId !== 'string' || !alertId || alertId.length > 260) return;
+    const acks = recentAlertAcks.get(tenantId) || new Map<string, number>();
+    const cutoff = timestamp - 24 * 60 * 60 * 1000;
+    for (const [key, at] of acks) if (at < cutoff) acks.delete(key);
+    acks.delete(alertId);
+    acks.set(alertId, timestamp);
+    while (acks.size > 500) acks.delete(acks.keys().next().value as string);
+    recentAlertAcks.set(tenantId, acks);
+  };
 
   // â"€â"€ Mappers: Supabase row â†" app object â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   const rowToTable  = (r: any) => ({ id: r.id, status: r.status, currentOrder: r.current_order ?? null, linkedTo: r.linked_to ?? null });
@@ -4439,7 +4451,10 @@ async function startServer() {
       if (data && typeof data === 'object') io.to(_room()).emit('alert:table_idle', data);
     });
     socket.on('alert:ack', (data: any) => {
-      if (data && typeof data === 'object') io.to(_room()).emit('alert:ack', data);
+      if (data && typeof data === 'object') {
+        recordAlertAck(_tid(), String(data.alertId || ''), Date.now());
+        io.to(_room()).emit('alert:ack', data);
+      }
     });
     // ── End Modo Alerta ───────────────────────────────────────────────────
 
@@ -4560,6 +4575,36 @@ Enviado via FechaConta · fechaconta.app
         comandas.forEach((comanda: any) => invalidateClientSession(tenantId, comanda.id, true));
       }
     },
+    onItemRemoved: (tenantId, { order, actorName, reason, itemName, quantity, released, tables, comandas }) => {
+      writeAudit(tenantId, 'item_removed', actorName,
+        `Item removido — Mesa ${order.tableId ?? '?'}${reason ? ` (${reason})` : ''} — Terminal Stone`,
+        { orderId: order.id, reason: reason || null, itemName, quantity, provider: 'STONE_POS_APP' });
+      if (released) {
+        writeAudit(tenantId, 'force_release' as any, actorName,
+          `Mesa auto-liberada — todos os itens removidos (Mesa ${order.tableId ?? '?'})`,
+          { orderId: String(order.id) });
+        tables.forEach((table: any) => invalidateClientSession(tenantId, table.id, false));
+        comandas.forEach((comanda: any) => invalidateClientSession(tenantId, comanda.id, true));
+      }
+    },
+    onAlertAck: (tenantId, { alertId, tableId, isComanda }) => {
+      recordAlertAck(tenantId, alertId, Date.now());
+      const numericId = Number(tableId);
+      io.to(`tenant:${tenantId}`).emit('alert:ack', {
+        alertId,
+        tableId: Number.isFinite(numericId) ? numericId : tableId,
+        isComanda,
+        tenantId,
+      });
+    },
+    onExternalOrderStatus: (tenantId, { orderId, status }) => {
+      // O módulo de delivery já gravou o status no banco (delivery_transition_status);
+      // aqui só alinhamos a memória e avisamos as telas, sem regravar o pedido.
+      const order = getState(tenantId).orders.find((candidate: any) => String(candidate.id) === String(orderId));
+      if (!order || order.status === status) return;
+      order.status = status;
+      io.to(`tenant:${tenantId}`).emit('update_orders', getState(tenantId).orders);
+    },
   };
   registerStoneTerminalRoutes(app, {
     store: stoneTerminalStore,
@@ -4573,6 +4618,7 @@ Enviado via FechaConta · fechaconta.app
     commands: stoneTerminalCommands,
     delivery: !USE_POSTGRES && db ? new SupabaseStoneTerminalDelivery(db) : null,
     getWaiterCalls: (tenantId) => recentWaiterCalls.get(tenantId) || [],
+    getAlertAcks: (tenantId) => recentAlertAcks.get(tenantId) || new Map<string, number>(),
     isReservedItem: (item, tenantId) => isPlaygroundReservedItem(item, tenantId),
     // Perfil garçom: busca somente no cadastro de garçons. O PIN deve ser
     // único; mais de um garçom com o mesmo PIN é recusado (AMBIGUOUS).

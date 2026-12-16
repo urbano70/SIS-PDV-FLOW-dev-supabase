@@ -67,6 +67,12 @@ try {
   assert.deepEqual(open.map((attempt) => attempt.paymentAttemptId), [first.paymentAttemptId]);
   pass('tentativas abertas ignoram outros providers');
 
+  const byItems = await store.createPaymentAttempt(attemptInput({ orderId: 'order-items', idempotencyKey: 'key-items', selectedItems: { 'item-1': 2 }, payerName: 'Ana' }));
+  assert.equal(first.selectedItems, null); assert.equal(first.payerName, null);
+  const reread = await store.getPaymentAttempt('tenant-a', byItems.paymentAttemptId);
+  assert.deepEqual(reread.selectedItems, { 'item-1': 2 }); assert.equal(reread.payerName, 'Ana');
+  pass('pagamento por itens guarda seleção e pagador em request_params (sem migração)');
+
   const approved = await store.recordPaymentAttemptResult('tenant-a', first.paymentAttemptId, {
     status: 'APPROVED', result: { code: '0', atk: 'atk-1' }, transactionKey: 'atk-1', initiatorTransactionKey: 'itk-1', paidAt: new Date().toISOString(),
   });

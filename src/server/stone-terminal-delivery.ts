@@ -1,6 +1,6 @@
 import { scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { round2 } from './stone-terminal-domain.ts';
+import { TerminalCommandError, round2 } from './stone-terminal-domain.ts';
 
 /**
  * Perfil entregador do terminal Stone POS.
@@ -50,7 +50,18 @@ export type DeliveryWorkItem = {
   paymentStatus: string;
   createdAt: string | null;
   currency: 'BRL';
+  /** pix | card_delivery | cash | online_marketplace */
+  paymentMethod: string;
+  /** Cartão na entrega ainda não pago: cobrar na maquininha. */
+  canCharge: boolean;
+  /** Dinheiro na entrega: o entregador recebe em espécie (sem maquininha). */
+  mustCollectCash: boolean;
+  cashChangeFor: number | null;
+  /** Pode confirmar "entregue" agora (saiu para entrega e nada a cobrar no cartão). */
+  canConfirmDelivered: boolean;
 };
+
+export type DeliveryConfirmation = { orderId: string; alreadyDelivered: boolean };
 
 export interface StoneTerminalDeliveryPort {
   findRidersByPin(tenantId: string, pin: string): Promise<DeliveryRider[]>;
@@ -59,11 +70,21 @@ export interface StoneTerminalDeliveryPort {
   getRiderDelivery(tenantId: string, riderId: string, orderId: string): Promise<DeliveryWorkItem | null>;
   /** Idempotent: returns true when the delivery is (now) paid by this attempt. */
   markDeliveryPaid(tenantId: string, deliveryOrderId: string, input: { amount: number; paymentAttemptId: string }): Promise<boolean>;
+  /**
+   * Marks the rider's delivery as delivered through the delivery module's
+   * `delivery_transition_status` (which also closes the PDV order). Null when
+   * the delivery is not assigned to this rider.
+   */
+  confirmDelivered(tenantId: string, rider: DeliveryRider, deliveryOrderId: string): Promise<DeliveryConfirmation | null>;
 }
 
 const ACTIVE_DELIVERY_STATUSES = ['pending', 'accepted', 'preparing', 'ready', 'dispatched'];
 const COLLECTABLE_PAYMENT_STATUSES = ['pending', 'collect_on_delivery'];
-const DELIVERY_COLUMNS = 'id, order_id, customer_name, customer_phone, address_street, address_number, address_complement, address_neighborhood, address_reference, notes, total, card_kind, delivery_status, payment_status, payment_method, created_at';
+const CONFIRMABLE_DELIVERY_STATUSES = ['ready', 'dispatched'];
+const DELIVERY_COLUMNS = 'id, order_id, customer_name, customer_phone, address_street, address_number, address_complement, address_neighborhood, address_reference, notes, total, card_kind, delivery_status, payment_status, payment_method, must_collect_on_delivery, cash_change_for, created_at';
+
+const isCollectableCard = (row: any): boolean =>
+  row?.payment_method === 'card_delivery' && COLLECTABLE_PAYMENT_STATUSES.includes(String(row?.payment_status || ''));
 
 const optionalText = (value: unknown, max: number): string | null => {
   if (typeof value !== 'string') return null;
@@ -91,6 +112,11 @@ export const deliveryRowToWorkItem = (row: any): DeliveryWorkItem => {
     paymentStatus: String(row?.payment_status || ''),
     createdAt: row?.created_at ? new Date(row.created_at).toISOString() : null,
     currency: 'BRL',
+    paymentMethod: String(row?.payment_method || ''),
+    canCharge: isCollectableCard(row) && amount > 0,
+    mustCollectCash: row?.payment_method === 'cash' && (row?.must_collect_on_delivery === true || COLLECTABLE_PAYMENT_STATUSES.includes(String(row?.payment_status || ''))),
+    cashChangeFor: row?.cash_change_for === null || row?.cash_change_for === undefined ? null : round2(Number(row.cash_change_for) || 0),
+    canConfirmDelivered: CONFIRMABLE_DELIVERY_STATUSES.includes(String(row?.delivery_status || '')) && !isCollectableCard(row),
   };
 };
 
@@ -137,8 +163,14 @@ export class SupabaseStoneTerminalDelivery implements StoneTerminalDeliveryPort 
       .in('payment_status', COLLECTABLE_PAYMENT_STATUSES);
   }
 
+  /** Every active delivery of the rider (any payment method); `canCharge` marks the card ones. */
   async listRiderDeliveries(tenantId: string, riderId: string): Promise<DeliveryWorkItem[]> {
-    const { data, error } = await this.collectableQuery(tenantId, riderId)
+    const { data, error } = await this.supabase
+      .from('delivery_orders')
+      .select(DELIVERY_COLUMNS)
+      .eq('tenant_id', tenantId)
+      .eq('rider_id', riderId)
+      .in('delivery_status', ACTIVE_DELIVERY_STATUSES)
       .order('created_at', { ascending: true })
       .limit(100);
     if (error) throw new Error('STONE_DELIVERY_UNAVAILABLE');
@@ -149,6 +181,36 @@ export class SupabaseStoneTerminalDelivery implements StoneTerminalDeliveryPort 
     const { data, error } = await this.collectableQuery(tenantId, riderId).eq('order_id', orderId).maybeSingle();
     if (error) throw new Error('STONE_DELIVERY_UNAVAILABLE');
     return data ? deliveryRowToWorkItem(data) : null;
+  }
+
+  async confirmDelivered(tenantId: string, rider: DeliveryRider, deliveryOrderId: string): Promise<DeliveryConfirmation | null> {
+    const { data: row, error } = await this.supabase
+      .from('delivery_orders')
+      .select('id, order_id, delivery_status, payment_status, payment_method')
+      .eq('tenant_id', tenantId)
+      .eq('id', deliveryOrderId)
+      .eq('rider_id', rider.id)
+      .maybeSingle();
+    if (error) throw new Error('STONE_DELIVERY_UNAVAILABLE');
+    if (!row) return null;
+    const orderId = String(row.order_id ?? '');
+    if (row.delivery_status === 'delivered') return { orderId, alreadyDelivered: true };
+    if (!CONFIRMABLE_DELIVERY_STATUSES.includes(String(row.delivery_status || ''))) {
+      throw new TerminalCommandError('STONE_DELIVERY_STATUS_INVALID', 'Esta entrega ainda não saiu para entrega ou foi encerrada.', 409, { deliveryStatus: String(row.delivery_status || '') });
+    }
+    if (isCollectableCard(row)) {
+      throw new TerminalCommandError('STONE_DELIVERY_PAYMENT_PENDING', 'Cobre o cartão na maquininha antes de confirmar a entrega.', 409);
+    }
+    const { error: rpcError } = await this.supabase.rpc('delivery_transition_status', {
+      p_tenant_id: tenantId,
+      p_delivery_order_id: deliveryOrderId,
+      p_new_status: 'delivered',
+      p_actor: `entregador:${rider.name}`.slice(0, 120),
+      p_reason: null,
+      p_rider_id: rider.id,
+    });
+    if (rpcError) throw new Error('STONE_DELIVERY_UNAVAILABLE');
+    return { orderId, alreadyDelivered: false };
   }
 
   async markDeliveryPaid(tenantId: string, deliveryOrderId: string, input: { amount: number; paymentAttemptId: string }): Promise<boolean> {

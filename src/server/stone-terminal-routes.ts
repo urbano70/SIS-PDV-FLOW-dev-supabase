@@ -9,14 +9,21 @@ import {
 } from './stone-terminal-store.ts';
 import {
   TerminalCommandError,
+  normalizeAlertAck,
   normalizeRequestId,
+  normalizeSelectedItems,
   orderDetailView,
   orderTotals,
   paymentRequestId,
+  priceSelectedItems,
   priceTerminalItems,
   round2,
   salonEntityDetail,
   salonList,
+  stageItemCancel,
+  stageItemDelivery,
+  stageItemGuest,
+  stageOrderGuests,
   stageTerminalOrder,
   stageTerminalPayment,
   terminalAlerts,
@@ -38,6 +45,9 @@ type TerminalState = {
   isCashRegisterOpen?: boolean;
   dailyCounter?: number;
   lastOrderDate?: string;
+  pizzaSizes?: any[];
+  pizzaFlavors?: any[];
+  pizzaCrusts?: any[];
 };
 
 type TerminalUser = {
@@ -63,6 +73,12 @@ export type StoneTerminalCommandPort = {
   onOrderCreated(tenantId: string, counter: { dailyCounter: number; lastOrderDate: string }): void;
   /** Audit and client-session invalidation after a durable payment. */
   onPaymentApplied(tenantId: string, input: { order: any; payment: any; closed: boolean; tables: any[]; comandas: any[]; operatorName: string }): void;
+  /** Audit (`item_removed` / auto-liberação) after a durable item cancel. */
+  onItemRemoved?(tenantId: string, input: { order: any; actorName: string; reason: string; itemName: string; quantity: number; released: boolean; tables: any[]; comandas: any[] }): void;
+  /** Records the OK of an alert and relays `alert:ack` to the web waiter app and Dashboard. */
+  onAlertAck?(tenantId: string, input: { alertId: string; tableId: string; isComanda: boolean; actorName: string }): void;
+  /** In-memory status of a PDV order changed by the delivery module (already durable there). */
+  onExternalOrderStatus?(tenantId: string, input: { orderId: string; status: string }): void;
 };
 
 export type StoneTerminalRoutesDeps = {
@@ -76,6 +92,8 @@ export type StoneTerminalRoutesDeps = {
   commands?: StoneTerminalCommandPort;
   delivery?: StoneTerminalDeliveryPort | null;
   getWaiterCalls?: (tenantId: string) => Array<{ tableId: number | string; timestamp: number }>;
+  /** OKs of alerts (alertId → epoch ms), shared with the socket `alert:ack`. */
+  getAlertAcks?: (tenantId: string) => ReadonlyMap<string, number>;
   isReservedItem?: (item: any, tenantId: string) => boolean;
   now?: () => number;
 };
@@ -204,6 +222,8 @@ const attemptView = (attempt: StonePaymentAttempt) => ({
   status: attempt.status,
   idempotencyKey: attempt.idempotencyKey,
   stoneOrderReference: attempt.stoneOrderReference,
+  selectedItems: attempt.selectedItems || null,
+  payerName: attempt.payerName || null,
   createdAt: attempt.createdAt,
 });
 
@@ -439,7 +459,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       if (!order || CLOSED_ORDER_STATUSES.includes(String(order.status)) || orderTotals(order).balance <= 0) {
         return res.status(404).json({ error: 'STONE_WORK_ITEM_UNAVAILABLE' });
       }
-      const detail = orderDetailView(order);
+      const detail = orderDetailView(order, deps.getState(userSession.tenantId));
       return res.json({
         order: {
           ...detail,
@@ -470,7 +490,8 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       const sinceParam = Number(req.query.since);
       const sinceMs = Number.isFinite(sinceParam) && sinceParam > 0 ? sinceParam : now() - 30 * 60 * 1000;
       const calls = deps.getWaiterCalls ? deps.getWaiterCalls(userSession.tenantId) : [];
-      return res.json(terminalAlerts(deps.getState(userSession.tenantId), calls, sinceMs));
+      const acks = deps.getAlertAcks ? deps.getAlertAcks(userSession.tenantId) : undefined;
+      return res.json(terminalAlerts(deps.getState(userSession.tenantId), calls, sinceMs, { now: now(), acks }));
     } catch (error) {
       return sendError(res, error);
     }
@@ -512,6 +533,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
           waiterId: String(waiter.id),
           requestId,
           now: timestamp,
+          guests: Array.isArray(req.body?.guests) ? req.body.guests : [],
         });
         if (staged.kind === 'already_applied') {
           return { status: 200, orderId: staged.orderId, orderStatus: staged.status, alreadyApplied: true, launchedItems: 0 };
@@ -534,6 +556,102 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
     }
   });
 
+  app.post('/api/stone-terminals/alerts/ack', async (req, res) => {
+    try {
+      const userSession = await requireUserSession(req, res, ['waiter']);
+      if (!userSession) return;
+      const ack = normalizeAlertAck(req.body);
+      const waiter = activeWaiter(deps.getState(userSession.tenantId), userSession.userId);
+      if (!waiter) return res.status(403).json({ error: 'STONE_WAITER_INACTIVE' });
+      if (!deps.commands?.onAlertAck) return res.status(503).json({ error: 'STONE_TERMINAL_COMMANDS_UNAVAILABLE' });
+      deps.commands.onAlertAck(userSession.tenantId, { ...ack, actorName: String(waiter.name || 'Garçom') });
+      return res.json({ ok: true, alertId: ack.alertId });
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  // ── Garçom: ações na conta (convidados, cancelar, entregar) ──────────────
+
+  const detailForOrder = (tenantId: string, order: any) => {
+    if (!order || order.tableId === undefined || order.tableId === null) return null;
+    return salonEntityDetail(deps.getState(tenantId), order.isComanda === true ? 'command' : 'table', String(order.tableId));
+  };
+
+  /** Runs a waiter action inside the tenant queue with an approved waiter. */
+  const waiterOrderAction = (
+    operation: (ctx: { tenantId: string; state: TerminalState; waiter: any; commands: StoneTerminalCommandPort; req: Request }) => Promise<{ status?: number; order: any; body?: Record<string, unknown> }>,
+  ) => async (req: Request, res: Response) => {
+    try {
+      const userSession = await requireUserSession(req, res, ['waiter']);
+      if (!userSession) return;
+      const commands = requireCommands(res);
+      if (!commands) return;
+      const tenantId = userSession.tenantId;
+      const result = await commands.run(tenantId, async () => {
+        await deps.loadTenantIfNeeded(tenantId);
+        const state = deps.getState(tenantId);
+        const waiter = activeWaiter(state, userSession.userId);
+        if (!waiter) throw new TerminalCommandError('STONE_WAITER_INACTIVE', 'Seu acesso está inativo. Entre em contato com o gerente.', 403);
+        return operation({ tenantId, state, waiter, commands, req });
+      });
+      const order = (deps.getState(tenantId).orders || []).find((candidate: any) => String(candidate?.id) === String(result.order?.id)) || result.order;
+      return res.status(result.status || 200).json({ ok: true, orderId: String(order?.id ?? ''), ...(result.body || {}), detail: detailForOrder(tenantId, order) });
+    } catch (error) {
+      return sendError(res, error);
+    }
+  };
+
+  app.put('/api/stone-terminals/orders/:orderId/guests', waiterOrderAction(async ({ tenantId, state, commands, req }) => {
+    const staged = stageOrderGuests(state, String(req.params.orderId), req.body?.guests);
+    if (staged.changed) await commands.commitOrder(tenantId, { order: staged.order });
+    return { order: staged.order, body: { changed: staged.changed, guests: staged.order.guests || [] } };
+  }));
+
+  app.post('/api/stone-terminals/orders/:orderId/items/:itemId/guest', waiterOrderAction(async ({ tenantId, state, commands, req }) => {
+    const staged = stageItemGuest(state, String(req.params.orderId), String(req.params.itemId), req.body?.guestName ?? null);
+    if (staged.changed) await commands.commitOrder(tenantId, { order: staged.order });
+    return { order: staged.order, body: { changed: staged.changed } };
+  }));
+
+  app.post('/api/stone-terminals/orders/:orderId/items/:itemId/cancel', waiterOrderAction(async ({ tenantId, state, waiter, commands, req }) => {
+    const requestId = normalizeRequestId(req.body?.requestId ?? req.header('Idempotency-Key'));
+    const actorName = String(waiter.name || 'Garçom');
+    const staged = stageItemCancel(state, {
+      orderId: String(req.params.orderId),
+      itemId: String(req.params.itemId),
+      quantity: req.body?.quantity,
+      reason: req.body?.reason,
+      actorName,
+      requestId,
+      now: now(),
+    });
+    if (staged.kind === 'already_applied') return { order: staged.order, body: { alreadyApplied: true, released: false } };
+    await commands.commitOrder(tenantId, { order: staged.order, tables: staged.tables, comandas: staged.comandas });
+    commands.onItemRemoved?.(tenantId, {
+      order: staged.order,
+      actorName,
+      reason: String(req.body?.reason || '').slice(0, 200),
+      itemName: staged.itemName,
+      quantity: staged.quantity,
+      released: staged.released,
+      tables: staged.tables,
+      comandas: staged.comandas,
+    });
+    return { order: staged.order, body: { alreadyApplied: false, released: staged.released } };
+  }));
+
+  app.post('/api/stone-terminals/orders/:orderId/items/:itemId/deliver', waiterOrderAction(async ({ tenantId, state, waiter, commands, req }) => {
+    const staged = stageItemDelivery(state, {
+      orderId: String(req.params.orderId),
+      itemId: String(req.params.itemId),
+      actorName: String(waiter.name || 'Garçom'),
+      now: now(),
+    });
+    if (staged.kind === 'apply') await commands.commitOrder(tenantId, { order: staged.order });
+    return { order: staged.order, body: { alreadyDelivered: staged.kind === 'already_applied', deliveredAt: staged.item.deliveredAt || null } };
+  }));
+
   // ── Entregador ───────────────────────────────────────────────────────────
 
   app.get('/api/stone-terminals/deliveries', async (req, res) => {
@@ -545,6 +663,33 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       if (!rider) return res.status(403).json({ error: 'STONE_DELIVERY_RIDER_INACTIVE' });
       const items = await deps.delivery.listRiderDeliveries(userSession.tenantId, rider.id);
       return res.json({ role: 'delivery', rider: { id: rider.id, name: rider.name }, items });
+    } catch (error) {
+      return sendError(res, error);
+    }
+  });
+
+  app.post('/api/stone-terminals/deliveries/:deliveryOrderId/delivered', async (req, res) => {
+    try {
+      const userSession = await requireUserSession(req, res, ['delivery']);
+      if (!userSession) return;
+      if (!deps.delivery) return res.status(503).json({ error: 'STONE_DELIVERY_UNAVAILABLE' });
+      const tenantId = userSession.tenantId;
+      const deliveryOrderId = optionalString(req.params.deliveryOrderId, 80) || '';
+      if (!/^[0-9a-f-]{36}$/i.test(deliveryOrderId)) return res.status(400).json({ error: 'STONE_DELIVERY_INPUT_INVALID' });
+      const run = deps.commands
+        ? <T>(id: string, operation: () => Promise<T>) => deps.commands!.run(id, operation)
+        : <T>(_id: string, operation: () => Promise<T>) => operation();
+      const result = await run(tenantId, async () => {
+        const rider = await deps.delivery!.getRider(tenantId, userSession.userId);
+        if (!rider) throw new TerminalCommandError('STONE_DELIVERY_RIDER_INACTIVE', 'Entregador inativo.', 403);
+        const confirmed = await deps.delivery!.confirmDelivered(tenantId, rider, deliveryOrderId);
+        if (!confirmed) throw new TerminalCommandError('STONE_WORK_ITEM_UNAVAILABLE', 'Entrega não encontrada para este entregador.', 404);
+        if (!confirmed.alreadyDelivered) {
+          deps.commands?.onExternalOrderStatus?.(tenantId, { orderId: confirmed.orderId, status: 'finalizada' });
+        }
+        return confirmed;
+      });
+      return res.json({ ok: true, deliveryOrderId, orderId: result.orderId, alreadyDelivered: result.alreadyDelivered, deliveryStatus: 'delivered' });
     } catch (error) {
       return sendError(res, error);
     }
@@ -563,6 +708,16 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
     if (requestedCents !== null && (!Number.isInteger(requestedCents) || requestedCents <= 0)) {
       return res.status(400).json({ error: 'STONE_PAYMENT_AMOUNT_INVALID' });
     }
+    let selectedItems: Record<string, number> | null = null;
+    try {
+      selectedItems = normalizeSelectedItems(req.body?.items);
+    } catch (error) {
+      return sendError(res, error);
+    }
+    if (selectedItems && requestedCents !== null) {
+      return res.status(400).json({ error: 'STONE_PAYMENT_AMOUNT_INVALID', message: 'Com itens selecionados o valor é calculado pelo servidor.' });
+    }
+    const payerName = optionalString(req.body?.payerName, 40);
     const rawInstallments = Number(req.body?.installments ?? 1);
     const installments = paymentMethod === 'CREDIT' ? rawInstallments : 1;
     if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
@@ -578,7 +733,8 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
       const result = await run(tenantId, async () => {
         const existing = await deps.store.findPaymentAttemptByIdempotencyKey(tenantId, idempotencyKey);
         if (existing) {
-          if (existing.orderId !== orderId || existing.paymentMethod !== paymentMethod) {
+          const sameItems = JSON.stringify(existing.selectedItems || null) === JSON.stringify(selectedItems);
+          if (existing.orderId !== orderId || existing.paymentMethod !== paymentMethod || !sameItems) {
             throw new TerminalCommandError('STONE_PAYMENT_ATTEMPT_IDEMPOTENCY_CONFLICT', 'Chave de idempotência já usada para outro pagamento.', 409);
           }
           return { status: 200, attempt: existing };
@@ -586,6 +742,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
         let kind: 'salon' | 'delivery' = 'salon';
         let deliveryOrderId: string | null = null;
         let balanceCents = 0;
+        let itemsCents: number | null = null;
         if (userSession.role === 'delivery') {
           if (!deps.delivery) throw new TerminalCommandError('STONE_DELIVERY_UNAVAILABLE', 'Entregas indisponíveis neste servidor.', 503);
           const rider = await deps.delivery.getRider(tenantId, userSession.userId);
@@ -596,6 +753,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
           deliveryOrderId = delivery.deliveryOrderId;
           balanceCents = delivery.amountCents;
           if (balanceCents <= 0) throw new TerminalCommandError('STONE_PAYMENT_ALREADY_SETTLED', 'Esta entrega não tem valor a cobrar.', 409);
+          if (selectedItems) throw new TerminalCommandError('STONE_PAYMENT_ITEMS_INVALID', 'Entrega é cobrada pelo valor total.', 400);
           if (requestedCents !== null && requestedCents !== balanceCents) {
             throw new TerminalCommandError('STONE_PAYMENT_AMOUNT_INVALID', 'Entrega é cobrada pelo valor total.', 400, { balanceCents });
           }
@@ -616,6 +774,15 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
           if (requestedCents !== null && requestedCents > balanceCents) {
             throw new TerminalCommandError('STONE_PAYMENT_AMOUNT_INVALID', 'Valor maior que o restante da conta.', 400, { balanceCents });
           }
+          if (selectedItems) {
+            const itemsAmount = priceSelectedItems(order, selectedItems);
+            if (itemsAmount === null) {
+              throw new TerminalCommandError('STONE_PAYMENT_ITEMS_INVALID', 'Algum item selecionado já foi pago, cancelado ou mudou de quantidade.', 409);
+            }
+            // Desconto da conta e pagamentos avulsos podem deixar o saldo menor que os itens.
+            itemsCents = Math.min(Math.round(itemsAmount * 100), balanceCents);
+            if (itemsCents <= 0) throw new TerminalCommandError('STONE_PAYMENT_AMOUNT_INVALID', 'Itens selecionados sem valor a cobrar.', 400);
+          }
         }
         const open = (await deps.store.listOpenPaymentAttempts(tenantId, orderId))
           .filter((attempt) => now() - new Date(attempt.createdAt).getTime() < OPEN_ATTEMPT_WINDOW_MS);
@@ -633,10 +800,12 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
           kind,
           orderId,
           deliveryOrderId,
-          amount: round2((requestedCents ?? balanceCents) / 100),
+          amount: round2((itemsCents ?? requestedCents ?? balanceCents) / 100),
           paymentMethod: paymentMethod as StonePaymentMethod,
           installments,
           idempotencyKey,
+          selectedItems: kind === 'salon' ? selectedItems : null,
+          payerName: kind === 'salon' ? payerName : null,
         });
         return { status: attempt.reused ? 200 : 201, attempt };
       });
@@ -770,7 +939,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
         await deps.loadTenantIfNeeded(tenantId);
         const state = deps.getState(tenantId);
         const order = (state.orders || []).find((candidate: any) => String(candidate?.id) === approvedAttempt.orderId);
-        if (!order) return { orderInState: false, alreadyApplied: false, order: null as any };
+        if (!order) return { orderInState: false, alreadyApplied: false, order: null as any, paymentType: null as string | null, itemsReconciliation: null as string | null };
         const staged = stageTerminalPayment(state, order, {
           paymentAttemptId: approvedAttempt.paymentAttemptId,
           amount: appliedCents / 100,
@@ -786,11 +955,16 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
             brand: typeof stored.brand === 'string' ? stored.brand : null,
           },
           now: now(),
+          selectedItems: approvedAttempt.selectedItems || null,
+          payerName: approvedAttempt.payerName || null,
         });
-        if (staged.kind === 'already_applied') return { orderInState: true, alreadyApplied: true, order: staged.order };
+        if (staged.kind === 'already_applied') {
+          const previous = (staged.order.paymentLog || []).find((payment: any) => String(payment?.requestId || '') === paymentRequestId(approvedAttempt.paymentAttemptId));
+          return { orderInState: true, alreadyApplied: true, order: staged.order, paymentType: previous?.type ? String(previous.type) : null, itemsReconciliation: previous?.reconciliation ? String(previous.reconciliation) : null };
+        }
         await commands.commitOrder(tenantId, { order: staged.order, tables: staged.tables, comandas: staged.comandas });
         commands.onPaymentApplied(tenantId, { order: staged.order, payment: staged.payment, closed: staged.closed, tables: staged.tables, comandas: staged.comandas, operatorName });
-        return { orderInState: true, alreadyApplied: false, order: staged.order };
+        return { orderInState: true, alreadyApplied: false, order: staged.order, paymentType: String(staged.payment.type), itemsReconciliation: staged.payment.reconciliation ? String(staged.payment.reconciliation) : null };
       });
 
       const fullyApplied = attempt.kind === 'delivery' ? deliveryMarked === true : applied.orderInState;
@@ -804,6 +978,8 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
         orderStatus: applied.order ? String(applied.order.status || '') : null,
         balance: applied.order ? orderTotals(applied.order).balance : null,
         ...(attempt.kind === 'delivery' ? { deliveryMarkedPaid: deliveryMarked, pdvOrderUpdated: applied.orderInState } : {}),
+        ...(applied.paymentType ? { paymentType: applied.paymentType } : {}),
+        ...(applied.itemsReconciliation ? { itemsReconciliation: applied.itemsReconciliation } : {}),
         ...(!fullyApplied ? { reconciliation: 'PAYMENT_RECORDED_ORDER_NOT_UPDATED' } : {}),
       });
     } catch (error) {
@@ -811,3 +987,5 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
     }
   });
 }
+
+export { TerminalCommandError } from './stone-terminal-domain.ts';
