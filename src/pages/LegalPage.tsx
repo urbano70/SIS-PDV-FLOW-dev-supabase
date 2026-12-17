@@ -23,7 +23,11 @@ export default function LegalPage({ doc }: LegalPageProps) {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      key={doc}
+      role="region"
+      aria-label={title}
+      tabIndex={0}
+      className="h-screen overflow-y-auto overscroll-y-contain [overflow-wrap:anywhere]"
       style={{
         background: 'radial-gradient(ellipse at 50% 0, #f6f8ef, #e7ebe1 70%)',
         color: '#121614',
@@ -65,9 +69,9 @@ export default function LegalPage({ doc }: LegalPageProps) {
         </div>
       </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-5 py-10">
+      <main className="max-w-4xl w-full mx-auto px-3 py-5 sm:px-5 sm:py-10">
         <article
-          className="rounded-2xl p-6 sm:p-10 shadow-sm"
+          className="rounded-2xl p-4 sm:p-10 shadow-sm"
           style={{
             background: '#fdfdf8',
             border: '1px solid #c4ccbd',
@@ -86,7 +90,7 @@ export default function LegalPage({ doc }: LegalPageProps) {
             <p className="text-sm text-[#495542] mt-2">{subtitle}</p>
 
             <div
-              className="mt-5 rounded-xl p-4 text-xs sm:text-sm grid gap-1.5"
+              className="mt-5 rounded-xl p-4 text-sm grid grid-cols-1 gap-1.5"
               style={{ background: '#f3f3ea', border: '1px solid #c4ccbd', color: '#2b3329' }}
             >
               <strong className="text-[#121614]">
@@ -103,7 +107,7 @@ export default function LegalPage({ doc }: LegalPageProps) {
                     {COMPANY_INFO.supportEmail}
                   </a>
                 </span>
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
                   <Phone size={14} className="shrink-0 text-[#365323]" />
                   <a href={COMPANY_INFO.whatsappHref} target="_blank" rel="noreferrer" className="underline">
                     WhatsApp {COMPANY_INFO.whatsappDisplay}
