@@ -225,6 +225,7 @@ export default function LandingPage({ ownerUser }: { ownerUser?: unknown }) {
           <nav className="fc-footer-legal" aria-label="Links legais">
             <Link to="/termos">Termos de Uso</Link>
             <Link to="/privacidade">Política de Privacidade</Link>
+            <Link to="/cancelamento">Cancelamento e Reembolso</Link>
             <a href="#conteudo">Voltar ao início ↑</a>
           </nav>
         </div>

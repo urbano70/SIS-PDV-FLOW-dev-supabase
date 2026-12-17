@@ -649,6 +649,7 @@ export default function App() {
         <Route path="/" element={<LandingPage ownerUser={ownerUser} />} />
         <Route path="/termos" element={<LegalPage doc="terms" />} />
         <Route path="/privacidade" element={<LegalPage doc="privacy" />} />
+        <Route path="/cancelamento" element={<LegalPage doc="cancellation" />} />
         <Route
           path="/login"
           element={ownerUser ? <Navigate to="/portal" replace /> : <LoginPage />}

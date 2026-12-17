@@ -894,6 +894,11 @@ export default function LoginPage() {
               Privacidade
             </Link>
           </p>
+          <p>
+            <Link to="/cancelamento" className="underline underline-offset-2 hover:text-[#121614] transition-colors">
+              Cancelamento
+            </Link>
+          </p>
 
           {mode === 'login' && (
             <>
