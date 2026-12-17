@@ -1,21 +1,25 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Mail, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import FechaContaBrand from '../components/FechaContaBrand';
-import { COMPANY_INFO, PRIVACY_SECTIONS, TERMS_CLAUSES, TERMS_VERSION } from '../lib/companyInfo';
+import { CANCELLATION_SECTIONS, COMPANY_INFO, PRIVACY_SECTIONS, TERMS_CLAUSES, TERMS_VERSION } from '../lib/companyInfo';
 
 interface LegalPageProps {
-  doc: 'terms' | 'privacy';
+  doc: 'terms' | 'privacy' | 'cancellation';
 }
 
 export default function LegalPage({ doc }: LegalPageProps) {
-  const isTerms = doc === 'terms';
-  const sections = isTerms ? TERMS_CLAUSES : PRIVACY_SECTIONS;
-  const title = isTerms
-    ? 'Termos de Uso e Compromisso de Adesão'
-    : 'Política de Privacidade (LGPD)';
-  const subtitle = isTerms
-    ? `Versão ${TERMS_VERSION} · Contratação online sem taxa de implantação e sem fidelidade.`
-    : 'Transparência no tratamento de dados cadastrais, operacionais e de pagamento.';
+  const sections =
+    doc === 'terms' ? TERMS_CLAUSES :
+    doc === 'privacy' ? PRIVACY_SECTIONS :
+    CANCELLATION_SECTIONS;
+  const title =
+    doc === 'terms' ? 'Termos de Uso e Compromisso de Adesão' :
+    doc === 'privacy' ? 'Política de Privacidade (LGPD)' :
+    'Política de Cancelamento e Reembolso';
+  const subtitle =
+    doc === 'terms' ? `Versão ${TERMS_VERSION} · Contratação online sem taxa de implantação e sem fidelidade.` :
+    doc === 'privacy' ? 'Transparência no tratamento de dados cadastrais, operacionais e de pagamento.' :
+    'Direito de arrependimento (CDC, art. 49), processo de cancelamento e prazos de reembolso.';
 
   return (
     <div
@@ -35,13 +39,22 @@ export default function LegalPage({ doc }: LegalPageProps) {
           <Link to="/" aria-label="Voltar para o FechaConta">
             <FechaContaBrand />
           </Link>
-          <div className="flex items-center gap-4 text-sm">
-            <Link
-              to={isTerms ? '/privacidade' : '/termos'}
-              className="text-[#c7ccc8] hover:text-[#8ff607] transition-colors"
-            >
-              {isTerms ? 'Política de Privacidade' : 'Termos de Uso'}
-            </Link>
+          <div className="flex items-center gap-4 text-sm flex-wrap">
+            {doc !== 'terms' && (
+              <Link to="/termos" className="text-[#c7ccc8] hover:text-[#8ff607] transition-colors">
+                Termos de Uso
+              </Link>
+            )}
+            {doc !== 'privacy' && (
+              <Link to="/privacidade" className="text-[#c7ccc8] hover:text-[#8ff607] transition-colors">
+                Privacidade
+              </Link>
+            )}
+            {doc !== 'cancellation' && (
+              <Link to="/cancelamento" className="text-[#c7ccc8] hover:text-[#8ff607] transition-colors">
+                Cancelamento
+              </Link>
+            )}
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#202821] text-[#fdfdf8] hover:text-[#8ff607] transition-colors"

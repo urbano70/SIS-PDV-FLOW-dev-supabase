@@ -11,7 +11,7 @@ export const COMPANY_INFO = {
   domain: 'https://fechaconta.app',
 } as const;
 
-export const TERMS_VERSION = '2026-12-v2';
+export const TERMS_VERSION = '2026-12-v3';
 
 export interface LegalSection {
   id: string;
@@ -82,10 +82,11 @@ export const TERMS_CLAUSES: LegalSection[] = [
   },
   {
     id: 'vigencia-cancelamento',
-    title: '8. Vigência mensal sem fidelidade e cancelamento',
+    title: '8. Vigência mensal sem fidelidade, cancelamento e reembolso',
     paragraphs: [
-      'A assinatura tem vigência mensal contínua e não possui fidelidade nem multa por cancelamento. O CONTRATANTE pode solicitar o cancelamento a qualquer momento pelos canais oficiais ou pelo painel da conta, evitando cobranças de ciclos futuros.',
-      'Em contratações realizadas à distância, fica assegurado o direito legal de arrependimento no prazo de 7 (sete) dias corridos a partir da contratação, com restituição integral de valores pagos e sem multa, nos termos do Código de Defesa do Consumidor quando aplicável.',
+      'A assinatura tem vigência mensal contínua e não possui fidelidade nem multa por cancelamento. O CONTRATANTE pode solicitar o cancelamento a qualquer momento pelos canais oficiais (suporte@fechaconta.app ou WhatsApp (65) 98401-0152) ou pelo painel da conta, sem necessidade de justificativa.',
+      'Em contratações realizadas à distância, fica assegurado o direito de arrependimento no prazo de 7 (sete) dias corridos a partir da data da contratação, com restituição integral de todos os valores pagos, sem nenhuma multa, nos termos do art. 49 do Código de Defesa do Consumidor (Lei nº 8.078/1990). O reembolso é realizado em até 7 (sete) dias úteis após a confirmação do cancelamento, pelo mesmo meio de pagamento utilizado na contratação (estorno no cartão de crédito ou devolução via Pix).',
+      'Cancelamentos solicitados após o prazo de arrependimento não geram reembolso da mensalidade do ciclo corrente, que permanece ativa até o final do período vigente. Cobranças de ciclos futuros são canceladas imediatamente. Para detalhes completos do processo de cancelamento e reembolso, consulte nossa Política de Cancelamento e Reembolso em fechaconta.app/cancelamento.',
     ],
   },
   {
@@ -145,6 +146,80 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     paragraphs: [
       'Adotamos criptografia em trânsito (HTTPS/TLS), isolamento por estabelecimento (tenant), políticas de acesso restrito no banco de dados e backups diários.',
       `Você pode solicitar confirmação de tratamento, acesso, correção, portabilidade, exportação de backup (em até 30 dias após o cancelamento) ou eliminação de dados quando aplicável, entrando em contato por ${COMPANY_INFO.supportEmail}.`,
+    ],
+  },
+];
+
+export const CANCELLATION_SECTIONS: LegalSection[] = [
+  {
+    id: 'intro',
+    title: '1. Visão geral',
+    paragraphs: [
+      'Esta Política de Cancelamento e Reembolso descreve as condições aplicáveis ao encerramento da assinatura do FechaConta PDV e à devolução de valores eventualmente pagos, em conformidade com o Código de Defesa do Consumidor (Lei nº 8.078/1990) e demais normas aplicáveis.',
+      'Dúvidas ou solicitações podem ser encaminhadas pelo e-mail suporte@fechaconta.app ou pelo WhatsApp (65) 98401-0152, das 08:00 às 23:00.',
+    ],
+  },
+  {
+    id: 'arrependimento',
+    title: '2. Direito de arrependimento — 7 dias (CDC, art. 49)',
+    paragraphs: [
+      'Por tratar-se de contratação realizada integralmente à distância (internet), o CONTRATANTE tem direito de desistir da assinatura em até 7 (sete) dias corridos contados da data da contratação inicial, sem necessidade de justificativa e sem qualquer penalidade.',
+      'O exercício desse direito garante a restituição integral de todos os valores pagos no ato da contratação (valor proporcional ou taxa de validação de R$ 1,00, conforme o plano), incluindo eventuais encargos. Nenhuma retenção ou desconto é aplicado.',
+      'Para exercer o direito de arrependimento, basta entrar em contato pelos canais oficiais (e-mail ou WhatsApp) informando nome do estabelecimento e e-mail cadastrado. O cancelamento e o reembolso serão processados independentemente do motivo.',
+    ],
+  },
+  {
+    id: 'reembolso',
+    title: '3. Prazo e forma de reembolso',
+    paragraphs: [
+      'Após a confirmação do cancelamento com direito a reembolso, o valor será devolvido em até 7 (sete) dias úteis pelo mesmo meio de pagamento utilizado na contratação:',
+      '• Pix: devolução para a chave Pix informada no cadastro ou chave fornecida no momento da solicitação.',
+      '• Cartão de Crédito: estorno na fatura do cartão utilizado. O prazo de visibilidade do estorno na fatura pode variar conforme a operadora de cartão, em até 2 ciclos de faturamento.',
+      'O CONTRATANTE receberá confirmação por e-mail assim que o reembolso for processado no sistema.',
+    ],
+  },
+  {
+    id: 'cancelamento-apos-prazo',
+    title: '4. Cancelamento após o prazo de arrependimento',
+    paragraphs: [
+      'Cancelamentos solicitados após os 7 dias corridos do início da assinatura não geram reembolso do valor do ciclo mensal em andamento. O acesso ao FechaConta PDV permanece ativo até o último dia do período já pago.',
+      'A partir do cancelamento, nenhuma cobrança futura é realizada. A assinatura não é renovada automaticamente para o próximo ciclo. Não há multa de fidelidade nem taxa de saída em nenhuma hipótese.',
+      'Exceção: caso o CONTRATANTE identifique cobranças indevidas (duplicidade ou valor divergente do contratado), o reembolso é garantido integralmente independentemente do prazo, mediante análise e confirmação do ocorrido.',
+    ],
+  },
+  {
+    id: 'plano-gratuito',
+    title: '5. Plano Gratuito',
+    paragraphs: [
+      'O Plano Gratuito não envolve nenhuma cobrança financeira. O cancelamento pode ser solicitado a qualquer momento sem qualquer formalidade. Por não haver pagamento, não há reembolso aplicável.',
+    ],
+  },
+  {
+    id: 'como-cancelar',
+    title: '6. Como solicitar o cancelamento',
+    paragraphs: [
+      'O cancelamento pode ser solicitado por qualquer um dos canais abaixo, 24 horas por dia:',
+      '① E-mail: suporte@fechaconta.app — informe o nome do estabelecimento, o e-mail cadastrado e o motivo do cancelamento (opcional).',
+      '② WhatsApp: (65) 98401-0152 — atendimento das 08:00 às 23:00.',
+      '③ Painel da conta: acesse Configurações → Conta → Cancelar assinatura (quando disponível).',
+      'A confirmação do cancelamento é enviada por e-mail em até 1 (um) dia útil após o recebimento da solicitação. Guarde essa confirmação como comprovante.',
+    ],
+  },
+  {
+    id: 'dados-apos-cancelamento',
+    title: '7. Dados após o cancelamento',
+    paragraphs: [
+      'Após o cancelamento, os dados operacionais do estabelecimento (mesas, pedidos, cardápio, estoque, histórico) ficam disponíveis para exportação gratuita por até 30 (trinta) dias. Transcorrido esse prazo, os dados poderão ser excluídos dos servidores, ressalvadas obrigações legais de guarda.',
+      'Para solicitar a exportação, entre em contato pelo e-mail suporte@fechaconta.app. A entrega é feita em formato digital utilizável em até 7 (sete) dias úteis.',
+    ],
+  },
+  {
+    id: 'contato',
+    title: '8. Contato e resolução de conflitos',
+    paragraphs: [
+      `Em caso de dúvidas, discordâncias ou reclamações relacionadas ao cancelamento ou reembolso, o CONTRATANTE pode entrar em contato pelo e-mail ${COMPANY_INFO.supportEmail} ou WhatsApp ${COMPANY_INFO.whatsappDisplay} (${COMPANY_INFO.supportHours}).`,
+      'Caso não seja possível resolver o conflito diretamente, o CONTRATANTE pode registrar reclamação no portal do consumidor (consumidor.gov.br) ou recorrer ao Procon de seu município. A CONTRATADA compromete-se a responder a qualquer reclamação em até 5 (cinco) dias úteis.',
+      'Aplica-se a legislação brasileira, em especial o Código de Defesa do Consumidor (Lei nº 8.078/1990), elegendo-se o foro do domicílio do CONTRATANTE para dirimir eventuais litígios.',
     ],
   },
 ];

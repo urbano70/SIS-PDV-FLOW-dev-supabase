@@ -126,6 +126,9 @@ export default function TermsStep({
         <Link to="/privacidade" target="_blank" rel="noreferrer">
           Política de Privacidade (LGPD) <ExternalLink size={13} aria-hidden="true" />
         </Link>
+        <Link to="/cancelamento" target="_blank" rel="noreferrer">
+          Política de Cancelamento e Reembolso <ExternalLink size={13} aria-hidden="true" />
+        </Link>
       </div>
 
       {/* Checkbox obrigatório */}
