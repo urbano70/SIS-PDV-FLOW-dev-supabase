@@ -1104,24 +1104,25 @@ type StoneAssignmentEditorItem = { userId?: string; role?: 'waiter' | 'delivery'
 function StoneTerminalConfigurator({
   terminals,
   assignments,
-  onTerminalsChange,
-  onAssignmentsChange,
+  orderMode,
+  onSave,
 }: {
   terminals: StoneTerminalEditorItem[];
   assignments: StoneAssignmentEditorItem[];
-  onTerminalsChange: (value: StoneTerminalEditorItem[]) => void;
-  onAssignmentsChange: (value: StoneAssignmentEditorItem[]) => void;
+  orderMode: 'listed' | 'direct';
+  onSave: (value: Partial<PizzeriaConfig>) => void;
 }) {
   const [draft, setDraft] = useState<StoneTerminalEditorItem | null>(null);
   const [assignmentDraft, setAssignmentDraft] = useState<StoneAssignmentEditorItem | null>(null);
   const [pendingTerminals, setPendingTerminals] = useState(terminals);
   const [pendingAssignments, setPendingAssignments] = useState(assignments);
+  const [pendingOrderMode, setPendingOrderMode] = useState(orderMode);
   const [dirty, setDirty] = useState(false);
-  useEffect(() => { if (!dirty) { setPendingTerminals(terminals); setPendingAssignments(assignments); } }, [assignments, dirty, terminals]);
+  useEffect(() => { if (!dirty) { setPendingTerminals(terminals); setPendingAssignments(assignments); setPendingOrderMode(orderMode); } }, [assignments, dirty, orderMode, terminals]);
   const roleLabel = (role: string) => role === 'waiter' ? 'Garçom / Salão' : role === 'delivery' ? 'Entregador / Delivery' : 'Operador de caixa';
   const stage = (nextTerminals: StoneTerminalEditorItem[], nextAssignments = pendingAssignments) => { setPendingTerminals(nextTerminals); setPendingAssignments(nextAssignments); setDirty(true); };
-  const confirmChanges = () => { onTerminalsChange(pendingTerminals); onAssignmentsChange(pendingAssignments); setDirty(false); toast.success('Configuração Stone salva e pronta para uso.'); };
-  const cancelChanges = () => { setPendingTerminals(terminals); setPendingAssignments(assignments); setDraft(null); setAssignmentDraft(null); setDirty(false); toast.info('Alterações pendentes canceladas.'); };
+  const confirmChanges = () => { onSave({ stoneTerminals: pendingTerminals, stoneTerminalAssignments: pendingAssignments, stoneOrderMode: pendingOrderMode }); setDirty(false); toast.success('Configuração Stone salva e pronta para uso.'); };
+  const cancelChanges = () => { setPendingTerminals(terminals); setPendingAssignments(assignments); setPendingOrderMode(orderMode); setDraft(null); setAssignmentDraft(null); setDirty(false); toast.info('Alterações pendentes canceladas.'); };
   const saveTerminal = () => {
     if (!draft?.id.trim() || !draft.name.trim() || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.id.trim()) || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.serial.trim())) {
       toast.error('Preencha nome, identificador e serial válido do terminal.'); return;
@@ -1160,11 +1161,24 @@ function StoneTerminalConfigurator({
       <div className="flex justify-end gap-1"><button type="button" onClick={() => setDraft(null)} className="rounded px-2 py-1 text-[7px] opacity-60">Cancelar</button><button type="button" onClick={saveTerminal} className="rounded bg-blue-600 px-2 py-1 text-[7px] font-bold text-white">Salvar terminal</button></div>
     </div>}
     <div className="border-t border-[#141414]/8 pt-2">
+      <div className="mb-2 rounded-lg border border-blue-200 bg-blue-50/60 px-2 py-1.5">
+        <label htmlFor="stone-order-mode" className="text-[7px] uppercase font-bold text-blue-900/70">Modo da cobrança</label>
+        <select
+          id="stone-order-mode"
+          value={pendingOrderMode}
+          onChange={event => { setPendingOrderMode(event.target.value as 'listed' | 'direct'); setDirty(true); }}
+          className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-2 py-1.5 text-[9px] font-bold outline-none focus:border-blue-500"
+        >
+          <option value="direct">Direto — crédito/débito em 1 parcela (recomendado)</option>
+          <option value="listed">Listado — selecionar na máquina</option>
+        </select>
+        <p className="mt-1 text-[6.5px] leading-tight text-blue-900/65">Direto envia crédito/débito já configurado para a maquininha. Listado deixa a seleção para o POS e depende da configuração aceita pela Stone.</p>
+      </div>
       <div className="flex items-center justify-between gap-2"><div><p className="text-[8px] font-bold">Associações por perfil</p><p className="text-[6.5px] opacity-50">O sistema enviará cada cobrança ao terminal do perfil.</p></div><button type="button" disabled={!pendingTerminals.length} onClick={() => setAssignmentDraft({ role: 'waiter', terminalId: pendingTerminals[0]?.id || '' })} className="rounded-lg border border-[#141414]/15 px-2 py-1.5 text-[7px] font-bold disabled:opacity-40">+ Associar perfil</button></div>
       {pendingAssignments.map((item, index) => <div key={`${item.terminalId}-${item.role || item.userId}-${index}`} className="mt-1.5 flex items-center gap-2 rounded-lg border border-[#141414]/10 px-2 py-1.5"><p className="flex-1 text-[7px]">{item.userId ? `Usuário ${item.userId}` : roleLabel(item.role || '')} <span className="opacity-50">→ {pendingTerminals.find(terminal => terminal.id === item.terminalId)?.name || item.terminalId}</span></p><button type="button" title="Remover associação" onClick={() => stage(pendingTerminals, pendingAssignments.filter((_, candidateIndex) => candidateIndex !== index))} className="p-1 text-red-600"><Trash2 size={12} /></button></div>)}
       {assignmentDraft && <div className="mt-1.5 rounded-lg border border-blue-200 bg-blue-50/60 p-2 space-y-1.5"><p className="text-[7px] font-bold">Nova associação</p><label className="block text-[6.5px] font-bold uppercase opacity-60">Perfil<select value={assignmentDraft.role || ''} onChange={event => setAssignmentDraft({ ...assignmentDraft, role: (event.target.value || undefined) as StoneAssignmentEditorItem['role'] })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case"><option value="">Usuário específico</option><option value="waiter">Garçom / Salão</option><option value="delivery">Entregador / Delivery</option><option value="cashier">Operador de caixa</option></select></label>{!assignmentDraft.role && <label className="block text-[6.5px] font-bold uppercase opacity-60">ID interno do usuário<input value={assignmentDraft.userId || ''} onChange={event => setAssignmentDraft({ ...assignmentDraft, userId: event.target.value })} placeholder="Cole o ID interno" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none" /></label>}<label className="block text-[6.5px] font-bold uppercase opacity-60">Terminal<select value={assignmentDraft.terminalId} onChange={event => setAssignmentDraft({ ...assignmentDraft, terminalId: event.target.value })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case">{pendingTerminals.map(terminal => <option key={terminal.id} value={terminal.id}>{terminal.name} · {roleLabel(terminal.role)}</option>)}</select></label><div className="flex justify-end gap-1"><button type="button" onClick={() => setAssignmentDraft(null)} className="rounded px-2 py-1 text-[7px] opacity-60">Cancelar</button><button type="button" onClick={saveAssignment} className="rounded bg-blue-600 px-2 py-1 text-[7px] font-bold text-white">Salvar associação</button></div></div>}
       {!pendingAssignments.length && !assignmentDraft && <p className="mt-1.5 text-[7px] text-gray-500">Nenhuma associação por perfil. Cadastre uma para separar salão, delivery e caixa.</p>}
-      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5"><span className="text-[7px] text-amber-900">{dirty ? 'Há alterações pendentes.' : 'Configuração confirmada.'}</span><div className="flex gap-1"><button type="button" onClick={cancelChanges} disabled={!dirty} className="rounded border border-amber-300 px-2 py-1 text-[7px] font-bold disabled:opacity-40">Cancelar</button><button type="button" onClick={confirmChanges} disabled={!dirty} className="rounded bg-green-600 px-2 py-1 text-[7px] font-bold text-white disabled:opacity-40">Confirmar e salvar</button></div></div>
+      <div className={`mt-2 flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 ${dirty ? 'border-amber-300 bg-amber-50' : 'border-green-200 bg-green-50'}`}><span className={`text-[7px] ${dirty ? 'text-amber-900' : 'text-green-900'}`}>{dirty ? 'Há alterações pendentes. Confirme para aplicar.' : `Configuração confirmada · modo ${orderMode === 'direct' ? 'direto' : 'listado'}.`}</span><div className="flex gap-1"><button type="button" onClick={cancelChanges} disabled={!dirty} className="rounded border border-amber-300 px-2 py-1 text-[7px] font-bold disabled:opacity-40">Cancelar</button><button type="button" onClick={confirmChanges} disabled={!dirty} className="rounded bg-green-600 px-2 py-1 text-[7px] font-bold text-white disabled:opacity-40">Confirmar e salvar</button></div></div>
     </div>
   </div>;
 }
@@ -7865,21 +7879,9 @@ export default function Dashboard({
                   <StoneTerminalConfigurator
                     terminals={(pizzariaConfig.stoneTerminals ?? []) as StoneTerminalEditorItem[]}
                     assignments={(pizzariaConfig.stoneTerminalAssignments ?? []) as StoneAssignmentEditorItem[]}
-                    onTerminalsChange={value => updateStoneConfig({ stoneTerminals: value })}
-                    onAssignmentsChange={value => updateStoneConfig({ stoneTerminalAssignments: value })}
+                    orderMode={pizzariaConfig.stoneOrderMode ?? 'listed'}
+                    onSave={updateStoneConfig}
                   />
-                  <div>
-                    <label htmlFor="stone-order-mode" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Modo da cobrança</label>
-                    <select
-                      id="stone-order-mode"
-                      value={pizzariaConfig.stoneOrderMode ?? 'listed'}
-                      onChange={event => updateStoneConfig({ stoneOrderMode: event.target.value as 'listed' | 'direct' })}
-                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[9px] font-bold outline-none focus:border-[#141414]"
-                    >
-                      <option value="listed">Listado — selecionar na máquina (padrão)</option>
-                      <option value="direct">Direto — crédito/débito em 1 parcela</option>
-                    </select>
-                  </div>
                 </div>
                 <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-2">
                   <p className="text-[8px] font-bold">Webhook público (POST)</p>
