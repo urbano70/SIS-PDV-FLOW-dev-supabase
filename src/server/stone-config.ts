@@ -77,7 +77,9 @@ export function resolveStonePosConfig(
   const roleDefault = operator.role && operator.role !== 'admin' ? terminals.find((terminal) => terminal.role === operator.role) : undefined;
   const legacySerial = typeof config.stoneTerminalSerial === 'string' ? config.stoneTerminalSerial.trim() : '';
   const selected = assigned || roleDefault;
-  const terminalSerial = selected?.serial || (validSerial(legacySerial) ? legacySerial : '');
+  // Com múltiplos terminais cadastrados, ausência de associação deve bloquear
+  // a cobrança em vez de encaminhá-la silenciosamente para o terminal antigo.
+  const terminalSerial = selected?.serial || (terminals.length === 0 && validSerial(legacySerial) ? legacySerial : '');
   const terminalId = selected?.id || (terminalSerial ? 'legacy-default' : '');
   const terminalName = selected?.name || (terminalSerial ? 'Terminal padrão' : '');
   const terminalRole = selected?.role || null;
