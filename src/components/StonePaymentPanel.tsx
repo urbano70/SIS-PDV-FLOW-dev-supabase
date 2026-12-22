@@ -66,8 +66,20 @@ function userMessage(error: unknown): string {
 
 function missingMessage(code: string): string {
   switch (code) {
+    case 'STONE_CONNECT_DISABLED':
+      return 'Ative o Stone Connect em Configurações → Operação → Pagamento Stone.';
+    case 'STONE_ACCOUNT_TENANT_BINDING':
+      return 'A Account Stone não está vinculada ao estabelecimento deste sistema.';
+    case 'STONE_ACCOUNT_AMBIGUOUS':
+      return 'Mais de uma Account Stone foi encontrada para este estabelecimento.';
     case 'STONE_POS_PRODUCTION_KEY':
       return 'O POS físico exige a Account/chave de produção destinada à homologação pela Stone.';
+    case 'STONE_SECRET_KEY':
+      return 'A Secret Key da Account Stone não foi configurada corretamente no servidor.';
+    case 'STONE_WEBHOOK_CREDENTIALS':
+      return 'Configure STONE_WEBHOOK_USERNAME e STONE_WEBHOOK_PASSWORD no servidor.';
+    case 'STONE_ORDER_MODE':
+      return 'O modo da cobrança precisa ser Listado ou Direto.';
     case 'STONE_SERVICE_REFERER_NAME':
       return 'A identificação de serviço da Stone ainda não está configurada no servidor.';
     case 'STONE_TERMINAL_SERIAL':
@@ -75,7 +87,7 @@ function missingMessage(code: string): string {
     case 'STONE_TERMINAL_ASSIGNMENT':
       return 'Há terminais Stone cadastrados, mas este usuário/perfil ainda não possui um terminal associado.';
     default:
-      return 'Há uma configuração Stone pendente no servidor.';
+      return `Código de configuração pendente: ${code}`;
   }
 }
 
@@ -317,7 +329,11 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
       {!isLoading && visibleOptions && !optionReady && (
         <div className="mt-2 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-[9px] leading-snug text-stone-600">
           <p className="font-bold text-stone-800">Stone indisponível para cobrança</p>
-          <p className="mt-0.5">{missingText || 'A integração ainda não está habilitada ou configurada no servidor.'}</p>
+          {visibleOptions.missing.length > 0 ? (
+            <ul className="mt-1 space-y-1">
+              {visibleOptions.missing.map(code => <li key={code} className="flex items-start gap-1.5"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /><span><strong>{missingMessage(code)}</strong> <code className="ml-1 text-[8px] opacity-55">{code}</code></span></li>)}
+            </ul>
+          ) : <p className="mt-0.5">{missingText || 'A integração ainda não está habilitada ou configurada no servidor.'}</p>}
         </div>
       )}
 

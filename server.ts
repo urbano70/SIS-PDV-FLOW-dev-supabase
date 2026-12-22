@@ -4653,10 +4653,12 @@ Enviado via FechaConta · fechaconta.app
       // A chamada legada resolveStonePosConfig(tenantId, st.pizzariaConfig)
       // continua semanticamente coberta quando não há cadastro de terminais.
       const config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
+      const enabled = st.pizzariaConfig?.stoneConnectEnabled === true;
+      const missing = enabled ? config.missing : ['STONE_CONNECT_DISABLED', ...config.missing];
       return {
-        enabled: st.pizzariaConfig?.stoneConnectEnabled === true,
-        configured: config.missing.length === 0, mode: config.mode,
-        terminalConfigured: !config.missing.includes('STONE_TERMINAL_SERIAL'), missing: config.missing,
+        enabled,
+        configured: missing.length === 0, mode: config.mode,
+        terminalConfigured: !missing.some(code => code === 'STONE_TERMINAL_SERIAL' || code === 'STONE_TERMINAL_ASSIGNMENT'), missing,
       };
     }),
     prepare: async (tenantId, input, operator) => withTenantCommand(tenantId, async () => {
