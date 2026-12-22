@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, CreditCard, RefreshCcw } from 'lucide-react';
 import {
   createStonePosOrder,
+  cancelStonePosOrder,
   createStoneRequestId,
   forgetStoneRequestId,
   getStoneOptions,
@@ -57,6 +58,12 @@ function userMessage(error: unknown): string {
       return 'Não foi possível consultar o último pedido Stone desta comanda.';
     case 'STONE_ORDER_CREATE_FAILED':
       return 'A cobrança Stone não foi criada. Confira a configuração antes de tentar novamente.';
+    case 'STONE_POS_PAYMENT_ALREADY_SETTLED':
+      return 'Esta cobrança já foi aprovada ou estornada e não pode ser cancelada por este botão.';
+    case 'STONE_POS_REQUEST_NOT_CANCELABLE':
+      return 'Esta tentativa não está mais em um estado cancelável. Consulte o status antes de continuar.';
+    case 'STONE_POS_CANCEL_PERSISTENCE_UNKNOWN':
+      return 'A Stone confirmou o cancelamento, mas o registro local não foi salvo. Não crie outra cobrança até consultar o status.';
     case 'STONE_INVALID_RESPONSE':
       return 'A resposta da Stone não pôde ser validada.';
     default:
@@ -106,6 +113,9 @@ function statusPresentation(request: StonePosPublicRequest): { label: string; de
   if (request.state === 'FAILED') {
     return { label: 'FAILED · Cobrança não criada', detail: request.errorCode ? `Código: ${request.errorCode}` : 'A Stone não criou esta cobrança.', className: 'border-red-300 bg-red-50 text-red-800' };
   }
+  if (request.state === 'CANCELED') {
+    return { label: 'CANCELED · Cobrança cancelada', detail: 'A cobrança pendente foi cancelada na Stone. Nenhuma baixa ou emissão fiscal foi realizada.', className: 'border-stone-300 bg-stone-100 text-stone-700' };
+  }
   if (request.state === 'UNKNOWN') {
     return { label: 'UNKNOWN · Estado desconhecido', detail: 'Consulte novamente. Uma nova cobrança está bloqueada para evitar duplicidade.', className: 'border-amber-300 bg-amber-50 text-amber-900' };
   }
@@ -125,6 +135,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const canMutateRef = useRef(canMutate);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const isSubmittingRef = useRef(false);
   const [directMethod, setDirectMethod] = useState<StonePaymentMethod>('credit');
   const [panelError, setPanelError] = useState<PanelError>(null);
@@ -147,6 +158,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     setRequest(null);
     setIsLoading(false);
     setIsSubmitting(false);
+    setIsCancelling(false);
     setPanelError(null);
     setTransportUncertain(false);
     setPollingExpired(false);
@@ -297,6 +309,23 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     await refreshLastRequest(true);
   };
 
+  const handleCancel = async () => {
+    const current = requestRef.current;
+    if (!current || !isStoneRequestActive(current) || isStonePaymentSettled(current.paymentStatus) || isCancelling) return;
+    if (!window.confirm('Cancelar esta cobrança pendente na Stone? Esta ação não baixa a venda nem emite nota.')) return;
+    setIsCancelling(true);
+    setPanelError(null);
+    try {
+      const canceled = await cancelStonePosOrder(orderId);
+      applyRequest(canceled);
+      setPollingExpired(false);
+    } catch (error) {
+      setPanelError({ code: errorCode(error), message: userMessage(error) });
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
   const missingText = visibleOptions?.missing?.length ? visibleOptions.missing.map(missingMessage).join(' ') : null;
 
   return (
@@ -379,6 +408,11 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
           )}
 
           <div className="mt-2 flex gap-2">
+            {activeRequest && !requestSettled && !transportUncertain && !!visibleRequest?.externalOrderId && (
+              <button type="button" onClick={() => { void handleCancel(); }} disabled={isLoading || isSubmitting || isCancelling || !canMutateRef.current()} className="flex-1 rounded-xl border border-red-300 bg-white px-2 py-2 text-[9px] font-bold text-red-700 disabled:cursor-wait disabled:opacity-40">
+                {isCancelling ? 'Cancelando…' : 'Cancelar cobrança'}
+              </button>
+            )}
             {(visibleRequest?.state === 'UNKNOWN' || transportUncertain || pollingExpired) && (
               <button type="button" onClick={() => { void handleRefresh(); }} disabled={isLoading || isSubmitting} className="flex-1 rounded-xl border border-stone-300 bg-white px-2 py-2 text-[9px] font-bold text-stone-700 disabled:cursor-wait disabled:opacity-40">
                 <RefreshCcw size={12} className="mr-1 inline" /> Consultar status

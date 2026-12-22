@@ -499,6 +499,9 @@ export const processStoneWebhook = async (
   if (event.kind === STONE_PAID && text(attempt.status).toUpperCase() === 'REFUNDED') {
     return quarantine('STONE_PAID_AFTER_REFUND_IGNORED');
   }
+  if (text(attempt.status).toUpperCase() === 'CANCELED') {
+    return quarantine('STONE_PAYMENT_AFTER_CANCEL_IGNORED');
+  }
   if (!(await deps.isEnabled(attempt.tenantId))) return quarantine('STONE_CONNECT_DISABLED');
 
   const paymentEffect: Extract<StoneEffectKind, 'payment' | 'refund'> = event.kind === STONE_REFUNDED ? 'refund' : 'payment';

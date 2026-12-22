@@ -66,15 +66,15 @@ async function responseJson(response: any): Promise<any> {
   } catch { throw new StoneApiError('STONE_RESPONSE_INVALID_JSON', 'Resposta Stone não é JSON válido.', 502); }
   throw new StoneApiError('STONE_RESPONSE_INVALID', 'Resposta Stone inválida.', 502);
 }
-function assertOrderPayload(payload: any, orderId: string, requireClosed: boolean): any {
+function assertOrderPayload(payload: any, orderId: string, requireClosed: boolean, expectedStatus = 'paid'): any {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || text(payload.id) !== orderId ||
-      (requireClosed && (payload.closed !== true || payload.status !== 'paid'))) {
+      (requireClosed && (payload.closed !== true || payload.status !== expectedStatus))) {
     throw new StoneApiError('STONE_RESPONSE_INVALID', 'Stone não confirmou o pedido esperado.', 502,
       { expectedOrderId: orderId });
   }
   return payload;
 }
-async function requestOrder(accountId: string, orderId: string, method: 'GET' | 'PATCH', options: StoneFetchOptions, body?: any): Promise<any> {
+async function requestOrder(accountId: string, orderId: string, method: 'GET' | 'PATCH', options: StoneFetchOptions, body?: any, expectedStatus = 'paid'): Promise<any> {
   const account = required(accountId, 'STONE_ACCOUNT_REQUIRED', 'Account Stone obrigatória.');
   const id = required(orderId, 'STONE_ORDER_ID_REQUIRED', 'Pedido Stone obrigatório.');
   const key = getAccountKey(account, options.env);
@@ -86,14 +86,14 @@ async function requestOrder(accountId: string, orderId: string, method: 'GET' | 
     const response = await fetcher(`${BASE}/${encodeURIComponent(id)}${method === 'PATCH' ? '/closed' : ''}`, {
       method, redirect: 'error', signal: controller.signal,
       headers: { Authorization: authHeader(key), Accept: 'application/json', 'Content-Type': 'application/json' },
-      ...(method === 'PATCH' ? { body: JSON.stringify({ status: 'paid' }) } : {}),
+      ...(method === 'PATCH' ? { body: JSON.stringify(body || { status: 'paid' }) } : {}),
     });
     if (response?.status !== 200) {
       throw new StoneApiError('STONE_HTTP_ERROR', `Stone retornou HTTP ${Number(response?.status) || 0}.`,
         Number(response?.status) >= 400 && Number(response?.status) < 600 ? Number(response.status) : 502);
     }
     const payload = await responseJson(response);
-    return assertOrderPayload(payload, id, method === 'PATCH');
+    return assertOrderPayload(payload, id, method === 'PATCH', expectedStatus);
   } catch (error: any) {
     if (error instanceof StoneApiError) throw error;
     if (error?.name === 'AbortError') throw new StoneApiError('STONE_TIMEOUT', 'Tempo limite Stone excedido.', 504);
@@ -103,6 +103,9 @@ async function requestOrder(accountId: string, orderId: string, method: 'GET' | 
 
 export function closeStoneOrder(accountId: string, orderId: string, options: StoneFetchOptions = {}): Promise<any> {
   return requestOrder(accountId, orderId, 'PATCH', options, { status: 'paid' });
+}
+export function cancelStoneOrder(accountId: string, orderId: string, options: StoneFetchOptions = {}): Promise<any> {
+  return requestOrder(accountId, orderId, 'PATCH', options, { status: 'canceled' }, 'canceled');
 }
 export function getStoneOrder(accountId: string, orderId: string, options: StoneFetchOptions = {}): Promise<any> {
   return requestOrder(accountId, orderId, 'GET', options);

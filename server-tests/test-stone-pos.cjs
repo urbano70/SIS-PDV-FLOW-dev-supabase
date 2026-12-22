@@ -77,6 +77,15 @@ async function testApi() {
     return { status: 200, json: async () => response() };
   } });
   assert.equal(calls, 1);
+  let cancelBody = null;
+  const canceled = await api.cancelStoneOrder('acc_fixture', 'or_fixture', { env, fetch: async (url, options) => {
+    assert.equal(url, 'https://api.pagar.me/core/v5/orders/or_fixture/closed');
+    assert.equal(options.method, 'PATCH');
+    cancelBody = JSON.parse(options.body);
+    return { status: 200, json: async () => ({ id: 'or_fixture', closed: true, status: 'canceled' }) };
+  } });
+  assert.deepEqual(cancelBody, { status: 'canceled' });
+  assert.equal(canceled.status, 'canceled');
   const direct = api.buildStonePosOrderPayload({ ...prepared, mode: 'direct', paymentMethod: 'debit' });
   assert.deepEqual(direct.poi_payment_settings.payment_setup, { type: 'debit', installments: 1, installment_type: 'merchant' });
   for (const changes of [{ amount: 1200 }, { closed: true }, { currency: 'USD' }, { id: 'invalid' },

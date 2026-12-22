@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 export type StonePosMode = 'listed' | 'direct';
 export type StonePosPaymentMethod = 'credit' | 'debit';
-export type StonePosState = 'SENDING' | 'AWAITING_PAYMENT' | 'UNKNOWN' | 'FAILED';
+export type StonePosState = 'SENDING' | 'AWAITING_PAYMENT' | 'UNKNOWN' | 'FAILED' | 'CANCELED';
 
 export interface SupabaseLike {
   rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data?: unknown; error?: any }>;
@@ -60,7 +60,7 @@ const mapRequest = (row: Record<string, any>): StonePosRequest => {
   const state = text(row.state) as StonePosState;
   const mode = text(row.mode) as StonePosMode;
   const paymentMethod = text(row.payment_method ?? row.paymentMethod) as StonePosPaymentMethod;
-  if (!['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN', 'FAILED'].includes(state)) {
+  if (!['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN', 'FAILED', 'CANCELED'].includes(state)) {
     throw new Error('STONE_POS_REQUEST_STATE_INVALID');
   }
   if (!['listed', 'direct'].includes(mode) || !['credit', 'debit'].includes(paymentMethod)) {
@@ -170,6 +170,27 @@ export class SupabaseStonePosStore {
     });
     const row = jsonObject(value);
     if (!row) throw new Error('STONE_POS_FINISH_EMPTY');
+    return mapRequest(row);
+  }
+
+  async cancel(tenantId: string, id: string): Promise<StonePosRequest> {
+    let value: unknown;
+    try {
+      value = await rpcValue(this.db, 'stone_pos_cancel', {
+        p_tenant_id: required(tenantId, 'STONE_POS_TENANT_REQUIRED'),
+        p_id: required(id, 'STONE_POS_ID_REQUIRED'),
+      });
+    } catch (error: any) {
+      const message = String(error?.message || error?.details || '').toLowerCase();
+      const code = message.includes('already_settled') ? 'STONE_POS_PAYMENT_ALREADY_SETTLED'
+        : message.includes('not_cancelable') ? 'STONE_POS_REQUEST_NOT_CANCELABLE'
+        : message.includes('not_found') ? 'STONE_POS_REQUEST_NOT_FOUND'
+        : message.includes('external_order_required') ? 'STONE_POS_EXTERNAL_ORDER_REQUIRED'
+        : 'STONE_POS_CANCEL_STORAGE_UNAVAILABLE';
+      throw new Error(code);
+    }
+    const row = jsonObject(value);
+    if (!row) throw new Error('STONE_POS_CANCEL_EMPTY');
     return mapRequest(row);
   }
 }

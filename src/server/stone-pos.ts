@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createStonePosOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
+import { cancelStoneOrder, createStonePosOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
 import type { StonePosRequest, SupabaseStonePosStore } from './stone-pos-store.ts';
 
 export class StonePosError extends Error {
@@ -8,7 +8,7 @@ export class StonePosError extends Error {
 export type StonePosPublicRequest = Pick<StonePosRequest,
   'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt'>;
 export type StonePosPrepared = StonePosOrderInput & { tenantId: string; orderId: string; accountId: string; requestId: string };
-export type StonePosStore = Pick<SupabaseStonePosStore, 'reserve' | 'finish' | 'getLatest' | 'getByRequestId'>;
+export type StonePosStore = Pick<SupabaseStonePosStore, 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel'>;
 
 export function publicStonePosRequest(request: StonePosRequest): StonePosPublicRequest {
   const stale = request.state === 'SENDING' && Date.now() - Date.parse(request.createdAt) > 45_000;
@@ -63,6 +63,31 @@ export class StonePosService {
           state: 'UNKNOWN', externalOrderId, errorCode: 'STONE_POS_LINK_PERSISTENCE_UNKNOWN' });
       } catch { /* The original reservation still prevents duplicate creation after restart. */ }
       throw new StonePosError('STONE_POS_LINK_PERSISTENCE_UNKNOWN', 503);
+    }
+  }
+
+  async cancel(tenantId: string, orderId: string): Promise<StonePosRequest> {
+    const current = await this.store.getLatest(tenantId, orderId);
+    if (!current) throw new StonePosError('STONE_POS_REQUEST_NOT_FOUND', 404);
+    if (current.state === 'CANCELED') return current;
+    if (current.paymentStatus.toUpperCase() === 'PAID' || current.paymentStatus.toUpperCase() === 'REFUNDED') {
+      throw new StonePosError('STONE_POS_PAYMENT_ALREADY_SETTLED', 409);
+    }
+    if (!['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(current.state) || !current.externalOrderId) {
+      throw new StonePosError('STONE_POS_REQUEST_NOT_CANCELABLE', 409);
+    }
+    let accountId = current.accountId;
+    try {
+      await cancelStoneOrder(accountId, current.externalOrderId, this.options);
+    } catch (error) {
+      // Em caso de timeout/rede, não marcamos como cancelado: a cobrança permanece
+      // bloqueada e deve ser consultada, evitando uma segunda cobrança.
+      throw error;
+    }
+    try {
+      return await this.store.cancel(tenantId, current.id);
+    } catch {
+      throw new StonePosError('STONE_POS_CANCEL_PERSISTENCE_UNKNOWN', 503);
     }
   }
 }

@@ -2,7 +2,7 @@ import { adminFetch } from './admin-http';
 
 export type StoneOrderMode = 'listed' | 'direct';
 export type StonePaymentMethod = 'credit' | 'debit';
-export type StonePosRequestState = 'SENDING' | 'AWAITING_PAYMENT' | 'UNKNOWN' | 'FAILED';
+export type StonePosRequestState = 'SENDING' | 'AWAITING_PAYMENT' | 'UNKNOWN' | 'FAILED' | 'CANCELED';
 
 export interface StonePosOptions {
   enabled: boolean;
@@ -49,7 +49,7 @@ export class StonePosHttpError extends Error {
 
 const OPTIONS_ENDPOINT = '/api/payments/stone/options';
 const ORDERS_ENDPOINT = '/api/payments/stone/orders';
-const STATES = new Set<StonePosRequestState>(['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN', 'FAILED']);
+const STATES = new Set<StonePosRequestState>(['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN', 'FAILED', 'CANCELED']);
 
 function safeStoneCode(value: unknown, fallback: string): string {
   return typeof value === 'string' && /^STONE_[A-Z0-9_]+$/.test(value) ? value : fallback;
@@ -204,6 +204,19 @@ export async function createStonePosOrder(
     throw requestErrorFromTransport(error);
   }
   return normalizeRequest(await readJson(response, 'STONE_ORDER_CREATE_FAILED'));
+}
+
+export async function cancelStonePosOrder(orderId: string | number, options?: StonePosClientOptions): Promise<StonePosPublicRequest> {
+  const normalizedOrderId = String(orderId).trim();
+  if (!normalizedOrderId) throw new StonePosHttpError('STONE_INVALID_ORDER', 0, 'Comanda Stone inválida.');
+  const fetcher = getFetcher(options);
+  let response: Response;
+  try {
+    response = await fetcher(`${ORDERS_ENDPOINT}/${encodeURIComponent(normalizedOrderId)}/cancel`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: options?.signal,
+    });
+  } catch (error) { throw requestErrorFromTransport(error); }
+  return normalizeRequest(await readJson(response, 'STONE_ORDER_CANCEL_FAILED'));
 }
 
 export function isStonePaymentSettled(paymentStatus: string | null | undefined): boolean {
