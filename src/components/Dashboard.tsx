@@ -1098,6 +1098,77 @@ const OrderDetails = ({
   );
 };
 
+type StoneTerminalEditorItem = { id: string; name: string; serial: string; role: 'waiter' | 'delivery' | 'cashier'; active?: boolean };
+type StoneAssignmentEditorItem = { userId?: string; role?: 'waiter' | 'delivery' | 'cashier'; terminalId: string };
+
+function StoneTerminalConfigurator({
+  terminals,
+  assignments,
+  onTerminalsChange,
+  onAssignmentsChange,
+}: {
+  terminals: StoneTerminalEditorItem[];
+  assignments: StoneAssignmentEditorItem[];
+  onTerminalsChange: (value: StoneTerminalEditorItem[]) => void;
+  onAssignmentsChange: (value: StoneAssignmentEditorItem[]) => void;
+}) {
+  const [draft, setDraft] = useState<StoneTerminalEditorItem | null>(null);
+  const [assignmentDraft, setAssignmentDraft] = useState<StoneAssignmentEditorItem | null>(null);
+  const [pendingTerminals, setPendingTerminals] = useState(terminals);
+  const [pendingAssignments, setPendingAssignments] = useState(assignments);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { if (!dirty) { setPendingTerminals(terminals); setPendingAssignments(assignments); } }, [assignments, dirty, terminals]);
+  const roleLabel = (role: string) => role === 'waiter' ? 'Garçom / Salão' : role === 'delivery' ? 'Entregador / Delivery' : 'Operador de caixa';
+  const stage = (nextTerminals: StoneTerminalEditorItem[], nextAssignments = pendingAssignments) => { setPendingTerminals(nextTerminals); setPendingAssignments(nextAssignments); setDirty(true); };
+  const confirmChanges = () => { onTerminalsChange(pendingTerminals); onAssignmentsChange(pendingAssignments); setDirty(false); toast.success('Configuração Stone salva e pronta para uso.'); };
+  const cancelChanges = () => { setPendingTerminals(terminals); setPendingAssignments(assignments); setDraft(null); setAssignmentDraft(null); setDirty(false); toast.info('Alterações pendentes canceladas.'); };
+  const saveTerminal = () => {
+    if (!draft?.id.trim() || !draft.name.trim() || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.id.trim()) || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.serial.trim())) {
+      toast.error('Preencha nome, identificador e serial válido do terminal.'); return;
+    }
+    const normalized = { ...draft, id: draft.id.trim(), name: draft.name.trim(), serial: draft.serial.trim(), active: draft.active !== false };
+    stage(pendingTerminals.some(item => item.id === normalized.id) ? pendingTerminals.map(item => item.id === normalized.id ? normalized : item) : [...pendingTerminals, normalized]);
+    setDraft(null);
+  };
+  const saveAssignment = () => {
+    if (!assignmentDraft?.terminalId) { toast.error('Selecione um terminal.'); return; }
+    if (!assignmentDraft.userId && !assignmentDraft.role) { toast.error('Escolha um perfil ou informe o ID de um usuário.'); return; }
+    const normalized = { ...assignmentDraft, userId: assignmentDraft.userId?.trim() || undefined };
+    stage(pendingTerminals, [...pendingAssignments, normalized]);
+    setAssignmentDraft(null);
+  };
+  return <div className="rounded-xl border border-[#141414]/8 bg-white p-2.5 space-y-2">
+    <div className="flex items-center justify-between gap-2">
+      <div><p className="text-[8px] font-bold">Terminais por operação</p><p className="text-[6.5px] opacity-50">Cadastre cada maquininha sem editar código.</p></div>
+      <button type="button" onClick={() => setDraft({ id: '', name: '', serial: '', role: 'waiter', active: true })} className="rounded-lg bg-[#141414] px-2 py-1.5 text-[7px] font-bold text-white">+ Adicionar terminal</button>
+    </div>
+    {pendingTerminals.length === 0 && <p className="rounded-lg bg-gray-50 px-2 py-2 text-[7px] text-gray-500">Nenhum terminal adicional cadastrado. O serial da máquina acima continua sendo usado.</p>}
+    {pendingTerminals.map(item => <div key={item.id} className="flex items-center gap-2 rounded-lg border border-[#141414]/10 px-2 py-1.5">
+      <div className="min-w-0 flex-1"><p className="truncate text-[8px] font-bold">{item.name} <span className="font-normal opacity-50">· {roleLabel(item.role)}</span></p><p className="truncate font-mono text-[7px] opacity-55">{item.serial}</p></div>
+      <span className={`rounded-full px-1.5 py-0.5 text-[6px] font-bold ${item.active !== false ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{item.active !== false ? 'Ativo' : 'Inativo'}</span>
+      <button type="button" title="Editar" onClick={() => setDraft(item)} className="p-1 opacity-60 hover:opacity-100"><Edit size={12} /></button>
+      <button type="button" title="Remover" onClick={() => stage(pendingTerminals.filter(candidate => candidate.id !== item.id), pendingAssignments.filter(assignment => assignment.terminalId !== item.id))} className="p-1 text-red-600 opacity-70 hover:opacity-100"><Trash2 size={12} /></button>
+    </div>)}
+    {draft && <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-2 space-y-1.5">
+      <p className="text-[7px] font-bold">{pendingTerminals.some(item => item.id === draft.id) ? 'Editar terminal' : 'Novo terminal'}</p>
+      <div className="grid grid-cols-2 gap-1.5">
+        <label className="text-[6.5px] font-bold uppercase opacity-60">Nome<input value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="Salão 1" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case outline-none" /></label>
+        <label className="text-[6.5px] font-bold uppercase opacity-60">Identificador<input value={draft.id} disabled={pendingTerminals.some(item => item.id === draft.id)} onChange={event => setDraft({ ...draft, id: event.target.value })} placeholder="salao-1" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none disabled:bg-gray-100" /></label>
+      </div>
+      <label className="block text-[6.5px] font-bold uppercase opacity-60">Serial da máquina<input value={draft.serial} onChange={event => setDraft({ ...draft, serial: event.target.value })} placeholder="PB0921A570511" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none" /></label>
+      <div className="flex items-end gap-2"><label className="flex-1 text-[6.5px] font-bold uppercase opacity-60">Uso<select value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value as StoneTerminalEditorItem['role'] })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case"><option value="waiter">Garçom / Salão</option><option value="delivery">Entregador / Delivery</option><option value="cashier">Operador de caixa</option></select></label><label className="flex items-center gap-1 pb-1 text-[7px]"><input type="checkbox" checked={draft.active !== false} onChange={event => setDraft({ ...draft, active: event.target.checked })} /> Ativo</label></div>
+      <div className="flex justify-end gap-1"><button type="button" onClick={() => setDraft(null)} className="rounded px-2 py-1 text-[7px] opacity-60">Cancelar</button><button type="button" onClick={saveTerminal} className="rounded bg-blue-600 px-2 py-1 text-[7px] font-bold text-white">Salvar terminal</button></div>
+    </div>}
+    <div className="border-t border-[#141414]/8 pt-2">
+      <div className="flex items-center justify-between gap-2"><div><p className="text-[8px] font-bold">Associações por perfil</p><p className="text-[6.5px] opacity-50">O sistema enviará cada cobrança ao terminal do perfil.</p></div><button type="button" disabled={!pendingTerminals.length} onClick={() => setAssignmentDraft({ role: 'waiter', terminalId: pendingTerminals[0]?.id || '' })} className="rounded-lg border border-[#141414]/15 px-2 py-1.5 text-[7px] font-bold disabled:opacity-40">+ Associar perfil</button></div>
+      {pendingAssignments.map((item, index) => <div key={`${item.terminalId}-${item.role || item.userId}-${index}`} className="mt-1.5 flex items-center gap-2 rounded-lg border border-[#141414]/10 px-2 py-1.5"><p className="flex-1 text-[7px]">{item.userId ? `Usuário ${item.userId}` : roleLabel(item.role || '')} <span className="opacity-50">→ {pendingTerminals.find(terminal => terminal.id === item.terminalId)?.name || item.terminalId}</span></p><button type="button" title="Remover associação" onClick={() => stage(pendingTerminals, pendingAssignments.filter((_, candidateIndex) => candidateIndex !== index))} className="p-1 text-red-600"><Trash2 size={12} /></button></div>)}
+      {assignmentDraft && <div className="mt-1.5 rounded-lg border border-blue-200 bg-blue-50/60 p-2 space-y-1.5"><p className="text-[7px] font-bold">Nova associação</p><label className="block text-[6.5px] font-bold uppercase opacity-60">Perfil<select value={assignmentDraft.role || ''} onChange={event => setAssignmentDraft({ ...assignmentDraft, role: (event.target.value || undefined) as StoneAssignmentEditorItem['role'] })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case"><option value="">Usuário específico</option><option value="waiter">Garçom / Salão</option><option value="delivery">Entregador / Delivery</option><option value="cashier">Operador de caixa</option></select></label>{!assignmentDraft.role && <label className="block text-[6.5px] font-bold uppercase opacity-60">ID interno do usuário<input value={assignmentDraft.userId || ''} onChange={event => setAssignmentDraft({ ...assignmentDraft, userId: event.target.value })} placeholder="Cole o ID interno" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none" /></label>}<label className="block text-[6.5px] font-bold uppercase opacity-60">Terminal<select value={assignmentDraft.terminalId} onChange={event => setAssignmentDraft({ ...assignmentDraft, terminalId: event.target.value })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case">{pendingTerminals.map(terminal => <option key={terminal.id} value={terminal.id}>{terminal.name} · {roleLabel(terminal.role)}</option>)}</select></label><div className="flex justify-end gap-1"><button type="button" onClick={() => setAssignmentDraft(null)} className="rounded px-2 py-1 text-[7px] opacity-60">Cancelar</button><button type="button" onClick={saveAssignment} className="rounded bg-blue-600 px-2 py-1 text-[7px] font-bold text-white">Salvar associação</button></div></div>}
+      {!pendingAssignments.length && !assignmentDraft && <p className="mt-1.5 text-[7px] text-gray-500">Nenhuma associação por perfil. Cadastre uma para separar salão, delivery e caixa.</p>}
+      <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5"><span className="text-[7px] text-amber-900">{dirty ? 'Há alterações pendentes.' : 'Configuração confirmada.'}</span><div className="flex gap-1"><button type="button" onClick={cancelChanges} disabled={!dirty} className="rounded border border-amber-300 px-2 py-1 text-[7px] font-bold disabled:opacity-40">Cancelar</button><button type="button" onClick={confirmChanges} disabled={!dirty} className="rounded bg-green-600 px-2 py-1 text-[7px] font-bold text-white disabled:opacity-40">Confirmar e salvar</button></div></div>
+    </div>
+  </div>;
+}
+
 export default function Dashboard({
   tables,
   comandas,
@@ -7791,56 +7862,12 @@ export default function Dashboard({
                     />
                     <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">Use o serial de texto da máquina, não CCID. Chaves e ServiceRefererName ficam no ambiente do servidor.</p>
                   </div>
-                  <div>
-                    <label htmlFor="stone-terminals-json" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Terminais por operação</label>
-                    <textarea
-                      id="stone-terminals-json"
-                      defaultValue={JSON.stringify(pizzariaConfig.stoneTerminals ?? [], null, 2)}
-                      rows={4}
-                      onBlur={event => {
-                        try {
-                          const value = JSON.parse(event.currentTarget.value || '[]');
-                          if (!Array.isArray(value) || value.some((item: any) => !item || typeof item !== 'object' ||
-                              !/^[A-Za-z0-9_-]{1,128}$/.test(String(item.id || '')) ||
-                              !/^[A-Za-z0-9_-]{1,128}$/.test(String(item.serial || '')) ||
-                              !String(item.name || '').trim() || !['waiter', 'delivery', 'cashier'].includes(item.role))) {
-                            throw new Error('Formato inválido');
-                          }
-                          const normalized = value.map((item: any) => ({ id: String(item.id).trim(), name: String(item.name).trim().slice(0, 128), serial: String(item.serial).trim(), role: item.role, active: item.active !== false }));
-                          if (JSON.stringify(normalized) !== JSON.stringify(pizzariaConfig.stoneTerminals ?? [])) updateStoneConfig({ stoneTerminals: normalized });
-                        } catch {
-                          toast.error('Terminais inválidos. Use uma lista JSON com id, name, serial e role (waiter, delivery ou cashier).');
-                        }
-                      }}
-                      placeholder={'[{"id":"salao-1","name":"Salão 1","serial":"POS_SALAO_001","role":"waiter"}]'}
-                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:border-[#141414]"
-                    />
-                    <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">O usuário associado tem prioridade; sem associação, o perfil usa o primeiro terminal ativo da sua função. O serial antigo continua como fallback.</p>
-                  </div>
-                  <div>
-                    <label htmlFor="stone-terminal-assignments-json" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Associação de usuário/perfil</label>
-                    <textarea
-                      id="stone-terminal-assignments-json"
-                      defaultValue={JSON.stringify(pizzariaConfig.stoneTerminalAssignments ?? [], null, 2)}
-                      rows={3}
-                      onBlur={event => {
-                        try {
-                          const value = JSON.parse(event.currentTarget.value || '[]');
-                          if (!Array.isArray(value) || value.some((item: any) => !item || typeof item !== 'object' ||
-                              !/^[A-Za-z0-9_-]{1,128}$/.test(String(item.terminalId || '')) ||
-                              (item.userId !== undefined && (!item.userId || typeof item.userId !== 'string')) ||
-                              (item.role !== undefined && !['waiter', 'delivery', 'cashier'].includes(item.role)))) throw new Error('Formato inválido');
-                          const normalized = value.map((item: any) => ({ ...(item.userId ? { userId: String(item.userId).trim() } : {}), ...(item.role ? { role: item.role } : {}), terminalId: String(item.terminalId).trim() }));
-                          if (JSON.stringify(normalized) !== JSON.stringify(pizzariaConfig.stoneTerminalAssignments ?? [])) updateStoneConfig({ stoneTerminalAssignments: normalized });
-                        } catch {
-                          toast.error('Associações inválidas. Use terminalId e, opcionalmente, userId ou role.');
-                        }
-                      }}
-                      placeholder={'[{"role":"delivery","terminalId":"delivery-1"}]'}
-                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:border-[#141414]"
-                    />
-                    <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">Formato: [{`{"userId":"ID","terminalId":"salao-1"}`}] ou [{`{"role":"delivery","terminalId":"delivery-1"}`}].</p>
-                  </div>
+                  <StoneTerminalConfigurator
+                    terminals={(pizzariaConfig.stoneTerminals ?? []) as StoneTerminalEditorItem[]}
+                    assignments={(pizzariaConfig.stoneTerminalAssignments ?? []) as StoneAssignmentEditorItem[]}
+                    onTerminalsChange={value => updateStoneConfig({ stoneTerminals: value })}
+                    onAssignmentsChange={value => updateStoneConfig({ stoneTerminalAssignments: value })}
+                  />
                   <div>
                     <label htmlFor="stone-order-mode" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Modo da cobrança</label>
                     <select
