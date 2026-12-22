@@ -150,3 +150,25 @@ A integração só deve ser considerada pronta quando todos estes pontos forem c
 - falha fiscal não duplica emissão nem impede a reconciliação;
 - resultado ambíguo não dispara novo POST automático;
 - Secret Key e senha do webhook não aparecem no frontend, Git ou logs.
+
+## 8. Cancelar uma cobrança direta pendente
+
+Antes de usar o botão no ambiente publicado, execute também a migration:
+
+```text
+supabase/migrations/20261222_stone_pos_cancel.sql
+```
+
+Ela adiciona o estado `CANCELED` e a RPC protegida `stone_pos_cancel`. A execução
+deve ocorrer no Supabase pelo **SQL Editor**, depois das migrations de webhook e
+de pedidos POS.
+
+No painel de pagamento, o botão **Cancelar cobrança** aparece apenas quando há
+uma tentativa pendente com Order Stone criada. Ao confirmar, o backend chama
+`PATCH /orders/{order_id}/closed` com `{ "status": "canceled" }` e somente grava
+`CANCELED` depois da confirmação da Stone.
+
+O cancelamento não baixa a comanda, não emite NFC-e e não estorna uma cobrança já
+capturada. Para uma cobrança `PAID`, o estorno deve ser feito pelo POS ou pelo
+Portal Stone. Em caso de timeout ou resultado ambíguo, não iniciar uma nova
+cobrança: consultar o status da tentativa no painel.
