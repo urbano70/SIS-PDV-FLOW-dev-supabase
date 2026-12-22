@@ -7760,13 +7760,16 @@ export default function Dashboard({
                 <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
                   <div>
                     <p className="text-[8px] font-bold leading-none">Stone Connect</p>
-                    <p className="text-[6.5px] opacity-50 leading-tight mt-0.5">{pizzariaConfig.stoneConnectEnabled ? 'Habilitado para este estabelecimento.' : 'Desativado. O pagamento atual permanece inalterado.'}</p>
+                    <p className="text-[6.5px] opacity-50 leading-tight mt-0.5">{pizzariaConfig.stoneConnectEnabled ? 'Habilitado para este estabelecimento. O fluxo ativo é o Connect.' : 'Desativado. O pagamento atual permanece inalterado.'}</p>
                   </div>
                   <button type="button" role="switch" aria-label="Pagamento Stone" aria-checked={pizzariaConfig.stoneConnectEnabled ?? false}
                     onClick={() => updateStoneConfig({ stoneConnectEnabled: !(pizzariaConfig.stoneConnectEnabled ?? false) })}
                     className={`relative h-5 w-9 rounded-full transition-colors shrink-0 ml-2 ${pizzariaConfig.stoneConnectEnabled ? 'bg-green-500' : 'bg-[#141414]/20'}`}>
                     <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${pizzariaConfig.stoneConnectEnabled ? 'translate-x-4' : ''}`} />
                   </button>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[7px] leading-tight text-amber-900">
+                  O aplicativo Android via SDK/Deeplink está suspenso e permanece arquivado. Não é usado na operação enquanto o Connect Stone estiver em conclusão.
                 </div>
                 <div className="rounded-xl border border-[#141414]/8 bg-[#fafafa] p-2.5 space-y-2">
                   <div>

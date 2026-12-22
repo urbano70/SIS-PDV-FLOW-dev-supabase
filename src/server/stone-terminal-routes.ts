@@ -83,6 +83,8 @@ export type StoneTerminalCommandPort = {
 
 export type StoneTerminalRoutesDeps = {
   store: StoneTerminalStore;
+  /** O fluxo SDK/Deeplink fica preservado para arquivo/homologação, mas não opera por padrão. */
+  sdkPaymentsEnabled?: boolean;
   loadTenantIfNeeded: (tenantId: string) => Promise<void>;
   reloadTenantIfNeeded?: (tenantId: string) => Promise<void>;
   getState: (tenantId: string) => TerminalState;
@@ -100,6 +102,14 @@ export type StoneTerminalRoutesDeps = {
 
 /** Another CREATED attempt for the same order blocks a new one during this window. */
 const OPEN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+
+const sdkPaymentsEnabled = (deps: StoneTerminalRoutesDeps): boolean => deps.sdkPaymentsEnabled !== false;
+
+const rejectSuspendedSdkPayments = (deps: StoneTerminalRoutesDeps, res: Response): boolean => {
+  if (sdkPaymentsEnabled(deps)) return false;
+  res.status(410).json({ error: 'STONE_SDK_PAYMENT_SUSPENDED' });
+  return true;
+};
 
 const bearer = (req: Request): string | null => {
   const value = req.header('authorization') || '';
@@ -698,6 +708,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
   // ── Pagamento Stone (Deeplink) ───────────────────────────────────────────
 
   app.post('/api/stone-terminals/payment-attempts', async (req, res) => {
+    if (rejectSuspendedSdkPayments(deps, res)) return;
     const paymentMethod = typeof req.body?.paymentMethod === 'string' ? req.body.paymentMethod.trim().toUpperCase() : '';
     const orderId = optionalString(req.body?.orderId, 80) || '';
     const idempotencyKey = String(req.header('Idempotency-Key') || req.body?.idempotencyKey || randomUUID()).trim();
@@ -837,6 +848,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
   };
 
   app.get('/api/stone-terminals/payment-attempts/:id', async (req, res) => {
+    if (rejectSuspendedSdkPayments(deps, res)) return;
     try {
       const loaded = await loadOwnAttempt(req, res);
       if (!loaded) return;
@@ -849,6 +861,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
   });
 
   app.post('/api/stone-terminals/payment-attempts/:id/abandon', async (req, res) => {
+    if (rejectSuspendedSdkPayments(deps, res)) return;
     try {
       const loaded = await loadOwnAttempt(req, res);
       if (!loaded) return;
@@ -865,6 +878,7 @@ export function registerStoneTerminalRoutes(app: Express, deps: StoneTerminalRou
   });
 
   app.post('/api/stone-terminals/payment-attempts/:id/result', async (req, res) => {
+    if (rejectSuspendedSdkPayments(deps, res)) return;
     try {
       const loaded = await loadOwnAttempt(req, res);
       if (!loaded) return;

@@ -4608,6 +4608,9 @@ Enviado via FechaConta · fechaconta.app
   };
   registerStoneTerminalRoutes(app, {
     store: stoneTerminalStore,
+    // O APK/SDK/Deeplink permanece disponível apenas para arquivo/homologação.
+    // A operação ativa usa Stone Connect; reativação exige configuração explícita.
+    sdkPaymentsEnabled: process.env.STONE_SDK_TERMINAL_ENABLED === 'true',
     authorizeAdmin: async (req, res, requestedTenantId) => {
       const authorization = await requireAdminHttp(req, res, [requestedTenantId]);
       return authorization ? { userId: authorization.userId } : null;
