@@ -2,10 +2,10 @@ import type { Express, Request, Response } from 'express';
 import { StonePosError, StonePosService, publicStonePosRequest, type StonePosPrepared } from './stone-pos.ts';
 
 export interface StonePosRoutesDeps {
-  authorize(req: Request, res: Response): Promise<{ tenantId: string } | null>;
+  authorize(req: Request, res: Response): Promise<{ tenantId: string; userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' } | null>;
   service: StonePosService | null;
-  options(tenantId: string): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; missing: string[] }>;
-  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit' }): Promise<StonePosPrepared>;
+  options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; missing: string[] }>;
+  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit' }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
 }
 const reference = (value: unknown): value is string => typeof value === 'string' && value.length <= 128 && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value);
 const errorCode = (error: any): string => {
@@ -24,7 +24,7 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
   app.get('/api/payments/stone/options', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
-    try { return res.json(await deps.options(auth.tenantId)); } catch (error) { return fail(res, error); }
+    try { return res.json(await deps.options(auth.tenantId, auth)); } catch (error) { return fail(res, error); }
   });
   app.get('/api/payments/stone/orders/:orderId', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
@@ -55,7 +55,7 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
         }
         return res.json(publicStonePosRequest(previous));
       }
-      const prepared = await deps.prepare(auth.tenantId, input);
+      const prepared = await deps.prepare(auth.tenantId, input, auth);
       const result = await deps.service.send(prepared);
       const publicRequest = publicStonePosRequest(result.request);
       return res.status(publicRequest.state === 'UNKNOWN' ? 202 : result.created ? 201 : 200).json(publicRequest);

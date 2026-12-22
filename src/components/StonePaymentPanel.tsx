@@ -72,6 +72,8 @@ function missingMessage(code: string): string {
       return 'A identificação de serviço da Stone ainda não está configurada no servidor.';
     case 'STONE_TERMINAL_SERIAL':
       return 'O serial textual da máquina ainda não foi configurado.';
+    case 'STONE_TERMINAL_ASSIGNMENT':
+      return 'Há terminais Stone cadastrados, mas este usuário/perfil ainda não possui um terminal associado.';
     default:
       return 'Há uma configuração Stone pendente no servidor.';
   }

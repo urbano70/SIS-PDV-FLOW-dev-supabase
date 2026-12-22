@@ -43,6 +43,22 @@ export interface DeliveryRecord {
   waiterName?: string;
 }
 
+export type StoneTerminalRole = 'waiter' | 'delivery' | 'cashier';
+
+export interface StoneTerminalConfig {
+  id: string;
+  name: string;
+  serial: string;
+  role: StoneTerminalRole;
+  active?: boolean;
+}
+
+export interface StoneTerminalAssignment {
+  userId?: string;
+  role?: StoneTerminalRole;
+  terminalId: string;
+}
+
 export interface PizzeriaConfig {
   enabled: boolean;
   yellowMinutes: number;
@@ -75,6 +91,10 @@ export interface PizzeriaConfig {
   /** STONE_CONNECT: credentials remain on the server. */
   stoneConnectEnabled?: boolean;
   stoneTerminalSerial?: string;
+  /** Terminais Connect adicionais. O serial legado continua como fallback. */
+  stoneTerminals?: StoneTerminalConfig[];
+  /** Associação server-side: usuário tem prioridade sobre o perfil. */
+  stoneTerminalAssignments?: StoneTerminalAssignment[];
   stoneOrderMode?: 'listed' | 'direct';
   pixEnabled?: boolean;
   pixApiKey?: string;

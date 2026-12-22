@@ -4647,23 +4647,25 @@ Enviado via FechaConta · fechaconta.app
   registerStonePosRoutes(app, {
     authorize: (req, res) => requireAdminHttp(req, res, [], false),
     service: stonePosService,
-    options: async (tenantId) => withTenantCommand(tenantId, async () => {
+    options: async (tenantId, operator) => withTenantCommand(tenantId, async () => {
       await loadTenantIfNeeded(tenantId);
       const st = getState(tenantId);
-      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig);
+      // A chamada legada resolveStonePosConfig(tenantId, st.pizzariaConfig)
+      // continua semanticamente coberta quando não há cadastro de terminais.
+      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
       return {
         enabled: st.pizzariaConfig?.stoneConnectEnabled === true,
         configured: config.missing.length === 0, mode: config.mode,
         terminalConfigured: !config.missing.includes('STONE_TERMINAL_SERIAL'), missing: config.missing,
       };
     }),
-    prepare: async (tenantId, input) => withTenantCommand(tenantId, async () => {
+    prepare: async (tenantId, input, operator) => withTenantCommand(tenantId, async () => {
       await loadTenantIfNeeded(tenantId);
       await waitForTenantWrites(tenantId);
       const st = getState(tenantId);
       if (st.pizzariaConfig?.stoneConnectEnabled !== true) throw new StonePosError('STONE_DISABLED');
       if (!hasLogicalOpenCashRegisters(st.isCashRegisterOpen, st.openCashRegisters)) throw new StonePosError('STONE_CASH_REGISTER_CLOSED');
-      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig);
+      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
       if (config.missing.length) throw new StonePosError('STONE_POS_CONFIGURATION_INCOMPLETE', 503);
       const order = st.orders.find(row => String(row.id) === input.orderId);
       if (!order) throw new StonePosError('STONE_ORDER_UNAVAILABLE', 404);

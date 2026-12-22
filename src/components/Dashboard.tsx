@@ -7792,6 +7792,56 @@ export default function Dashboard({
                     <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">Use o serial de texto da máquina, não CCID. Chaves e ServiceRefererName ficam no ambiente do servidor.</p>
                   </div>
                   <div>
+                    <label htmlFor="stone-terminals-json" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Terminais por operação</label>
+                    <textarea
+                      id="stone-terminals-json"
+                      defaultValue={JSON.stringify(pizzariaConfig.stoneTerminals ?? [], null, 2)}
+                      rows={4}
+                      onBlur={event => {
+                        try {
+                          const value = JSON.parse(event.currentTarget.value || '[]');
+                          if (!Array.isArray(value) || value.some((item: any) => !item || typeof item !== 'object' ||
+                              !/^[A-Za-z0-9_-]{1,128}$/.test(String(item.id || '')) ||
+                              !/^[A-Za-z0-9_-]{1,128}$/.test(String(item.serial || '')) ||
+                              !String(item.name || '').trim() || !['waiter', 'delivery', 'cashier'].includes(item.role))) {
+                            throw new Error('Formato inválido');
+                          }
+                          const normalized = value.map((item: any) => ({ id: String(item.id).trim(), name: String(item.name).trim().slice(0, 128), serial: String(item.serial).trim(), role: item.role, active: item.active !== false }));
+                          if (JSON.stringify(normalized) !== JSON.stringify(pizzariaConfig.stoneTerminals ?? [])) updateStoneConfig({ stoneTerminals: normalized });
+                        } catch {
+                          toast.error('Terminais inválidos. Use uma lista JSON com id, name, serial e role (waiter, delivery ou cashier).');
+                        }
+                      }}
+                      placeholder={'[{"id":"salao-1","name":"Salão 1","serial":"POS_SALAO_001","role":"waiter"}]'}
+                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:border-[#141414]"
+                    />
+                    <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">O usuário associado tem prioridade; sem associação, o perfil usa o primeiro terminal ativo da sua função. O serial antigo continua como fallback.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="stone-terminal-assignments-json" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Associação de usuário/perfil</label>
+                    <textarea
+                      id="stone-terminal-assignments-json"
+                      defaultValue={JSON.stringify(pizzariaConfig.stoneTerminalAssignments ?? [], null, 2)}
+                      rows={3}
+                      onBlur={event => {
+                        try {
+                          const value = JSON.parse(event.currentTarget.value || '[]');
+                          if (!Array.isArray(value) || value.some((item: any) => !item || typeof item !== 'object' ||
+                              !/^[A-Za-z0-9_-]{1,128}$/.test(String(item.terminalId || '')) ||
+                              (item.userId !== undefined && (!item.userId || typeof item.userId !== 'string')) ||
+                              (item.role !== undefined && !['waiter', 'delivery', 'cashier'].includes(item.role)))) throw new Error('Formato inválido');
+                          const normalized = value.map((item: any) => ({ ...(item.userId ? { userId: String(item.userId).trim() } : {}), ...(item.role ? { role: item.role } : {}), terminalId: String(item.terminalId).trim() }));
+                          if (JSON.stringify(normalized) !== JSON.stringify(pizzariaConfig.stoneTerminalAssignments ?? [])) updateStoneConfig({ stoneTerminalAssignments: normalized });
+                        } catch {
+                          toast.error('Associações inválidas. Use terminalId e, opcionalmente, userId ou role.');
+                        }
+                      }}
+                      placeholder={'[{"role":"delivery","terminalId":"delivery-1"}]'}
+                      className="w-full rounded-lg border border-[#141414]/15 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:border-[#141414]"
+                    />
+                    <p className="mt-0.5 text-[6.5px] leading-tight opacity-45">Formato: [{`{"userId":"ID","terminalId":"salao-1"}`}] ou [{`{"role":"delivery","terminalId":"delivery-1"}`}].</p>
+                  </div>
+                  <div>
                     <label htmlFor="stone-order-mode" className="text-[7px] uppercase font-bold opacity-50 mb-1 block">Modo da cobrança</label>
                     <select
                       id="stone-order-mode"
