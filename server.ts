@@ -4644,6 +4644,34 @@ Enviado via FechaConta · fechaconta.app
       };
     },
   });
+  const formatStoneDisplayAmount = (amountCents: number): string =>
+    (Math.max(0, amountCents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const buildStoneDisplayName = async (tenantId: string, order: any, amountCents: number): Promise<string> => {
+    const amount = formatStoneDisplayAmount(amountCents);
+    const entityId = String(order.tableId ?? '').trim();
+    if (entityId) {
+      const label = order.isComanda === true ? 'Comanda' : 'Mesa';
+      return `${label} ${entityId.padStart(2, '0')} - Valor: ${amount}`;
+    }
+    if (db) {
+      try {
+        const { data } = await db.from('delivery_orders')
+          .select('order_id, customer_name')
+          .eq('tenant_id', tenantId)
+          .eq('order_id', String(order.id))
+          .limit(1)
+          .maybeSingle();
+        if (data) {
+          const customer = String(data.customer_name || '').trim();
+          const deliveryId = String(data.order_id || order.id).trim();
+          return `${`Entrega ${deliveryId}${customer ? ` · ${customer}` : ''}`} · Valor: ${amount}`;
+        }
+      } catch {
+        // A identificação amigável nunca pode impedir a cobrança Stone.
+      }
+    }
+    return `Venda ${String(order.id).slice(-40)} - Valor: ${amount}`;
+  };
   registerStonePosRoutes(app, {
     authorize: (req, res) => requireAdminHttp(req, res, [], false),
     service: stonePosService,
@@ -4676,7 +4704,7 @@ Enviado via FechaConta · fechaconta.app
         tenantId, orderId: String(order.id), requestId: input.requestId, accountId: config.accountId,
         amountCents, terminalSerial: config.terminalSerial, mode: config.mode,
         paymentMethod: input.paymentMethod, serviceRefererName: config.serviceRefererName,
-        displayName: `Venda ${String(order.id).slice(-40)}`,
+        displayName: await buildStoneDisplayName(tenantId, order, amountCents),
         customerName: String(st.pizzariaConfig?.establishmentName || 'Cliente presencial').slice(0, 64),
       };
     }),
