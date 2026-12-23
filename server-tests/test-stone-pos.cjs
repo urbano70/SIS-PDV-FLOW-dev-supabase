@@ -145,7 +145,8 @@ async function testService() {
   }
   const publicRow = pos.publicStonePosRequest({ ...store.rows[0], state: 'SENDING', createdAt: '2020-01-01T00:00:00Z' });
   assert.equal(publicRow.state, 'UNKNOWN');
-  for (const field of ['tenantId','accountId','terminalSerial','fingerprint','requestId']) assert.equal(field in publicRow, false);
+  for (const field of ['tenantId','accountId','fingerprint','requestId']) assert.equal(field in publicRow, false);
+  assert.equal(publicRow.terminalSerial, 'SERIAL_FIXTURE');
   console.log('PASS reserva antes da rede, duplo clique, vínculo, PAID preservado e UNKNOWN sem reenvio');
 }
 async function testHttp() {

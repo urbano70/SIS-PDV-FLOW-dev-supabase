@@ -1215,6 +1215,10 @@ export default function Dashboard({
   const [stoneActivationQr, setStoneActivationQr] = useState<{ url: string; expiresAt: string } | null>(null);
   const [stoneActivationTtl, setStoneActivationTtl] = useState(30);
   const [stoneActivationLoading, setStoneActivationLoading] = useState(false);
+  const [stoneOperations, setStoneOperations] = useState<any[]>([]);
+  const [stoneOperationsOpen, setStoneOperationsOpen] = useState(false);
+  const [stoneOperationsLoading, setStoneOperationsLoading] = useState(false);
+  const [stoneOperationCancelling, setStoneOperationCancelling] = useState<string | null>(null);
   const generateStoneActivationQr = async () => {
     if (!tenantId) { toast.error('Estabelecimento não identificado.'); return; }
     setStoneActivationLoading(true);
@@ -1237,6 +1241,30 @@ export default function Dashboard({
       return;
     }
     void updatePizzeriaConfig({ ...pizzariaConfig, ...patch });
+  };
+  const loadStoneOperations = async () => {
+    setStoneOperationsLoading(true);
+    try {
+      const response = await adminFetch('/api/payments/stone/orders?limit=200');
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      setStoneOperations(Array.isArray(payload.requests) ? payload.requests : []);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível listar as operações Stone.');
+    } finally { setStoneOperationsLoading(false); }
+  };
+  const cancelStoneOperation = async (orderId: string) => {
+    if (!window.confirm('Cancelar esta cobrança pendente? Ela não poderá mais ser paga na maquininha.')) return;
+    setStoneOperationCancelling(orderId);
+    try {
+      const response = await adminFetch(`/api/payments/stone/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      toast.success('Cobrança cancelada. Ela não deve mais aceitar pagamento na maquininha.');
+      await loadStoneOperations();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível cancelar a cobrança.');
+    } finally { setStoneOperationCancelling(null); }
   };
   useEffect(() => { document.title = 'Painel - FechaConta'; return () => { document.title = 'FechaConta - PDV'; }; }, []);
 
@@ -7913,6 +7941,40 @@ export default function Dashboard({
                   <p className="text-[8px] font-bold">Webhook público (POST)</p>
                   <code className="block text-[8px] break-all select-all">https://fechaconta.app/api/webhooks/stone</code>
                   <p className="text-[7px] leading-relaxed opacity-70">A ativação não substitui a configuração e homologação da Stone no servidor. Não informe credenciais nesta tela. Somente cobranças previamente vinculadas e autenticadas podem gerar baixa e emissão fiscal.</p>
+                </div>
+                <div className="rounded-xl border border-purple-200 bg-purple-50/60 p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[8px] font-bold">Operações na maquininha</p>
+                      <p className="text-[7px] leading-tight opacity-70">Consulte Orders antigas, pendentes e pagas. O cancelamento remove a cobrança da fila de pagamento, sem estornar operações pagas.</p>
+                    </div>
+                    <button type="button" onClick={() => { setStoneOperationsOpen(true); void loadStoneOperations(); }} disabled={stoneOperationsLoading} className="shrink-0 rounded-lg bg-purple-600 px-2.5 py-1.5 text-[7px] font-bold text-white disabled:opacity-50">
+                      {stoneOperationsLoading ? 'Consultando...' : stoneOperationsOpen ? 'Atualizar' : 'Listar operações'}
+                    </button>
+                  </div>
+                  {stoneOperationsOpen && (() => {
+                    const pending = stoneOperations.filter(operation => ['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(String(operation.state).toUpperCase()) && !['PAID', 'REFUNDED'].includes(String(operation.paymentStatus).toUpperCase()));
+                    const paid = stoneOperations.filter(operation => ['PAID', 'REFUNDED'].includes(String(operation.paymentStatus).toUpperCase()));
+                    const canceled = stoneOperations.filter(operation => String(operation.state).toUpperCase() === 'CANCELED');
+                    const renderOperation = (operation: any, kind: 'pending' | 'paid' | 'canceled') => (
+                      <div key={operation.id} className="rounded-lg border border-[#141414]/10 bg-white px-2 py-1.5 text-[7px]">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold truncate">Order local {operation.orderId} · {operation.mode === 'listed' ? 'Listado' : 'Direto'}</p>
+                            <p className="opacity-60">R$ {(Number(operation.amountCents || 0) / 100).toFixed(2)} · {operation.paymentMethod === 'debit' ? 'Débito' : 'Crédito'} · {operation.terminalSerial || 'terminal não informado'}</p>
+                            <p className="opacity-50">{operation.createdAt ? new Date(operation.createdAt).toLocaleString('pt-BR') : 'data indisponível'} · {operation.externalOrderId || 'Order Stone não vinculada'}</p>
+                          </div>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${kind === 'pending' ? 'bg-amber-100 text-amber-800' : kind === 'paid' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{kind === 'pending' ? 'Pendente' : kind === 'paid' ? operation.paymentStatus : 'Cancelada'}</span>
+                        </div>
+                        {kind === 'pending' && <button type="button" onClick={() => void cancelStoneOperation(String(operation.orderId))} disabled={stoneOperationCancelling === String(operation.orderId)} className="mt-1.5 rounded border border-red-300 px-2 py-1 text-[7px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">{stoneOperationCancelling === String(operation.orderId) ? 'Cancelando...' : 'Cancelar cobrança'}</button>}
+                      </div>
+                    );
+                    return <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                      <div><p className="mb-1 text-[7px] font-black uppercase text-amber-800">Pendentes ({pending.length})</p>{pending.length ? <div className="space-y-1">{pending.map(operation => renderOperation(operation, 'pending'))}</div> : <p className="text-[7px] opacity-50">Nenhuma cobrança pendente encontrada.</p>}</div>
+                      <div><p className="mb-1 text-[7px] font-black uppercase text-green-700">Pagas / estornadas ({paid.length})</p>{paid.length ? <div className="space-y-1">{paid.map(operation => renderOperation(operation, 'paid'))}</div> : <p className="text-[7px] opacity-50">Nenhuma operação paga encontrada.</p>}</div>
+                      {canceled.length > 0 && <div><p className="mb-1 text-[7px] font-black uppercase text-gray-500">Canceladas ({canceled.length})</p><div className="space-y-1">{canceled.map(operation => renderOperation(operation, 'canceled'))}</div></div>}
+                    </div>;
+                  })()}
                 </div>
                 <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">
                   <div>

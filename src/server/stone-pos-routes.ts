@@ -26,6 +26,17 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
     try { return res.json(await deps.options(auth.tenantId, auth)); } catch (error) { return fail(res, error); }
   });
+  app.get('/api/payments/stone/orders', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (auth.role !== 'admin') return res.status(403).json({ error: 'STONE_ADMIN_REQUIRED' });
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    const rawLimit = Number(req.query.limit ?? 100);
+    if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return res.status(400).json({ error: 'STONE_LIMIT_INVALID' });
+    try {
+      const requests = await deps.service.store.list(auth.tenantId, rawLimit);
+      return res.json({ requests: requests.map(publicStonePosRequest) });
+    } catch (error) { return fail(res, error); }
+  });
   app.get('/api/payments/stone/orders/:orderId', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });

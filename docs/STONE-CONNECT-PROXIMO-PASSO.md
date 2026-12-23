@@ -173,6 +173,25 @@ capturada. Para uma cobrança `PAID`, o estorno deve ser feito pelo POS ou pelo
 Portal Stone. Em caso de timeout ou resultado ambíguo, não iniciar uma nova
 cobrança: consultar o status da tentativa no painel.
 
+### 8.1. Limpeza de Orders antigas
+
+Nas configurações **Operação → Pagamento Stone**, o botão **Listar operações**
+consulta as Orders POS do estabelecimento e mostra separadamente as pendentes,
+pagas/estornadas e canceladas. A consulta é limitada ao tenant autenticado e
+não retorna Secret Key, fingerprint ou outros dados internos.
+
+Para remover uma cobrança pendente da fila de pagamento, use **Cancelar
+cobrança** na operação correspondente. O backend chama o cancelamento oficial da
+Stone e só grava `CANCELED` após a confirmação. Operações `PAID` ou `REFUNDED`
+não podem ser canceladas por esse botão; continuam disponíveis apenas como
+histórico e eventual estorno deve seguir o POS/Portal Stone.
+
+Aplicar também a migration:
+
+```text
+supabase/migrations/20261223_stone_pos_operations_list.sql
+```
+
 ## 9. Configuração de novos estabelecimentos
 
 A integração técnica Connect Stone é compartilhada pela aplicação. Não é

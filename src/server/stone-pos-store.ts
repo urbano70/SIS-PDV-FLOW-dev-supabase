@@ -106,6 +106,16 @@ const required = (value: unknown, code: string): string => {
 export class SupabaseStonePosStore {
   constructor(private readonly db: SupabaseLike) {}
 
+  async list(tenantId: string, limit = 100): Promise<StonePosRequest[]> {
+    const safeLimit = Math.min(200, Math.max(1, Math.trunc(limit || 100)));
+    const value = await rpcValue(this.db, 'stone_pos_list', {
+      p_tenant_id: required(tenantId, 'STONE_POS_TENANT_REQUIRED'),
+      p_limit: safeLimit,
+    });
+    const rows = Array.isArray(value) ? value : (jsonObject(value)?.items || []);
+    return rows.map((row: any) => mapRequest(row));
+  }
+
   async reserve(input: StonePosReserveInput): Promise<{ request: StonePosRequest; shouldSend: boolean }> {
     const tenantId = required(input.tenantId, 'STONE_POS_TENANT_REQUIRED');
     const orderId = required(input.orderId, 'STONE_POS_ORDER_REQUIRED');

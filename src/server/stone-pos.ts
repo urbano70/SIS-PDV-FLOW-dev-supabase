@@ -6,9 +6,9 @@ export class StonePosError extends Error {
   constructor(readonly code: string, readonly status = 409) { super(code); this.name = 'StonePosError'; }
 }
 export type StonePosPublicRequest = Pick<StonePosRequest,
-  'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt'>;
+  'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt' | 'createdAt' | 'terminalSerial' | 'mode' | 'paymentMethod'>;
 export type StonePosPrepared = StonePosOrderInput & { tenantId: string; orderId: string; accountId: string; requestId: string };
-export type StonePosStore = Pick<SupabaseStonePosStore, 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel'>;
+export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel'>;
 
 export function publicStonePosRequest(request: StonePosRequest): StonePosPublicRequest {
   const stale = request.state === 'SENDING' && Date.now() - Date.parse(request.createdAt) > 45_000;
@@ -16,7 +16,8 @@ export function publicStonePosRequest(request: StonePosRequest): StonePosPublicR
     id: request.id, orderId: request.orderId, state: stale ? 'UNKNOWN' : request.state,
     paymentStatus: request.paymentStatus, amountCents: request.amountCents,
     externalOrderId: request.externalOrderId, errorCode: request.errorCode || (stale ? 'STONE_POS_RESULT_UNKNOWN' : null),
-    updatedAt: request.updatedAt,
+    updatedAt: request.updatedAt, createdAt: request.createdAt, terminalSerial: request.terminalSerial,
+    mode: request.mode, paymentMethod: request.paymentMethod,
   };
 }
 
