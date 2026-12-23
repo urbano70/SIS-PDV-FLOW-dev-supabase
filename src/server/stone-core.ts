@@ -529,20 +529,9 @@ export const processStoneWebhook = async (
     return { status: 'applied', tenantId: attempt.tenantId, attemptId: attempt.id };
   }
 
-  // Fiscal and Stone order closing are deliberately independent. A fiscal
-  // failure must not prevent the provider order from being closed after paid.
-  const fiscal = await runStoneEffectOnce(
-    store,
-    {
-      tenantId: attempt.tenantId,
-      attemptId: attempt.id,
-      orderId: attempt.orderId,
-      effect: 'fiscal',
-      requestId: `stone:${attempt.orderId}:fiscal`,
-      event,
-    },
-    async () => { await deps.issueFiscal(attempt!.tenantId, attempt!.orderId, event.paymentMethod); },
-  );
+  // Close the provider order immediately after the payment is confirmed.
+  // Fiscal and Stone order closing are deliberately independent: a fiscal
+  // failure must not leave a paid order open for another POS payment.
   const close = await runStoneEffectOnce(
     store,
     {
@@ -555,7 +544,20 @@ export const processStoneWebhook = async (
     },
     async () => { await deps.closeStoneOrder(attempt!, event); },
   );
-  const outcomes = [fiscal, close];
+
+  const fiscal = await runStoneEffectOnce(
+    store,
+    {
+      tenantId: attempt.tenantId,
+      attemptId: attempt.id,
+      orderId: attempt.orderId,
+      effect: 'fiscal',
+      requestId: `stone:${attempt.orderId}:fiscal`,
+      event,
+    },
+    async () => { await deps.issueFiscal(attempt!.tenantId, attempt!.orderId, event.paymentMethod); },
+  );
+  const outcomes = [close, fiscal];
   const status: StoneProcessResult['status'] = outcomes.some(item => item.status === 'reconciliation')
     ? 'pending_reconciliation'
     : outcomes.some(item => item.status === 'failed') ? 'failed' : 'applied';

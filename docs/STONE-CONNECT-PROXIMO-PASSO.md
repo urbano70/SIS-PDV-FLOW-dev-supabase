@@ -219,6 +219,30 @@ O painel separa as situações para evitar uma operação financeira incorreta:
 - **Atualizar status:** disponível para pagamentos `PAID` ou `REFUNDED`, permitindo
   conferir a atualização enquanto o webhook `charge.refunded` é processado.
 
+## 11. Fechamento automático após pagamento aprovado
+
+Quando o webhook `charge.paid` confirma que a tentativa ficou totalmente paga,
+o worker executa primeiro o efeito idempotente `close_order`. Esse efeito chama a
+API Stone:
+
+```http
+PATCH /core/v5/orders/{order_id}/closed
+Content-Type: application/json
+
+{"status":"paid"}
+```
+
+Somente depois do fechamento da Order o worker tenta a emissão fiscal. Os efeitos
+de fechamento e fiscal são independentes, têm chaves idempotentes próprias e
+podem entrar em reconciliação sem duplicar pagamento ou emissão. Assim, uma
+falha fiscal não mantém a Order paga aberta para uma nova cobrança.
+
+O fechamento impede um novo pagamento na Order, mas o POS Stone pode continuar
+exibindo a venda já paga como histórico na tela de seleção. A API de fechamento
+não garante que o item desapareça visualmente de imediato do terminal; o critério
+de segurança é a Order deixar de aceitar nova cobrança e o backend registrar
+`PAID`.
+
 Um pagamento aprovado nunca deve usar o botão **Cancelar cobrança**. Quando o
 estorno for realizado no POS ou Portal, o webhook `charge.refunded` atualizará a
 tentativa para `REFUNDED` de forma idempotente. O tratamento fiscal permanece
