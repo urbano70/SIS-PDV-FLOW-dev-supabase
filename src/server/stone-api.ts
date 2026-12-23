@@ -88,10 +88,14 @@ async function requestOrder(accountId: string, orderId: string, method: 'GET' | 
       headers: { Authorization: authHeader(key), Accept: 'application/json', 'Content-Type': 'application/json' },
       ...(method === 'PATCH' ? { body: JSON.stringify(body || { status: 'paid' }) } : {}),
     });
-    if (response?.status !== 200) {
+    const statusCode = Number(response?.status) || 0;
+    if (statusCode < 200 || statusCode >= 300) {
       throw new StoneApiError('STONE_HTTP_ERROR', `Stone retornou HTTP ${Number(response?.status) || 0}.`,
-        Number(response?.status) >= 400 && Number(response?.status) < 600 ? Number(response.status) : 502);
+        statusCode >= 400 && statusCode < 600 ? statusCode : 502);
     }
+    // Alguns endpoints de alteração de estado retornam 204 sem corpo. Para o
+    // cancelamento, a ausência de corpo não desfaz o sucesso HTTP confirmado.
+    if (statusCode === 204) return { id, closed: true, status: expectedStatus };
     const payload = await responseJson(response);
     return assertOrderPayload(payload, id, method === 'PATCH', expectedStatus);
   } catch (error: any) {

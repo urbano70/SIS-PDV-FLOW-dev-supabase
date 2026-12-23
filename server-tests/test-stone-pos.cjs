@@ -86,6 +86,10 @@ async function testApi() {
   } });
   assert.deepEqual(cancelBody, { status: 'canceled' });
   assert.equal(canceled.status, 'canceled');
+  const canceledNoContent = await api.cancelStoneOrder('acc_fixture', 'or_fixture', {
+    env, fetch: async () => ({ status: 204 }),
+  });
+  assert.deepEqual(canceledNoContent, { id: 'or_fixture', closed: true, status: 'canceled' });
   const direct = api.buildStonePosOrderPayload({ ...prepared, mode: 'direct', paymentMethod: 'debit' });
   assert.deepEqual(direct.poi_payment_settings.payment_setup, { type: 'debit', installments: 1, installment_type: 'merchant' });
   for (const changes of [{ amount: 1200 }, { closed: true }, { currency: 'USD' }, { id: 'invalid' },
