@@ -87,7 +87,15 @@ export class StonePosService {
     }
     try {
       return await this.store.cancel(tenantId, current.id);
-    } catch {
+    } catch (error: any) {
+      const code = typeof error?.message === 'string' && /^STONE_POS_[A-Z0-9_]+$/.test(error.message)
+        ? error.message : null;
+      if (code) {
+        const status = code === 'STONE_POS_REQUEST_NOT_FOUND' ? 404
+          : code === 'STONE_POS_PAYMENT_ALREADY_SETTLED' || code === 'STONE_POS_REQUEST_NOT_CANCELABLE'
+            ? 409 : 503;
+        throw new StonePosError(code, status);
+      }
       throw new StonePosError('STONE_POS_CANCEL_PERSISTENCE_UNKNOWN', 503);
     }
   }
