@@ -226,21 +226,20 @@ const assert = require('node:assert/strict');
 
   // 6. Worker usa apenas a tentativa armazenada; tenant do payload nem sequer é consultado.
   const applyCalls = [];
-  const fiscalCalls = [];
   const closeCalls = [];
   const effectOrder = [];
   const result = await runStoneWorkerOnce(store, {
     applyPayment: async (tenant, a, event) => { applyCalls.push({ tenant, id: a.id, event }); return { fullyPaid: true }; },
-    issueFiscal: async (...args) => { effectOrder.push('fiscal'); fiscalCalls.push(args); },
+    issueFiscal: async () => { throw new Error('Stone não deve emitir fiscal automaticamente'); },
     closeStoneOrder: async (...args) => { effectOrder.push('close_order'); closeCalls.push(args); },
     isEnabled: tenant => store.isEnabled(tenant),
   }, 'worker-1');
   assert.equal(result.status, 'applied');
   assert.equal(applyCalls[0].tenant, 'tenant-A');
   assert.equal(store.attempts[0].status, 'PAID');
-  assert.equal(fiscalCalls.length, 1);
   assert.equal(closeCalls.length, 1);
-  assert.deepEqual(effectOrder, ['close_order', 'fiscal']);
+  assert.deepEqual(effectOrder, ['close_order']);
+  assert.equal(store.attempts[0].status, 'PAID');
 
   // 7. Evento refund registra REFUNDED; paid fora de ordem não reverte o estado.
   const refundParsed = await parse(envelope({ eventId: 'hook_refund', type: 'charge.refunded' }));
@@ -273,23 +272,22 @@ const assert = require('node:assert/strict');
   const fiscalClaim = await restart.claimEffect({ tenantId: 'tenant-R', attemptId: 'attempt-1', orderId: 'local-R', effect: 'fiscal', requestId: 'stone:local-R:fiscal' });
   assert.equal(fiscalClaim.status, 'reconciliation');
 
-  // 10. Erro fiscal vira FAILED, mas a Order Stone já foi fechada antes da etapa fiscal.
+  // 10. Pagamento Stone fecha a Order e não dispara emissão fiscal automática.
   const fiscalErrorStore = new MockStore();
   await fiscalErrorStore.registerAttempt({ tenantId: 'tenant-F', orderId: 'local-F', amountCents: 12500, idempotencyKey: 'f', accountId: 'acc_F', externalChargeId: 'ch_F', externalOrderId: 'or_F', externalReference: 'order-F' });
   fiscalErrorStore.enabled.add('tenant-F');
   const fiscalEvent = await parse(envelope({ eventId: 'hook_F', accountId: 'acc_F', chargeId: 'ch_F', orderId: 'or_F', orderCode: 'order-F' }));
   await fiscalErrorStore.ingestWebhook(ingressFromParse(fiscalEvent));
-  const fiscalFailureOrder = [];
-  const fiscalFailure = await runStoneWorkerOnce(fiscalErrorStore, {
+  const fiscalAutoCalls = [];
+  const stoneFinalized = await runStoneWorkerOnce(fiscalErrorStore, {
     applyPayment: async () => ({ fullyPaid: true }),
-    issueFiscal: async () => { fiscalFailureOrder.push('fiscal'); const error = new Error('secret must not escape'); error.code = 'STONE_FISCAL_FAILED'; throw error; },
-    closeStoneOrder: async () => fiscalFailureOrder.push('close_order'),
+    issueFiscal: async () => fiscalAutoCalls.push('fiscal'),
+    closeStoneOrder: async () => fiscalAutoCalls.push('close_order'),
     isEnabled: tenant => fiscalErrorStore.isEnabled(tenant),
   }, 'worker-fiscal-error');
-  assert.equal(fiscalFailure.status, 'failed');
-  assert.equal(fiscalFailure.reason, 'STONE_FISCAL_FAILED');
-  assert.deepEqual(fiscalFailureOrder, ['close_order', 'fiscal']);
-  assert.equal((await fiscalErrorStore.claimEffect({ tenantId: 'tenant-F', attemptId: 'attempt-1', orderId: 'local-F', effect: 'fiscal', requestId: 'stone:local-F:fiscal' })).status, 'failed');
+  assert.equal(stoneFinalized.status, 'applied');
+  assert.deepEqual(fiscalAutoCalls, ['close_order']);
+  assert.equal(fiscalErrorStore.effects.has('tenant-F/attempt-1/fiscal'), false);
 
   console.log('test-stone-core: ok (parsing, verification quarantine, dedupe/conflict, tenant isolation, paid/refund, restart, fiscal error)');
 })().catch(error => {

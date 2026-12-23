@@ -119,6 +119,11 @@ export function stageStonePaid(st: any, attempt: StoneAttempt, event: StoneEvent
   if (actual > expected) throw new StoneOrderError('STONE_PAYMENT_EXCESS', 'Pagamento Stone excede o total exato.', 409, { expected, actual });
   if (actual !== expected) return { order: next, tables: [], comandas: [], fullyPaid: false, alreadyApplied: Boolean(existing) };
   const staged = finalize(next, st);
+  staged.order.paymentStatus = 'PAID';
+  staged.order.paymentProvider = 'STONE_CONNECT';
+  staged.order.paymentFinalized = true;
+  staged.order.paymentCompletedAt = text(event.paidAt) || text(event.createdAt) || new Date().toISOString();
+  if (!staged.order.fiscalDecision) staged.order.fiscalDecision = 'PENDING_REVIEW';
   return { ...staged, fullyPaid: true, alreadyApplied: Boolean(existing) };
 }
 

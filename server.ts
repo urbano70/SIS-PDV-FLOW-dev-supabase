@@ -436,8 +436,8 @@ async function startServer() {
   // â"€â"€ Mappers: Supabase row â†" app object â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
   const rowToTable  = (r: any) => ({ id: r.id, status: r.status, currentOrder: r.current_order ?? null, linkedTo: r.linked_to ?? null });
   const tableToRow  = (t: any) => ({ id: t.id, status: t.status, current_order: t.currentOrder ?? null, linked_to: t.linkedTo ?? null });
-  const rowToOrder  = (r: any) => ({ id: r.id, tableId: r.table_id, waiterId: r.waiter_id, waiterName: r.waiter_name, status: r.status, isComanda: r.is_comanda, timestamp: r.timestamp, items: r.items || [], paymentLog: r.payment_log || [], deliveryLog: r.delivery_log || [] });
-  const orderToRow  = (o: any) => ({ id: String(o.id), table_id: o.tableId ? String(o.tableId) : null, waiter_id: o.waiterId ? String(o.waiterId) : null, waiter_name: o.waiterName || null, status: o.status || 'open', is_comanda: o.isComanda || false, timestamp: o.timestamp || new Date().toISOString(), items: o.items || [], payment_log: o.paymentLog || [], delivery_log: o.deliveryLog || [] });
+  const rowToOrder  = (r: any) => ({ id: r.id, tableId: r.table_id, waiterId: r.waiter_id, waiterName: r.waiter_name, status: r.status, isComanda: r.is_comanda, timestamp: r.timestamp, items: r.items || [], paymentLog: r.payment_log || [], deliveryLog: r.delivery_log || [], paymentStatus: r.payment_status || null, paymentProvider: r.payment_provider || null, paymentFinalized: r.payment_finalized === true, paymentCompletedAt: r.payment_completed_at || null, fiscalDecision: r.fiscal_decision || null, deliveryOrderId: r.delivery_order_id || null, deliveryCustomerName: r.delivery_customer_name || null });
+  const orderToRow  = (o: any) => ({ id: String(o.id), table_id: o.tableId ? String(o.tableId) : null, waiter_id: o.waiterId ? String(o.waiterId) : null, waiter_name: o.waiterName || null, status: o.status || 'open', is_comanda: o.isComanda || false, timestamp: o.timestamp || new Date().toISOString(), items: o.items || [], payment_log: o.paymentLog || [], delivery_log: o.deliveryLog || [], payment_status: o.paymentStatus || null, payment_provider: o.paymentProvider || null, payment_finalized: o.paymentFinalized === true, payment_completed_at: o.paymentCompletedAt || null, fiscal_decision: o.fiscalDecision || null, delivery_order_id: o.deliveryOrderId || null, delivery_customer_name: o.deliveryCustomerName || null });
   const rowToStock  = (r: any) => ({ id: r.id, menuItemId: r.menu_item_id, name: r.name, quantity: r.quantity, minQuantity: r.min_quantity, unit: r.unit, history: r.history || [] });
   const stockToRow  = (s: any) => ({ id: s.id, menu_item_id: s.menuItemId || s.id, name: s.name || '', quantity: s.quantity || 0, min_quantity: s.minQuantity || 0, unit: s.unit || 'un', history: s.history || [] });
   const publicWaiters = (waiters: any[]) => sanitizeWaiters(waiters);
@@ -4013,6 +4013,16 @@ async function startServer() {
         io.to(_room()).emit("update_orders", _st().orders);
       }
     });
+
+    onTenantCommand("set_order_fiscal_decision", requireAdmin(async ({ orderId, decision }) => {
+      const normalized = String(decision || '').toUpperCase();
+      if (!['PENDING_REVIEW', 'ISSUED', 'NOT_ISSUED'].includes(normalized)) return;
+      const order = _st().orders.find(o => String(o.id) === String(orderId));
+      if (!order || order.paymentFinalized !== true) return;
+      order.fiscalDecision = normalized;
+      await saveToSupabase('orders', order, order.id, _tid());
+      io.to(_room()).emit("update_orders", _st().orders);
+    }));
 
     onTenantCommand("force_release_table", requireAdmin(async ({ orderId, tableId, isComanda }) => {
       const tenantId = _tid();
@@ -8552,12 +8562,24 @@ Enviado via FechaConta · fechaconta.app
         if (!stoneAccountBelongsToTenant(event.accountId, tenantId)) throw new Error('STONE_ACCOUNT_NOT_BOUND_TO_TENANT');
         const st = getState(tenantId);
         const staged = event.kind === 'paid' ? stageStonePaid(st, attempt, event) : stageStoneRefunded(st, attempt, event);
+        if (event.kind === 'paid' && staged.fullyPaid && db && !staged.order.tableId) {
+          const { data: delivery } = await db.from('delivery_orders')
+            .select('id, order_id, customer_name')
+            .eq('tenant_id', tenantId)
+            .eq('order_id', String(staged.order.id))
+            .limit(1)
+            .maybeSingle();
+          if (delivery) {
+            staged.order.deliveryOrderId = String(delivery.order_id || delivery.id || staged.order.id);
+            staged.order.deliveryCustomerName = String(delivery.customer_name || '').trim() || null;
+          }
+        }
         await commitCriticalOrderState({ tenantId, order: staged.order, tables: staged.tables, comandas: staged.comandas });
         replaceStagedOrderState(st, staged);
         io.to('tenant:' + tenantId).emit('update_orders', st.orders);
         io.to('tenant:' + tenantId).emit('update_tables', st.tables);
         io.to('tenant:' + tenantId).emit('update_comandas', st.comandas);
-        io.to('tenant:' + tenantId).emit('stone_payment_updated', { orderId: attempt.orderId, paymentId: attempt.id, status: event.kind === 'paid' ? 'PAID' : 'REFUNDED' });
+        io.to('tenant:' + tenantId).emit('stone_payment_updated', { orderId: attempt.orderId, paymentId: attempt.id, status: event.kind === 'paid' ? 'PAID' : 'REFUNDED', paymentFinalized: staged.fullyPaid, paymentProvider: 'STONE_CONNECT', fiscalDecision: staged.order.fiscalDecision || null });
         if (staged.fullyPaid) {
           staged.tables.forEach(table => invalidateClientSession(tenantId, table.id, false));
           staged.comandas.forEach(comanda => invalidateClientSession(tenantId, comanda.id, true));

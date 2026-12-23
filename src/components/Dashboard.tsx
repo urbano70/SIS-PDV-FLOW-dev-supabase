@@ -5161,6 +5161,9 @@ export default function Dashboard({
                             const targetList2 = order.isComanda ? comandas : tables;
                             const tbl = targetList2.find((t: any) => String(t.id) === String(order.tableId));
                             const tableIsFree = !tbl || tbl.status === 'free';
+                            const isStoneFinalized = order.paymentProvider === 'STONE_CONNECT' && order.paymentFinalized === true;
+                            const isDeliveryOrder = Boolean(order.deliveryOrderId || order.deliveryCustomerName || order.isDelivery || order.orderType === 'delivery');
+                            const contextLabel = isDeliveryOrder ? `Entrega${order.deliveryOrderId ? ` ${order.deliveryOrderId}` : ''}` : order.isComanda ? `Comanda ${order.tableId}` : `Mesa ${order.tableId}`;
                             return (
                               <div key={order.id} className="bg-white/60 border border-[#141414]/8 rounded-xl overflow-hidden">
                                 <button
@@ -5170,7 +5173,7 @@ export default function Dashboard({
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="flex items-center space-x-2 min-w-0">
                                       <span className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold bg-[#141414]/6 text-[#141414]">
-                                        {order.isComanda ? 'C' : 'M'}{order.tableId}
+                                        {isDeliveryOrder ? 'D' : order.isComanda ? 'C' : 'M'}{isDeliveryOrder ? (order.deliveryOrderId || '') : order.tableId}
                                       </span>
                                       <div className="min-w-0">
                                         <p className="text-[11px] font-bold truncate">{waiter?.name?.split(' ')[0] || '—'}</p>
@@ -5188,7 +5191,7 @@ export default function Dashboard({
                                             order.status === 'preparing' ? 'bg-blue-50 text-blue-600' :
                                             'bg-orange-50 text-orange-600'
                                           }`}>
-                                            {order.status === 'finalizada' ? 'Pago' : order.status === 'preparing' ? 'Preparo' : 'Aberto'}
+                                        {isStoneFinalized ? 'Pago e finalizado' : order.status === 'finalizada' ? 'Pago' : order.status === 'preparing' ? 'Preparo' : 'Aberto'}
                                           </span>
                                         )}
                                       </div>
@@ -5215,6 +5218,10 @@ export default function Dashboard({
                                 </button>
                                 {isExpanded && (
                                   <div className="border-t border-[#141414]/8 px-3 pb-3 pt-2 space-y-2.5">
+                                    <div className={`rounded-lg px-2 py-1.5 text-[9px] font-bold ${isStoneFinalized ? 'bg-green-50 text-green-700' : 'bg-gray-50 text-gray-500'}`}>
+                                      {contextLabel} · {isStoneFinalized ? 'Pagamento Stone confirmado e pedido finalizado' : order.status === 'finalizada' ? 'Pedido finalizado' : 'Pedido em aberto'}
+                                      {isDeliveryOrder && order.deliveryCustomerName ? <span className="block font-normal opacity-75">Cliente: {order.deliveryCustomerName}</span> : null}
+                                    </div>
                                     <div className="space-y-1">
                                       {activeItems.map((item: any, idx: number) => (
                                         <div key={idx} className="flex justify-between items-baseline text-[10px]">
@@ -5242,6 +5249,25 @@ export default function Dashboard({
                                         </button>
                                       )}
                                     </div>
+                                    {isStoneFinalized && !nota && order.fiscalDecision !== 'NOT_ISSUED' && (
+                                      <div className="pt-1.5 border-t border-[#141414]/6">
+                                        <p className="text-[9px] text-amber-700 mb-1.5">Pagamento confirmado. Deseja emitir a nota fiscal?</p>
+                                        <div className="flex gap-2">
+                                          <button
+                                            onClick={() => {
+                                              const method = mapPaymentMethod((order.paymentLog || [])[order.paymentLog?.length - 1]?.method) || lastPaymentMethod;
+                                              setNfcePostPayment({ orderId: order.id, total, method });
+                                              setNfcePostCpf(''); setNfcePagamento(method); setNfcePostTotalEdited('');
+                                            }}
+                                            className="flex-1 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-bold hover:bg-blue-700 transition-colors"
+                                          >Emitir nota fiscal</button>
+                                          <button
+                                            onClick={() => socket.emit('set_order_fiscal_decision', { orderId: order.id, decision: 'NOT_ISSUED' })}
+                                            className="flex-1 py-1.5 rounded-lg border border-[#141414]/15 text-[#141414]/60 text-[9px] font-bold hover:bg-gray-50 transition-colors"
+                                          >Não emitir</button>
+                                        </div>
+                                      </div>
+                                    )}
                                     {tableIsFree && (
                                       <div className="pt-1.5 border-t border-[#141414]/6 flex gap-2">
                                         <button
@@ -12875,7 +12901,7 @@ export default function Dashboard({
                   </button>
                 )}
                 <div className="flex gap-2 pt-1">
-                  <button data-nfce-btn="0" disabled={nfcePostEmitting} onClick={() => { setNfcePostPayment(null); setNfcePostCpf(''); setNfceConsolidar(false); setNfcePostTotalEdited(''); }}
+                  <button data-nfce-btn="0" disabled={nfcePostEmitting} onClick={() => { socket.emit('set_order_fiscal_decision', { orderId: nfcePostPayment.orderId, decision: 'NOT_ISSUED' }); setNfcePostPayment(null); setNfcePostCpf(''); setNfceConsolidar(false); setNfcePostTotalEdited(''); }}
                     autoFocus
                     className={`flex-1 py-2 rounded-xl border text-[9px] font-bold uppercase hover:bg-gray-50 transition-colors disabled:opacity-50 focus:outline-none ${nfcePostKbdIdx === 0 ? 'border-[#141414]/60 ring-2 ring-[#141414]/30' : 'border-[#141414]/20'}`}>
                     Não
@@ -12884,6 +12910,7 @@ export default function Dashboard({
                     const _override = nfcePostTotalEdited !== '' ? parseFloat(nfcePostTotalEdited) : nfcePostPayment.total;
                     setNfcePostEmitting(true);
                     await emitirNfceAuto(nfcePostPayment.orderId, nfcePagamento, nfcePostCpf || undefined, nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, _override && _override > 0 ? _override : undefined);
+                    socket.emit('set_order_fiscal_decision', { orderId: nfcePostPayment.orderId, decision: 'ISSUED' });
                     setNfcePostEmitting(false);
                     setNfcePostPayment(null);
                     setNfcePostCpf('');

@@ -219,7 +219,7 @@ O painel separa as situações para evitar uma operação financeira incorreta:
 - **Atualizar status:** disponível para pagamentos `PAID` ou `REFUNDED`, permitindo
   conferir a atualização enquanto o webhook `charge.refunded` é processado.
 
-## 11. Fechamento automático após pagamento aprovado
+## 11. Pedido pago e revisão fiscal manual
 
 Quando o webhook `charge.paid` confirma que a tentativa ficou totalmente paga,
 o worker executa primeiro o efeito idempotente `close_order`. Esse efeito chama a
@@ -232,10 +232,22 @@ Content-Type: application/json
 {"status":"paid"}
 ```
 
-Somente depois do fechamento da Order o worker tenta a emissão fiscal. Os efeitos
-de fechamento e fiscal são independentes, têm chaves idempotentes próprias e
-podem entrar em reconciliação sem duplicar pagamento ou emissão. Assim, uma
-falha fiscal não mantém a Order paga aberta para uma nova cobrança.
+Após a confirmação integral, a Order local é marcada como `finalizada` e recebe
+`payment_status = PAID`, `payment_provider = STONE_CONNECT`,
+`payment_finalized = true` e `fiscal_decision = PENDING_REVIEW`. O dashboard
+identifica o contexto como Mesa, Comanda ou Delivery e exibe **Pago e
+finalizado**.
+
+O worker não emite NFC-e/NF-e automaticamente. Ao abrir o pedido pago no
+dashboard, o operador pode escolher **Emitir nota fiscal** ou **Não emitir**.
+Essa escolha é persistida como `ISSUED` ou `NOT_ISSUED` e pode ser revisada sem
+reprocessar o pagamento.
+
+Antes do deploy, aplicar no Supabase:
+
+```text
+supabase/migrations/20261223_stone_paid_order_review.sql
+```
 
 O fechamento impede um novo pagamento na Order, mas o POS Stone pode continuar
 exibindo a venda já paga como histórico na tela de seleção. A API de fechamento
