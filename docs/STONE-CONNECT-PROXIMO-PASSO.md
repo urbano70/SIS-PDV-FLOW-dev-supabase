@@ -172,3 +172,37 @@ O cancelamento não baixa a comanda, não emite NFC-e e não estorna uma cobran�
 capturada. Para uma cobrança `PAID`, o estorno deve ser feito pelo POS ou pelo
 Portal Stone. Em caso de timeout ou resultado ambíguo, não iniciar uma nova
 cobrança: consultar o status da tentativa no painel.
+
+## 9. Configuração de novos estabelecimentos
+
+A integração técnica Connect Stone é compartilhada pela aplicação. Não é
+necessário repetir o desenvolvimento, criar outro endpoint, instalar outro APK
+ou fazer um novo deploy para cada estabelecimento.
+
+Para cada novo estabelecimento, entretanto, deve ser feita uma configuração
+isolada:
+
+- criar ou identificar o `tenant` do estabelecimento;
+- vincular a Account Stone correspondente;
+- cadastrar a Secret Key somente no backend/EasyPanel;
+- cadastrar os terminais e seus seriais;
+- associar cada usuário ou perfil ao terminal correto, como salão, delivery ou caixa;
+- escolher o modo `Listado` ou `Direto`;
+- conferir as permissões dos operadores;
+- configurar a Account no painel Stone quando esse cadastro for exigido.
+
+O webhook continua usando o endpoint central:
+
+```text
+https://fechaconta.app/api/webhooks/stone
+```
+
+O backend identifica a loja pela Account Stone, pelo tenant, pelo pedido e pelas
+referências externas. Assim, uma cobrança de um estabelecimento não pode ser
+misturada com outra. Para múltiplas lojas, usar o mapeamento seguro de Accounts
+e tenants no servidor, nunca no frontend, APK, Git ou logs.
+
+Depois da configuração, o fluxo de cada venda permanece o mesmo: o backend
+envia o pedido para o terminal associado ao operador, a maquininha exibe a
+listagem, o cliente paga e o webhook confirma o resultado para a baixa e a
+emissão fiscal idempotentes.
