@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CreditCard, RefreshCcw } from 'lucide-react';
+import { AlertTriangle, Check, CreditCard, RefreshCcw, RotateCcw, X } from 'lucide-react';
 import {
   createStonePosOrder,
   cancelStonePosOrder,
@@ -136,6 +136,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showRefundHelp, setShowRefundHelp] = useState(false);
   const isSubmittingRef = useRef(false);
   const [directMethod, setDirectMethod] = useState<StonePaymentMethod>('credit');
   const [panelError, setPanelError] = useState<PanelError>(null);
@@ -159,6 +160,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     setIsLoading(false);
     setIsSubmitting(false);
     setIsCancelling(false);
+    setShowRefundHelp(false);
     setPanelError(null);
     setTransportUncertain(false);
     setPollingExpired(false);
@@ -252,6 +254,9 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const optionReady = !!visibleOptions?.enabled && !!visibleOptions.configured && !!visibleOptions.terminalConfigured;
   const activeRequest = isStoneRequestActive(visibleRequest);
   const requestSettled = !!visibleRequest && isStonePaymentSettled(visibleRequest.paymentStatus);
+  const paymentStatus = visibleRequest?.paymentStatus.trim().toUpperCase();
+  const paymentPaid = paymentStatus === 'PAID';
+  const paymentRefunded = paymentStatus === 'REFUNDED';
   const blockedByUnknown = transportUncertain || visibleRequest?.state === 'UNKNOWN';
   const blockedByRequest = activeRequest || requestSettled || blockedByUnknown;
   const submitDisabled = isLoading || isSubmitting || !optionReady || !canMutateRef.current() || blockedByRequest;
@@ -326,6 +331,11 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     }
   };
 
+  const handleRefreshFinancialStatus = async () => {
+    setPollingExpired(false);
+    await refreshLastRequest(true);
+  };
+
   const missingText = visibleOptions?.missing?.length ? visibleOptions.missing.map(missingMessage).join(' ') : null;
 
   return (
@@ -395,6 +405,13 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
             </div>
           )}
 
+          {paymentPaid && (
+            <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[9px] leading-snug text-amber-900">
+              <p className="font-bold">Para devolver um pagamento aprovado</p>
+              <p className="mt-0.5">Use a função de estorno no terminal Stone ou no Portal Stone. O botão Cancelar cobrança não estorna pagamentos aprovados.</p>
+            </div>
+          )}
+
           {pollingExpired && isStoneRequestActive(visibleRequest) && (
             <p className="mt-2 text-[9px] font-semibold text-amber-800">A consulta automática terminou após 10 minutos. Use “Consultar status” para uma nova leitura.</p>
           )}
@@ -408,6 +425,16 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
           )}
 
           <div className="mt-2 flex gap-2">
+            {paymentPaid && (
+              <button type="button" onClick={() => setShowRefundHelp(true)} disabled={isLoading || isSubmitting || isCancelling} className="flex-1 rounded-xl border border-amber-300 bg-white px-2 py-2 text-[9px] font-bold text-amber-800 disabled:cursor-wait disabled:opacity-40">
+                <RotateCcw size={12} className="mr-1 inline" /> Como estornar
+              </button>
+            )}
+            {(paymentPaid || paymentRefunded) && (
+              <button type="button" onClick={() => { void handleRefreshFinancialStatus(); }} disabled={isLoading || isSubmitting || isCancelling} className="flex-1 rounded-xl border border-stone-300 bg-white px-2 py-2 text-[9px] font-bold text-stone-700 disabled:cursor-wait disabled:opacity-40">
+                <RefreshCcw size={12} className="mr-1 inline" /> Atualizar status
+              </button>
+            )}
             {activeRequest && !requestSettled && !transportUncertain && !!visibleRequest?.externalOrderId && (
               <button type="button" onClick={() => { void handleCancel(); }} disabled={isLoading || isSubmitting || isCancelling || !canMutateRef.current()} className="flex-1 rounded-xl border border-red-300 bg-white px-2 py-2 text-[9px] font-bold text-red-700 disabled:cursor-wait disabled:opacity-40">
                 {isCancelling ? 'Cancelando…' : 'Cancelar cobrança'}
@@ -429,6 +456,27 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
             ) : null}
           </div>
           {!visibleRequest && !transportUncertain && <p className="mt-1.5 text-center text-[8px] text-stone-500">O envio só ocorre ao clicar no botão.</p>}
+
+          {showRefundHelp && paymentPaid && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Orientações de estorno">
+              <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-4 shadow-xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-stone-800">Estornar pagamento</p>
+                    <p className="mt-0.5 text-[10px] text-stone-500">O estorno não é executado automaticamente pelo FechaConta.</p>
+                  </div>
+                  <button type="button" onClick={() => setShowRefundHelp(false)} className="rounded-lg p-1 text-stone-500 hover:bg-stone-100" aria-label="Fechar orientações"><X size={16} /></button>
+                </div>
+                <ol className="mt-3 space-y-2 text-[10px] leading-snug text-stone-700">
+                  <li><strong>1. Terminal Stone:</strong> abra a transação aprovada e utilize a opção de estorno, quando disponível.</li>
+                  <li><strong>2. Portal Stone:</strong> localize a cobrança pelo pedido, valor ou referência e solicite o estorno.</li>
+                  <li><strong>3. FechaConta:</strong> aguarde o evento <code>charge.refunded</code> ou use “Atualizar status”.</li>
+                </ol>
+                <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] font-semibold leading-snug text-amber-900">Não tente criar uma nova cobrança nem use “Cancelar cobrança” para um pagamento já aprovado.</p>
+                <button type="button" onClick={() => setShowRefundHelp(false)} className="mt-3 w-full rounded-xl bg-stone-800 px-3 py-2 text-[10px] font-bold text-white">Entendi</button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>

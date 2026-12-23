@@ -206,3 +206,20 @@ Depois da configuração, o fluxo de cada venda permanece o mesmo: o backend
 envia o pedido para o terminal associado ao operador, a maquininha exibe a
 listagem, o cliente paga e o webhook confirma o resultado para a baixa e a
 emissão fiscal idempotentes.
+
+## 10. Opções de cancelamento e estorno
+
+O painel separa as situações para evitar uma operação financeira incorreta:
+
+- **Cancelar cobrança:** disponível enquanto a Order Stone está pendente e ainda
+  não houve pagamento. Cancela a cobrança na Stone e grava `CANCELED`.
+- **Como estornar:** disponível depois de `PAID`. Exibe as orientações para
+  realizar o estorno no terminal Stone ou no Portal Stone. Não chama uma API de
+  estorno automaticamente.
+- **Atualizar status:** disponível para pagamentos `PAID` ou `REFUNDED`, permitindo
+  conferir a atualização enquanto o webhook `charge.refunded` é processado.
+
+Um pagamento aprovado nunca deve usar o botão **Cancelar cobrança**. Quando o
+estorno for realizado no POS ou Portal, o webhook `charge.refunded` atualizará a
+tentativa para `REFUNDED` de forma idempotente. O tratamento fiscal permanece
+fora deste fluxo e será definido em etapa posterior.
