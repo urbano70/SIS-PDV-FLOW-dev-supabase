@@ -4651,7 +4651,7 @@ Enviado via FechaConta · fechaconta.app
     const entityId = String(order.tableId ?? '').trim();
     if (entityId) {
       const label = order.isComanda === true ? 'Comanda' : 'Mesa';
-      return `${label} ${entityId.padStart(2, '0')} - Valor: ${amount}`;
+      return `${label} ${entityId.padStart(2, '0')}\nValor: ${amount}`;
     }
     if (db) {
       try {
@@ -4664,13 +4664,13 @@ Enviado via FechaConta · fechaconta.app
         if (data) {
           const customer = String(data.customer_name || '').trim();
           const deliveryId = String(data.order_id || order.id).trim();
-          return `${`Entrega ${deliveryId}${customer ? ` · ${customer}` : ''}`} · Valor: ${amount}`;
+          return `Entrega ${deliveryId}${customer ? `\n${customer}` : ''}\nValor: ${amount}`;
         }
       } catch {
         // A identificação amigável nunca pode impedir a cobrança Stone.
       }
     }
-    return `Venda ${String(order.id).slice(-40)} - Valor: ${amount}`;
+    return `Venda ${String(order.id).slice(-40)}\nValor: ${amount}`;
   };
   registerStonePosRoutes(app, {
     authorize: (req, res) => requireAdminHttp(req, res, [], false),
