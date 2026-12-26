@@ -38,3 +38,6 @@ BEGIN
   RETURN v_count;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.stone_requeue_all_linked_webhooks() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.stone_requeue_all_linked_webhooks() TO service_role;
