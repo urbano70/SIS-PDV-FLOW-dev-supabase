@@ -21,7 +21,7 @@ function testPaidExactAndCopy() {
   assert.deepEqual(result.order.items.filter(i => !i.removed).map(i => i.paid), [true, true]);
   assert.deepEqual(result.tables[0], { id: 7, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: 'local-1' });
   assert.deepEqual(result.comandas[0], { id: 3, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: 'local-1' });
-  const payment = result.order.paymentLog[0]; assert.equal(payment.amount, 14); assert.equal(payment.requestId, 'stone:ch-1:paid');
+  const payment = result.order.paymentLog[0]; assert.equal(payment.amount, 14); assert.equal(payment.requestId, 'stone:ch-1:tran-1');
   assert.equal(payment.provider, 'STONE_CONNECT'); assert.equal(payment.externalOrderId, 'or-1'); assert.equal(payment.nsu, '12345');
   assert.equal(payment.authorization, 'AUTH-1'); assert.equal(payment.brand, 'Visa'); assert.equal(payment.transactionRef, 'POS-1');
   assert.equal(payment.customerName, undefined); assert.equal(payment.pan, undefined); assert.deepEqual(st, before);
@@ -34,6 +34,16 @@ function testDuplicateAndPartial() {
   assert.equal(duplicate.alreadyApplied, false); assert.equal(duplicate.fullyPaid, true);
   const full = mod.stageStonePaid(state(), attempt, paidEvent()); const repeated = mod.stageStonePaid({ ...state(), orders: [full.order] }, attempt, paidEvent());
   assert.equal(repeated.alreadyApplied, true); assert.equal(repeated.order.paymentLog.length, 1);
+}
+function testMultipleStonePartsSameCharge() {
+  const st = state();
+  const first = mod.stageStonePaid(st, attempt, { ...paidEvent(), amountCents: 700, transactionId: 'tran-a', externalEventId: 'hook-a' });
+  assert.equal(first.fullyPaid, false); assert.equal(first.order.paymentLog.length, 1);
+  const second = mod.stageStonePaid({ ...st, orders: [first.order] }, attempt, { ...paidEvent(), amountCents: 700, transactionId: 'tran-b', externalEventId: 'hook-b' });
+  assert.equal(second.fullyPaid, true); assert.equal(second.order.paymentLog.length, 2);
+  assert.equal(second.order.paymentLog.reduce((sum, p) => sum + p.amount, 0), 14);
+  const duplicate = mod.stageStonePaid({ ...st, orders: [second.order] }, attempt, { ...paidEvent(), amountCents: 700, transactionId: 'tran-b', externalEventId: 'hook-b' });
+  assert.equal(duplicate.alreadyApplied, true); assert.equal(duplicate.order.paymentLog.length, 2);
 }
 function testRejectsExcessAndInactive() {
   assert.throws(() => mod.stageStonePaid(state(), attempt, { ...paidEvent(), amountCents: 1401 }), e => e.code === 'STONE_PAYMENT_EXCESS');
@@ -48,5 +58,5 @@ function testRefundOnlyAnnotates() {
   assert.equal(refund.order.paymentLog[0].refunded, true); assert.equal(refund.order.paymentLog[0].refunds[0].amount, 14);
   const again = mod.stageStoneRefunded({ ...st, orders: [refund.order] }, attempt, paidEvent('refunded')); assert.equal(again.alreadyApplied, true);
 }
-testPaidExactAndCopy(); testDuplicateAndPartial(); testRejectsExcessAndInactive(); testRefundOnlyAnnotates();
+testPaidExactAndCopy(); testDuplicateAndPartial(); testMultipleStonePartsSameCharge(); testRejectsExcessAndInactive(); testRefundOnlyAnnotates();
 console.log('test-stone-order: ok');

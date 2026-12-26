@@ -1060,19 +1060,41 @@ const OrderDetails = ({
               </div>
               {(activeOrder.paymentLog || []).length > 0 && (
                 <div className="flex flex-col gap-1">
-                  <div className="flex justify-between items-center text-blue-600">
-                    <span className="text-xs uppercase font-bold">Já Pago</span>
-                    <span className="text-base font-bold">
-                      - R$ {(activeOrder.paymentLog || []).reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0).toFixed(2)}
-                    </span>
-                  </div>
+                  {(() => {
+                    const payments = (activeOrder.paymentLog || []) as any[];
+                    const totalPaid = payments.reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
+                    const byMethod = payments.reduce((acc: Record<string, number>, p: any) => {
+                      const method = String(p.method || 'Não informado');
+                      acc[method] = (acc[method] || 0) + (Number(p.amount) || 0);
+                      return acc;
+                    }, {});
+                    return (
+                      <>
+                        <div className="flex justify-between items-center text-blue-600">
+                          <span className="text-xs uppercase font-bold">Total pago</span>
+                          <span className="text-base font-bold">- R$ {totalPaid.toFixed(2)}</span>
+                        </div>
+                        <div className="rounded-lg bg-blue-50/70 border border-blue-100 px-2 py-1">
+                          <span className="text-[9px] uppercase font-bold text-blue-700">Divisão por modalidade</span>
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                            {Object.entries(byMethod).map(([method, amount]) => (
+                              <span key={method} className="text-[10px] font-semibold text-blue-800">
+                                {method}: R$ {amount.toFixed(2)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
                   {(activeOrder.paymentLog as any[]).map((p: any, idx: number) => (
                     <div key={idx} className="flex justify-between items-center pl-2 border-l-2 border-blue-200">
                       <div className="flex flex-col">
-                        <span className="text-[9px] font-semibold text-blue-700 capitalize">{p.method || 'Não informado'}</span>
+                        <span className="text-[9px] font-semibold text-blue-700">Parte {idx + 1} · {p.method || 'Não informado'}</span>
                         {p.payer && <span className="text-[8px] text-[#141414]/50">{p.payer}</span>}
-                        {(p.terminalName || p.terminalSerial) && <span className="text-[8px] text-[#141414]/50">Maquininha: {p.terminalName || 'Stone'}{p.terminalSerial ? ` · ${p.terminalSerial}` : ''}</span>}
+                        {p.terminalName && <span className="text-[8px] text-[#141414]/50">Maquininha: {p.terminalName}</span>}
                         {p.waiterName && <span className="text-[8px] text-[#141414]/50">Garçom: {p.waiterName}</span>}
+                        {p.timestamp && <span className="text-[8px] text-[#141414]/50">Data/hora: {new Date(p.timestamp).toLocaleString('pt-BR')}</span>}
                       </div>
                       <span className="text-[10px] font-bold text-blue-600">- R$ {Number(p.amount || 0).toFixed(2)}</span>
                     </div>
