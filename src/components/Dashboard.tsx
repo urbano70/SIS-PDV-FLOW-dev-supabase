@@ -1111,6 +1111,14 @@ const OrderDetails = ({
 type StoneTerminalEditorItem = { id: string; name: string; serial: string; role: 'waiter' | 'delivery' | 'cashier'; waiterId?: string; active?: boolean };
 type StoneAssignmentEditorItem = { userId?: string; role?: 'waiter' | 'delivery' | 'cashier'; terminalId: string };
 
+const normalizeStoneTerminalId = (value: string) => value
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .trim()
+  .replace(/[^A-Za-z0-9]+/g, '-')
+  .replace(/^-+|-+$/g, '')
+  .slice(0, 128);
+
 function StoneTerminalConfigurator({
   terminals,
   assignments,
@@ -1138,10 +1146,14 @@ function StoneTerminalConfigurator({
   const confirmChanges = () => { onSave({ stoneTerminals: pendingTerminals, stoneTerminalAssignments: pendingAssignments, stoneOrderMode: pendingOrderMode }); setDirty(false); toast.success('Configuração Stone salva e pronta para uso.'); };
   const cancelChanges = () => { setPendingTerminals(terminals); setPendingAssignments(assignments); setPendingOrderMode(orderMode); setDraft(null); setAssignmentDraft(null); setDirty(false); toast.info('Alterações pendentes canceladas.'); };
   const saveTerminal = () => {
-    if (!draft?.id.trim() || !draft.name.trim() || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.id.trim()) || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.serial.trim())) {
-      toast.error('Preencha nome, identificador e serial válido do terminal.'); return;
+    if (!draft?.name.trim() || !draft.serial.trim() || !/^[A-Za-z0-9_-]{1,128}$/.test(draft.serial.trim())) {
+      toast.error('Preencha nome e informe um serial válido da máquina.'); return;
     }
-    const normalized = { ...draft, id: draft.id.trim(), name: draft.name.trim(), serial: draft.serial.trim(), active: draft.active !== false };
+    const normalizedId = normalizeStoneTerminalId(draft.id || draft.name);
+    if (!normalizedId) {
+      toast.error('Informe um identificador ou nome que contenha letras ou números.'); return;
+    }
+    const normalized = { ...draft, id: normalizedId, name: draft.name.trim(), serial: draft.serial.trim(), active: draft.active !== false };
     const withoutDuplicateWaiter = pendingTerminals.map(item =>
       item.id !== normalized.id && normalized.waiterId && item.waiterId === normalized.waiterId
         ? { ...item, waiterId: undefined }
@@ -1173,7 +1185,7 @@ function StoneTerminalConfigurator({
       <p className="text-[7px] font-bold">{pendingTerminals.some(item => item.id === draft.id) ? 'Editar terminal' : 'Novo terminal'}</p>
       <div className="grid grid-cols-2 gap-1.5">
         <label className="text-[6.5px] font-bold uppercase opacity-60">Nome<input value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="Salão 1" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case outline-none" /></label>
-        <label className="text-[6.5px] font-bold uppercase opacity-60">Identificador<input value={draft.id} disabled={pendingTerminals.some(item => item.id === draft.id)} onChange={event => setDraft({ ...draft, id: event.target.value })} placeholder="salao-1" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none disabled:bg-gray-100" /></label>
+        <label className="text-[6.5px] font-bold uppercase opacity-60">Identificador<input value={draft.id} disabled={pendingTerminals.some(item => item.id === draft.id)} onChange={event => setDraft({ ...draft, id: event.target.value })} placeholder="Salão 001" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none disabled:bg-gray-100" /><span className="mt-0.5 block text-[5.5px] font-normal normal-case opacity-50">Espaços e acentos serão convertidos automaticamente.</span></label>
       </div>
       <label className="block text-[6.5px] font-bold uppercase opacity-60">Serial da máquina<input value={draft.serial} onChange={event => setDraft({ ...draft, serial: event.target.value })} placeholder="PB0921A570511" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none" /></label>
       <div className="flex items-end gap-2"><label className="flex-1 text-[6.5px] font-bold uppercase opacity-60">Uso<select value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value as StoneTerminalEditorItem['role'] })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case"><option value="waiter">Garçom / Salão</option><option value="delivery">Entregador / Delivery</option><option value="cashier">Operador de caixa</option></select></label><label className="flex items-center gap-1 pb-1 text-[7px]"><input type="checkbox" checked={draft.active !== false} onChange={event => setDraft({ ...draft, active: event.target.checked })} /> Ativo</label></div>
