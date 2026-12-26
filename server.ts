@@ -8686,7 +8686,14 @@ Enviado via FechaConta · fechaconta.app
       },
       applyPayment: async (tenantId, attempt, event) => withTenantCommand(tenantId, async () => {
         await loadTenantIfNeeded(tenantId);
-        if (!stoneAccountBelongsToTenant(event.accountId, tenantId)) throw new Error('STONE_ACCOUNT_NOT_BOUND_TO_TENANT');
+        // A Stone pode devolver um account_id com divergência de capitalização
+        // em relação ao account_id persistido na operação POS. A tentativa
+        // local já está vinculada ao tenant; use-a como segunda validação,
+        // sem aceitar uma conta sem vínculo com o estabelecimento.
+        if (!stoneAccountBelongsToTenant(event.accountId, tenantId)
+          && !stoneAccountBelongsToTenant(attempt.accountId || '', tenantId)) {
+          throw new Error('STONE_ACCOUNT_NOT_BOUND_TO_TENANT');
+        }
         const st = getState(tenantId);
         const terminal = resolveStoneTerminalContext(st, event.metadata?.terminalSerialNumber || attempt.metadata?.terminalSerial);
         const enrichedEvent = {
