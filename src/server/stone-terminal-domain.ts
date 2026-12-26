@@ -67,6 +67,10 @@ const sameId = (left: unknown, right: unknown): boolean =>
 
 const CLOSED_ORDER_STATUSES = new Set(['finalizada', 'paid', 'cancelada', 'cancelled']);
 
+/** Estado persistido pelo Connect enquanto a cobrança ainda pode ser concluída. */
+export const isStonePaymentInProgress = (order: any): boolean =>
+  String(order?.paymentStatus || '').trim().toUpperCase() === 'STONE_PENDING';
+
 // ── Preço efetivo e saldo (mesmas regras do pay_items) ──────────────────────
 
 export const effectiveItemPrice = (item: any): number => {
@@ -586,6 +590,9 @@ export const stageTerminalOrder = (
     const existing = orders.find((order: any) => sameId(order?.id, target.currentOrder) &&
       order.status !== 'finalizada' && order.status !== 'aguardando_baixa');
     if (existing) {
+      if (isStonePaymentInProgress(existing)) {
+        throw new TerminalCommandError('STONE_PAYMENT_IN_PROGRESS', 'Pagamento desta mesa está em andamento na Stone. Aguarde a finalização ou o cancelamento antes de lançar novos itens.', 409);
+      }
       const existingIds = new Set((existing.items || []).map((item: any) => String(item.id)));
       const newItems = input.items.filter((item: any) => !existingIds.has(String(item.id)));
       if (newItems.length === 0) return { kind: 'already_applied', orderId: String(existing.id), status: String(existing.status || '') };
@@ -665,6 +672,7 @@ export const salonEntityView = (state: TerminalStateView, entity: any, kind: Sal
   const order = id ? activeOrderForEntity(state, entity, kind) : null;
   const rawStatus = String(entity?.status || 'free');
   const pdvStatus = rawStatus === 'free' && order ? 'occupied' : rawStatus;
+  const stonePaymentInProgress = isStonePaymentInProgress(order);
   const totals = order ? orderTotals(order) : null;
   const itemsCount = order
     ? (order.items || []).filter((item: any) => !item?.removed)
@@ -678,6 +686,7 @@ export const salonEntityView = (state: TerminalStateView, entity: any, kind: Sal
     number: entity?.number ?? entity?.tableNumber ?? null,
     status: pdvStatus === 'free' ? 'free' : 'occupied',
     pdvStatus,
+    stonePaymentInProgress,
     linkedTo: entity?.linkedTo === undefined || entity?.linkedTo === null ? null : String(entity.linkedTo),
     waiterId: order?.waiterId ? String(order.waiterId) : null,
     waiterName: waiterNameOf(entity, order),
@@ -783,7 +792,7 @@ export const salonEntityDetail = (state: TerminalStateView, kind: SalonKind, id:
   const open = Boolean(order) && !CLOSED_ORDER_STATUSES.has(String(order?.status)) && order?.status !== 'aguardando_baixa';
   return {
     ...view,
-    canAddItems: state.isCashRegisterOpen !== false && view.pdvStatus !== 'aguardando_baixa' && view.pdvStatus !== 'linked',
+    canAddItems: state.isCashRegisterOpen !== false && !view.stonePaymentInProgress && view.pdvStatus !== 'aguardando_baixa' && view.pdvStatus !== 'linked',
     canPay: config.waiterCanPay !== false && view.pdvStatus !== 'linked' && view.amount > 0.009,
     canCancelItems: config.waiterCanCancelItem === true && open && !hasPartialPayment(order),
     canEditGuests: open,

@@ -13,6 +13,7 @@ export interface StonePosConfig {
   terminalId: string;
   terminalName: string;
   terminalRole: 'waiter' | 'delivery' | 'cashier' | null;
+  terminalWaiterId: string;
   mode: 'listed' | 'direct';
   serviceRefererName: string;
   missing: string[];
@@ -30,7 +31,7 @@ const validId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.trim());
 
 function configuredTerminals(config: Record<string, unknown>): Array<{
-  id: string; name: string; serial: string; role: 'waiter' | 'delivery' | 'cashier'; active: boolean;
+  id: string; name: string; serial: string; role: 'waiter' | 'delivery' | 'cashier'; waiterId: string; active: boolean;
 }> {
   if (!Array.isArray(config.stoneTerminals)) return [];
   return config.stoneTerminals.flatMap((raw) => {
@@ -39,7 +40,8 @@ function configuredTerminals(config: Record<string, unknown>): Array<{
     const role = item.role;
     if (!validId(item.id) || !validSerial(item.serial) || typeof item.name !== 'string' ||
         !item.name.trim() || !['waiter', 'delivery', 'cashier'].includes(String(role))) return [];
-    return [{ id: item.id.trim(), name: item.name.trim().slice(0, 128), serial: item.serial.trim(), role: role as 'waiter' | 'delivery' | 'cashier', active: item.active !== false }];
+    const waiterId = typeof item.waiterId === 'string' && item.waiterId.trim() ? item.waiterId.trim().slice(0, 160) : '';
+    return [{ id: item.id.trim(), name: item.name.trim().slice(0, 128), serial: item.serial.trim(), role: role as 'waiter' | 'delivery' | 'cashier', waiterId, active: item.active !== false }];
   }).filter((terminal) => terminal.active);
 }
 
@@ -74,15 +76,17 @@ export function resolveStonePosConfig(
   const assignmentForRole = operator.role && operator.role !== 'admin' && assignments.find((raw: any) => raw && typeof raw === 'object' && raw.role === operator.role && !raw.userId);
   const selectedAssignment: any = assignmentForUser || assignmentForRole;
   const assigned = selectedAssignment && terminals.find((terminal) => terminal.id === selectedAssignment.terminalId);
+  const waiterTerminal = operator.userId ? terminals.find((terminal) => terminal.waiterId === operator.userId) : undefined;
   const roleDefault = operator.role && operator.role !== 'admin' ? terminals.find((terminal) => terminal.role === operator.role) : undefined;
   const legacySerial = typeof config.stoneTerminalSerial === 'string' ? config.stoneTerminalSerial.trim() : '';
-  const selected = assigned || roleDefault;
+  const selected = assigned || waiterTerminal || roleDefault;
   // Com múltiplos terminais cadastrados, ausência de associação deve bloquear
   // a cobrança em vez de encaminhá-la silenciosamente para o terminal antigo.
   const terminalSerial = selected?.serial || (terminals.length === 0 && validSerial(legacySerial) ? legacySerial : '');
   const terminalId = selected?.id || (terminalSerial ? 'legacy-default' : '');
   const terminalName = selected?.name || (terminalSerial ? 'Terminal padrão' : '');
   const terminalRole = selected?.role || null;
+  const terminalWaiterId = selected?.waiterId || '';
   if (!terminalSerial) missing.push(terminals.length > 0 ? 'STONE_TERMINAL_ASSIGNMENT' : 'STONE_TERMINAL_SERIAL');
   const rawMode = config.stoneOrderMode;
   const mode = rawMode === 'direct' ? 'direct' : 'listed';
@@ -100,5 +104,5 @@ export function resolveStonePosConfig(
   const password = env.STONE_WEBHOOK_PASSWORD;
   if (!username || !password || username.includes(':') || /[\x00-\x1f\x7f]/.test(username + password) ||
       Buffer.byteLength(username) > 256 || Buffer.byteLength(password) > 4096) missing.push('STONE_WEBHOOK_CREDENTIALS');
-  return { accountId, terminalSerial, terminalId, terminalName, terminalRole, mode, serviceRefererName, missing };
+  return { accountId, terminalSerial, terminalId, terminalName, terminalRole, terminalWaiterId, mode, serviceRefererName, missing };
 }
