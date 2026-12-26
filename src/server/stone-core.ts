@@ -314,7 +314,8 @@ export const parseStoneWebhook = async (
     const nsu = nonEmpty(alias(data, 'code'));
     const transactionId = nonEmpty(transaction && alias(transaction, 'id'));
     const externalReference = orderCode || metadata.initiatorTransactionKey || nonEmpty(alias(data, 'code'));
-    const paymentMethod = nonEmpty(alias(data, 'payment_method', 'paymentMethod'));
+    const paymentMethod = nonEmpty(alias(data, 'payment_method', 'paymentMethod'))
+      || nonEmpty(alias(metadata.raw, 'payment_method', 'paymentMethod', 'payment_type', 'paymentType'));
     const refundReference = type === 'charge.refunded'
       ? transactionId || nonEmpty(alias(data, 'code')) || chargeId
       : null;

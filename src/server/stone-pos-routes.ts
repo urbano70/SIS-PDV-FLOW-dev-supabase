@@ -90,4 +90,13 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
       return res.json(publicStonePosRequest(request));
     } catch (error) { return fail(res, error); }
   });
+  app.post('/api/payments/stone/orders/:orderId/close', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    if (!reference(req.params.orderId)) return res.status(400).json({ error: 'STONE_REFERENCE_INVALID' });
+    try {
+      const request = await deps.service.close(auth.tenantId, req.params.orderId.trim());
+      return res.json(publicStonePosRequest(request));
+    } catch (error) { return fail(res, error); }
+  });
 }
