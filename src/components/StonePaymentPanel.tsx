@@ -401,6 +401,11 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
             <option value="">Selecione um terminal</option>
             {(visibleOptions.terminalChoices || []).map(terminal => <option key={terminal.id} value={terminal.id}>{terminal.name} · {terminal.serial}{terminal.waiterName ? ` · ${terminal.waiterName}` : ''}</option>)}
           </select>
+          {visibleRequest?.state === 'CANCELED' && (
+            <button type="button" onClick={() => setSelectedTerminalId('')} className="mt-1.5 text-[9px] font-bold text-blue-700 underline underline-offset-2">
+              Escolher outra maquininha
+            </button>
+          )}
         </label>
       )}
       {activeRequest && !requestSettled && (
@@ -504,8 +509,8 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
                 Tentar nova cobrança
               </button>
             ) : visibleRequest.state === 'CANCELED' ? (
-              <button type="button" onClick={() => { void handleSubmit(true); }} disabled={isLoading || isSubmitting || isCancelling || !optionReady || !canMutateRef.current()} className="flex-1 rounded-xl border border-stone-400 bg-stone-800 px-2 py-2 text-[9px] font-bold text-white disabled:cursor-wait disabled:opacity-40">
-                {isSubmitting ? 'Enviando novo valor…' : 'Enviar novo valor'}
+              <button type="button" onClick={() => { void handleSubmit(true); }} disabled={isLoading || isSubmitting || isCancelling || !terminalReady || !canMutateRef.current()} className="flex-1 rounded-xl border border-stone-400 bg-stone-800 px-2 py-2 text-[9px] font-bold text-white disabled:cursor-wait disabled:opacity-40">
+                {isSubmitting ? 'Enviando novamente…' : 'Enviar novamente'}
               </button>
             ) : null}
           </div>

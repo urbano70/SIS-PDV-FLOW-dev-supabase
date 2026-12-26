@@ -1255,6 +1255,7 @@ export default function Dashboard({
   const [stoneOperationsOpen, setStoneOperationsOpen] = useState(false);
   const [stoneOperationsLoading, setStoneOperationsLoading] = useState(false);
   const [stoneOperationCancelling, setStoneOperationCancelling] = useState<string | null>(null);
+  const [stoneOperationClosing, setStoneOperationClosing] = useState<string | null>(null);
   const generateStoneActivationQr = async () => {
     if (!tenantId) { toast.error('Estabelecimento não identificado.'); return; }
     setStoneActivationLoading(true);
@@ -1301,6 +1302,19 @@ export default function Dashboard({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível cancelar a cobrança.');
     } finally { setStoneOperationCancelling(null); }
+  };
+  const closeStoneOperation = async (orderId: string) => {
+    if (!window.confirm('Remover esta operação paga da lista da maquininha? Isso não estorna nem altera o pagamento.')) return;
+    setStoneOperationClosing(orderId);
+    try {
+      const response = await adminFetch(`/api/payments/stone/orders/${encodeURIComponent(orderId)}/close`, { method: 'POST' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      toast.success('Operação paga removida da fila da maquininha, sem estorno.');
+      await loadStoneOperations();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível remover a operação da maquininha.');
+    } finally { setStoneOperationClosing(null); }
   };
   useEffect(() => { document.title = 'Painel - FechaConta'; return () => { document.title = 'FechaConta - PDV'; }; }, []);
 
@@ -8056,6 +8070,7 @@ export default function Dashboard({
                           <span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${kind === 'pending' ? 'bg-amber-100 text-amber-800' : kind === 'paid' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{kind === 'pending' ? 'Pendente' : kind === 'paid' ? operation.paymentStatus : 'Cancelada'}</span>
                         </div>
                         {kind === 'pending' && <button type="button" onClick={() => void cancelStoneOperation(String(operation.orderId))} disabled={stoneOperationCancelling === String(operation.orderId)} className="mt-1.5 rounded border border-red-300 px-2 py-1 text-[7px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">{stoneOperationCancelling === String(operation.orderId) ? 'Cancelando...' : 'Cancelar cobrança'}</button>}
+                        {kind === 'paid' && String(operation.paymentStatus).toUpperCase() === 'PAID' && operation.externalOrderId && <button type="button" onClick={() => void closeStoneOperation(String(operation.orderId))} disabled={stoneOperationClosing === String(operation.orderId)} className="mt-1.5 rounded border border-green-300 px-2 py-1 text-[7px] font-bold text-green-700 hover:bg-green-50 disabled:opacity-50">{stoneOperationClosing === String(operation.orderId) ? 'Removendo...' : 'Remover da maquininha'}</button>}
                       </div>
                     );
                     return <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
@@ -10593,6 +10608,14 @@ export default function Dashboard({
                                     <div className="flex flex-wrap gap-1 mt-0.5">
                                       {p.cashRegister && <span className="text-[8px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">Caixa: {p.cashRegister}</span>}
                                       {p.closedByWaiter && <span className="text-[8px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-bold">Garçom: {p.closedByWaiter}</span>}
+                                    </div>
+                                  )}
+                                  {(p.provider === 'STONE_CONNECT' || p.terminalName) && (
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      <span className="text-[8px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-bold">
+                                        Stone{p.terminalName ? ` · ${p.terminalName}` : ''}
+                                      </span>
+                                      {p.waiterName && <span className="text-[8px] bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded font-bold">Garçom: {p.waiterName}</span>}
                                     </div>
                                   )}
                                   <span className="text-[9px] opacity-40">{new Date(p.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>

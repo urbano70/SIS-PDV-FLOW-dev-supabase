@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cancelStoneOrder, createStonePosOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
+import { cancelStoneOrder, closeStoneOrder, createStonePosOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
 import type { StonePosRequest, SupabaseStonePosStore } from './stone-pos-store.ts';
 
 export class StonePosError extends Error {
@@ -107,5 +107,22 @@ export class StonePosService {
       }
       throw new StonePosError('STONE_POS_CANCEL_PERSISTENCE_UNKNOWN', 503);
     }
+  }
+
+  /** Fecha novamente uma Order já liquidada, removendo-a da fila do POS sem estornar. */
+  async close(tenantId: string, orderId: string): Promise<StonePosRequest> {
+    const current = await this.store.getLatest(tenantId, orderId);
+    if (!current) throw new StonePosError('STONE_POS_REQUEST_NOT_FOUND', 404);
+    const paymentStatus = current.paymentStatus.toUpperCase();
+    if (paymentStatus !== 'PAID') {
+      throw new StonePosError('STONE_POS_PAYMENT_NOT_PAID', 409);
+    }
+    if (!current.externalOrderId) {
+      throw new StonePosError('STONE_POS_EXTERNAL_ORDER_REQUIRED', 409);
+    }
+    // O fechamento da Stone é idempotente para uma Order já fechada. Não
+    // alteramos a projeção local nem o status financeiro nesta operação.
+    await closeStoneOrder(current.accountId, current.externalOrderId, this.options);
+    return current;
   }
 }
