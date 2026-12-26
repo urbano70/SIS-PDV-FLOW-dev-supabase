@@ -266,6 +266,20 @@ async function startServer() {
   const tenants = new Map<string, TenantState>();
   // Agentes aguardando pareamento (conectaram sem tenantId)
   const pendingAgents = new Map<string, any>(); // socketId → socket
+  // Sessões opacas para que o app web do garçom possa chamar as rotas Stone
+  // HTTP depois de autenticar o operador pelo Socket.IO.
+  const stoneWebSessions = new Map<string, { tenantId: string; userId: string; role: 'waiter'; expiresAt: number }>();
+  const createStoneWebSession = (tenantId: string, userId: string): string => {
+    const token = `sws_${randomUUID()}_${randomUUID()}`;
+    stoneWebSessions.set(token, { tenantId, userId, role: 'waiter', expiresAt: Date.now() + 12 * 60 * 60 * 1000 });
+    return token;
+  };
+  const getStoneWebSession = (token: string): { tenantId: string; userId: string; role: 'waiter' } | null => {
+    const session = stoneWebSessions.get(token);
+    if (!session) return null;
+    if (session.expiresAt <= Date.now()) { stoneWebSessions.delete(token); return null; }
+    return { tenantId: session.tenantId, userId: session.userId, role: session.role };
+  };
 
   function defaultTenantState(tenantId = 'default'): TenantState {
     // Only the legacy local/default instance gets bundled examples while it
@@ -2283,7 +2297,13 @@ async function startServer() {
         delete (socket as any)._pendingLogin;
         waiter.socketId = socket.id;
         const safeWaiter = sanitizeWaiter(waiter);
-        const response = buildWaiterAuthAck(true, waiter);
+        const stoneWebSessionToken = waiter.status === 'approved'
+          ? createStoneWebSession(waiterTenantId, String(waiter.id))
+          : undefined;
+        const response = {
+          ...buildWaiterAuthAck(true, waiter),
+          ...(stoneWebSessionToken ? { stoneWebSessionToken } : {}),
+        };
         ack?.(response);
         socket.emit('waiter_login_ack', response);
         socket.emit("waiter_approved", { status: waiter.status, waiter: safeWaiter });
@@ -2298,6 +2318,7 @@ async function startServer() {
           ready: true,
           buildId: __BUILD_ID__,
           currentWaiter: safeWaiter,
+          ...(stoneWebSessionToken ? { stoneWebSessionToken } : {}),
           waiters: [safeWaiter],
           orders: currentState.orders, tables: currentState.tables, comandas: currentState.comandas,
           stock: currentState.stock, stockLog: currentState.stockLog, menu: currentState.menu,
@@ -4534,6 +4555,22 @@ Enviado via FechaConta · fechaconta.app
     sendAdminAuthFailure(res, authorization as any);
     return null;
   };
+  const authorizeStonePosRequest = async (req: any, res: any) => {
+    const adminAuthorization = await authorizeAdminRequest(req, {
+      getUser: getSupabaseUser,
+      tenantIds: [],
+      requireTenant: false,
+    });
+    if (adminAuthorization.ok) {
+      return { tenantId: String(adminAuthorization.tenantId || adminAuthorization.userId), userId: adminAuthorization.userId, role: 'admin' as const };
+    }
+    const header = typeof req.header === 'function' ? req.header('authorization') : req.headers?.authorization;
+    const match = typeof header === 'string' ? header.match(/^Bearer\s+(.+)$/i) : null;
+    const waiterSession = match?.[1] ? getStoneWebSession(match[1]) : null;
+    if (waiterSession) return waiterSession;
+    sendAdminAuthFailure(res, adminAuthorization as any);
+    return null;
+  };
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
@@ -4704,7 +4741,7 @@ Enviado via FechaConta · fechaconta.app
     return `Venda ${String(order.id).slice(-40)}\nValor: ${amount}`;
   };
   registerStonePosRoutes(app, {
-    authorize: (req, res) => requireAdminHttp(req, res, [], false),
+    authorize: (req, res) => authorizeStonePosRequest(req, res),
     service: stonePosService,
     options: async (tenantId, operator, orderId) => withTenantCommand(tenantId, async () => {
       await loadTenantIfNeeded(tenantId);

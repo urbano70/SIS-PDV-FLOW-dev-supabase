@@ -329,6 +329,9 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
 
     const handleInitData = (data: any) => {
       if (!current()) return;
+      if (isWaiterMode && typeof data?.stoneWebSessionToken === 'string' && data.stoneWebSessionToken.trim()) {
+        try { localStorage.setItem('stone_web_session_token', data.stoneWebSessionToken.trim()); } catch {}
+      }
       const snapshotWaiter = data?.currentWaiter || data?.current_waiter || data?.waiter;
       const safeSnapshotWaiter = isWaiterMode && snapshotWaiter && typeof snapshotWaiter === 'object'
         ? (() => {

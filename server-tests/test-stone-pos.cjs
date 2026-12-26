@@ -186,7 +186,7 @@ async function testHttp() {
     console.log('PASS HTTP privado: exige auth, isola tenant, rejeita valores arbitrários e recupera retry após pagamento');
   } finally { server.closeAllConnections(); await new Promise(r => server.close(r)); }
   const source = fs.readFileSync(path.join(ROOT, 'server.ts'), 'utf8');
-  assert.match(source, /authorize: \(req, res\) => requireAdminHttp\(req, res, \[\], false\)/);
+  assert.match(source, /authorize: \(req, res\) => authorizeStonePosRequest\(req, res\)/);
   assert.match(source, /STONE_CASH_REGISTER_CLOSED/); assert.match(source, /resolveStonePosConfig\(tenantId, st\.pizzariaConfig\)/);
 }
 (async () => { await testApi(); testConfigAndBalance(); await testService(); await testHttp(); console.log('test-stone-pos: ok (somente mocks e HTTP local)'); })().catch(error => { console.error(error); process.exitCode = 1; });

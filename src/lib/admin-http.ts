@@ -69,9 +69,15 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
     throw new Error('adminFetch aceita apenas APIs privadas same-origin');
   }
   const token = await getAdminAccessToken();
-  if (!token) throw new Error(getProxyRefreshError() || 'Sessão administrativa indisponível');
+  const url = getRequestUrl(input);
+  const stonePath = !!url && /^\/api\/payments\/stone\//.test(url.pathname);
+  let effectiveToken = token;
+  if (!effectiveToken && stonePath) {
+    try { effectiveToken = localStorage.getItem('stone_web_session_token'); } catch { effectiveToken = null; }
+  }
+  if (!effectiveToken) throw new Error(getProxyRefreshError() || 'Sessão administrativa indisponível');
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${token}`);
+  headers.set('Authorization', `Bearer ${effectiveToken}`);
   return nativeFetch(input, { ...init, headers });
 }
 
