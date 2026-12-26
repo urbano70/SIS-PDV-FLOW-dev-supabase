@@ -28,7 +28,8 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     const auth = await deps.authorize(req, res); if (!auth) return;
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
     const orderId = typeof req.query.orderId === 'string' ? req.query.orderId.trim() : undefined;
-    try { return res.json(await deps.options(auth.tenantId, auth, orderId)); } catch (error) { return fail(res, error); }
+    const operator = { ...auth, role: auth.role || 'admin' as const };
+    try { return res.json(await deps.options(auth.tenantId, operator, orderId)); } catch (error) { return fail(res, error); }
   });
   app.get('/api/payments/stone/orders', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
@@ -71,7 +72,8 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
         await deps.onRequestStateChanged?.(auth.tenantId, previous);
         return res.json(publicStonePosRequest(previous));
       }
-      const prepared = await deps.prepare(auth.tenantId, input, auth);
+      const operator = { ...auth, role: auth.role || 'admin' as const };
+      const prepared = await deps.prepare(auth.tenantId, input, operator);
       const result = await deps.service.send(prepared);
       await deps.onRequestStateChanged?.(auth.tenantId, result.request);
       const publicRequest = publicStonePosRequest(result.request);

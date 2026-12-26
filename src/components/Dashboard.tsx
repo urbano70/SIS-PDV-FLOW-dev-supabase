@@ -590,6 +590,9 @@ const OrderDetails = ({
   setIsLinkModalOpen,
   setIsTransferModalOpen,
   setIsPaymentModalOpen,
+  openPaymentModal,
+  closePaymentModal,
+  paymentIntentOrderId,
   setIsBaixaModalOpen,
   handleRemoveItem,
   handleApplyDiscount,
@@ -659,7 +662,8 @@ const OrderDetails = ({
   const waiter = waiters.find((w: any) => String(w.id) === String(activeOrder?.waiterId));
   const hasItems = activeOrder && activeOrder.items && activeOrder.items.filter((i: any) => !i.removed).length > 0;
   const allItemsRemoved = activeOrder && activeOrder.items && activeOrder.items.length > 0 && activeOrder.items.every((i: any) => i.removed || i.paid) && activeOrder.status !== 'finalizada';
-  const stonePaymentInProgress = String(activeOrder?.paymentStatus || '').toUpperCase() === 'STONE_PENDING';
+  const stonePaymentInProgress = String(activeOrder?.paymentStatus || '').toUpperCase() === 'STONE_PENDING' ||
+    (!!activeOrder && String(activeOrder.id) === String(paymentIntentOrderId));
 
   const emitPrint = (payload: { ip?: string; port?: number; localName?: string; data: number[] }) => {
     const target = (printerConfig as any).targetPrintCaixa;
@@ -1481,6 +1485,15 @@ export default function Dashboard({
   const [selectedComandaId, setSelectedComandaId] = useState<number | null>(null);
   const [isComandaSelected, setIsComandaSelected] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentIntentOrderId, setPaymentIntentOrderId] = useState<string | null>(null);
+  const openPaymentModal = (orderId: string | number) => {
+    setPaymentIntentOrderId(String(orderId));
+    setIsPaymentModalOpen(true);
+  };
+  const closePaymentModal = () => {
+    setPaymentIntentOrderId(null);
+    setIsPaymentModalOpen(false);
+  };
   const [isBaixaModalOpen, setIsBaixaModalOpen] = useState(false);
   const [isBaixaPending, setIsBaixaPending] = useState(false);
   const [isForceReleasePending, setIsForceReleasePending] = useState(false);
@@ -1924,7 +1937,7 @@ export default function Dashboard({
         if (s.isSizeModalOpen) { setIsSizeModalOpen(false); return; }
         if (s.isCrustModalOpen) { setIsCrustModalOpen(false); return; }
         if (s.isQuantityModalOpen) { setIsQuantityModalOpen(false); return; }
-        if (s.isPaymentModalOpen) { setIsPaymentModalOpen(false); return; }
+        if (s.isPaymentModalOpen) { closePaymentModal(); return; }
         if (s.isHistoryModalOpen) { setIsHistoryModalOpen(false); return; }
         if (s.isLinkModalOpen) { setIsLinkModalOpen(false); return; }
         if (s.isTransferModalOpen) { setIsTransferModalOpen(false); return; }
@@ -1947,7 +1960,7 @@ export default function Dashboard({
       }
       if (e.key === 'F8') {
         e.preventDefault();
-        if (s.detailTargetId && s.detailHasItems && s.detailPendingAmount >= 0.01 && !s.isPaymentModalOpen) setIsPaymentModalOpen(true);
+        if (s.detailTargetId && s.detailActiveOrderId != null && s.detailHasItems && s.detailPendingAmount >= 0.01 && !s.isPaymentModalOpen) openPaymentModal(s.detailActiveOrderId);
         return;
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
@@ -3153,7 +3166,7 @@ export default function Dashboard({
       const code = String((ack as any).code || '').toLowerCase();
       if (code === 'payment_quantity_invalid') {
         toast.error('Estado do pedido desatualizado — dados sincronizados. Tente efetuar o pagamento novamente.', { duration: 5000 });
-        setIsPaymentModalOpen(false);
+        closePaymentModal();
       } else {
         toast.error(orderCommandMessage(ack, true));
       }
@@ -4715,7 +4728,7 @@ export default function Dashboard({
                         toast.warning(`Mesa vinculada. Realize o pagamento na Mesa ${detailCurrentItem.linkedTo}.`);
                         return;
                       }
-                      detailHasItems && detailPendingAmount >= 0.01 && setIsPaymentModalOpen(true);
+                      detailHasItems && detailPendingAmount >= 0.01 && detailActiveOrder && openPaymentModal(detailActiveOrder.id);
                     }}
                     disabled={detailCurrentItem?.status !== 'linked' && (!detailHasItems || detailPendingAmount < 0.01)}
                     className={`group px-3 py-1.5 rounded-lg font-sans not-italic font-bold text-[11px] uppercase shadow-sm transition-colors flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414]/30 focus-visible:ring-offset-1 ${
@@ -5087,7 +5100,7 @@ export default function Dashboard({
                                 } ${(() => {
                                   const stonePending = orders.some((o: any) =>
                                     o.tableId && String(o.tableId) === String(table.id) && !o.isComanda &&
-                                    String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                    (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                   );
                                   if (stonePending) return 'border-amber-500 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 animate-pulse shadow-md shadow-amber-300/70 hover:shadow-lg hover:shadow-amber-400/80';
                                   const pc = getPizzeriaTableColor(table.id, false);
@@ -5109,7 +5122,7 @@ export default function Dashboard({
                                   {(() => {
                                     const stonePending = orders.some((o: any) =>
                                       o.tableId && String(o.tableId) === String(table.id) && !o.isComanda &&
-                                      String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                      (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                     );
                                     const types = getTableItemTypes(table.id, false);
                                     return (<>
@@ -5183,7 +5196,7 @@ export default function Dashboard({
                                 } ${(() => {
                                   const stonePending = orders.some((o: any) =>
                                     o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda &&
-                                    String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                    (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                   );
                                   if (stonePending) return 'border-amber-500 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 animate-pulse shadow-md shadow-amber-300/70 hover:shadow-lg hover:shadow-amber-400/80';
                                   const pc = getPizzeriaTableColor(comanda.id, true);
@@ -5205,7 +5218,7 @@ export default function Dashboard({
                                   {(() => {
                                     const stonePending = orders.some((o: any) =>
                                       o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda &&
-                                      String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                      (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                     );
                                     const types = getTableItemTypes(comanda.id, true);
                                     return (<>
@@ -5449,6 +5462,9 @@ export default function Dashboard({
                           setIsLinkModalOpen={setIsLinkModalOpen}
                           setIsTransferModalOpen={setIsTransferModalOpen}
                           setIsPaymentModalOpen={setIsPaymentModalOpen}
+                          openPaymentModal={openPaymentModal}
+                          closePaymentModal={closePaymentModal}
+                          paymentIntentOrderId={paymentIntentOrderId}
                           setIsBaixaModalOpen={setIsBaixaModalOpen}
                           handleRemoveItem={handleRemoveItem}
                           handleApplyDiscount={handleApplyDiscount}
@@ -10007,7 +10023,7 @@ export default function Dashboard({
       {detailActiveOrder && (
         <PaymentModal
           isOpen={isPaymentModalOpen}
-          onClose={() => setIsPaymentModalOpen(false)}
+          onClose={closePaymentModal}
           order={detailActiveOrder}
           onPaymentComplete={(selectedItems, partialAmount, paymentMethod, payerName, requestId) => handlePaymentComplete(detailActiveOrder.id, selectedItems, partialAmount, paymentMethod, payerName, requestId)}
           onApplyDiscount={handleApplyDiscount}
