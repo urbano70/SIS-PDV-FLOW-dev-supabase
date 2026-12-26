@@ -1107,6 +1107,13 @@ export const stageTerminalPayment = (state: TerminalStateView, order: any, input
   const comandas: any[] = [];
   const totals = orderTotals(staged);
   const fullyPaid = round2(totals.paid) >= round2(totals.total) - 0.1;
+  // O fluxo Connect pode ter deixado a mesa em STONE_PENDING antes de o
+  // resultado do app garçom chegar. A aprovação do terminal precisa encerrar
+  // esse bloqueio, inclusive quando a regra exige baixa posterior no caixa.
+  staged.paymentProvider = 'STONE_POS_APP';
+  staged.paymentStatus = fullyPaid ? 'PAID' : null;
+  staged.paymentFinalized = fullyPaid;
+  staged.paymentCompletedAt = fullyPaid ? payment.timestamp : null;
   let closed = false;
   if (input.role !== 'delivery' && fullyPaid && staged.status !== 'finalizada') {
     const stage = (entities: any[], target: any[], nextStatus: string, release: boolean) => {
