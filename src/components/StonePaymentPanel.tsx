@@ -262,12 +262,20 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const submitDisabled = isLoading || isSubmitting || !optionReady || !canMutateRef.current() || blockedByRequest;
   const presented = visibleRequest ? statusPresentation(visibleRequest) : null;
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (retryCanceled = false) => {
+    const canceledRequest = visibleRequest?.state === 'CANCELED';
+    if (retryCanceled && canceledRequest) {
+      // A Order remota cancelada nunca é reutilizada. A nova tentativa recebe
+      // outro requestId e o backend recalcula o saldo atual do pedido.
+      requestIdRef.current = null;
+      forgetStoneRequestId(tenantId, orderId);
+      applyRequest(null);
+    }
     if (isSubmittingRef.current || isSubmitting || !visibleOptions || !optionReady || !canMutateRef.current()) {
       if (!canMutateRef.current()) setPanelError({ code: 'STONE_NOT_READY', message: canMutateMessage });
       return;
     }
-    if (blockedByUnknown || activeRequest || requestSettled) return;
+    if (blockedByUnknown || activeRequest || requestSettled || (blockedByRequest && !(retryCanceled && canceledRequest))) return;
 
     // A FAILED request was explicitly rejected by the server. A new attempt is
     // allowed only after this click; uncertain/active requests never get a new id.
@@ -452,6 +460,10 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
             ) : visibleRequest.state === 'FAILED' ? (
               <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} className="flex-1 rounded-xl border border-red-300 bg-white px-2 py-2 text-[9px] font-bold text-red-700 disabled:cursor-wait disabled:opacity-40">
                 Tentar nova cobrança
+              </button>
+            ) : visibleRequest.state === 'CANCELED' ? (
+              <button type="button" onClick={() => { void handleSubmit(true); }} disabled={isLoading || isSubmitting || isCancelling || !optionReady || !canMutateRef.current()} className="flex-1 rounded-xl border border-stone-400 bg-stone-800 px-2 py-2 text-[9px] font-bold text-white disabled:cursor-wait disabled:opacity-40">
+                {isSubmitting ? 'Enviando novo valor…' : 'Enviar novo valor'}
               </button>
             ) : null}
           </div>
