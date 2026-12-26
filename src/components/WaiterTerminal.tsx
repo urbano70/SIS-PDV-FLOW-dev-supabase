@@ -388,6 +388,15 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
   const [isAddingItems, setIsAddingItems] = useState(false);
   const [isObservationModalOpen, setIsObservationModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentIntentOrderId, setPaymentIntentOrderId] = useState<string | null>(null);
+  const openPaymentModal = (orderId: string | number) => {
+    setPaymentIntentOrderId(String(orderId));
+    setIsPaymentModalOpen(true);
+  };
+  const closePaymentModal = () => {
+    setPaymentIntentOrderId(null);
+    setIsPaymentModalOpen(false);
+  };
   const [cartObservations, setCartObservations] = useState('');
 
   const [isCartExpanded, setIsCartExpanded] = useState(false);
@@ -706,7 +715,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
         if (s.isObservationModalOpen) { fn.setIsObservationModalOpen(false); return; }
         if (s.isFlavorModalOpen) { fn.setIsFlavorModalOpen(false); return; }
         if (s.isQuantityModalOpen) { fn.setIsQuantityModalOpen(false); return; }
-        if (s.isPaymentModalOpen) { fn.setIsPaymentModalOpen(false); return; }
+        if (s.isPaymentModalOpen) { setPaymentIntentOrderId(null); fn.setIsPaymentModalOpen(false); return; }
         if (s.isCartPopupOpen) { fn.setIsCartPopupOpen(false); return; }
         if (s.isCartExpanded) { fn.setIsCartExpanded(false); return; }
         if (s.isAddingItems) { fn.setIsAddingItems(false); return; }
@@ -725,7 +734,10 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       }
       if (e.key === 'F8') {
         e.preventDefault();
-        if (s.selectedId && s.currentOrder && !s.isPaymentModalOpen) fn.setIsPaymentModalOpen(true);
+        if (s.selectedId && s.currentOrder && !s.isPaymentModalOpen) {
+          setPaymentIntentOrderId(String(s.currentOrder.id));
+          fn.setIsPaymentModalOpen(true);
+        }
         return;
       }
     };
@@ -1086,6 +1098,8 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       .reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0);
     return Math.max(0, finalTotal - existingPartialPaid);
   }, [currentOrder]);
+  const paymentInProgress = String(currentOrder?.paymentStatus || '').toUpperCase() === 'STONE_PENDING' ||
+    (!!currentOrder && String(currentOrder.id) === String(paymentIntentOrderId));
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
@@ -1627,6 +1641,11 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
 
             {/* Sticky footer — always visible */}
             <div className="shrink-0 pt-3 space-y-3">
+              {paymentInProgress && currentOrder && (
+                <div className="mb-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs font-bold text-amber-900">
+                  Realizando pagamento · Garçom pagador
+                </div>
+              )}
               {tableData?.status !== 'free' && currentOrder && (
                 <div className="bg-[#141414] text-[#E4E3E0] p-4 rounded-2xl space-y-2 shadow-xl">
                   <div className="flex justify-between items-center opacity-50 text-[10px] font-bold uppercase tracking-widest">
@@ -1686,7 +1705,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                           toast.warning(`Mesa vinculada. Realize o pagamento na Mesa ${tableData.linkedTo}.`);
                           return;
                         }
-                        setIsPaymentModalOpen(true);
+                        currentOrder && openPaymentModal(currentOrder.id);
                       }}
                       disabled={tableData?.status !== 'linked' && (!currentOrder || pendingAmount <= 0.01)}
                       className="flex-1 py-4 bg-[#141414] rounded-3xl font-bold text-base flex items-center justify-center space-x-2 active:scale-95 transition-transform disabled:opacity-40"
@@ -2577,7 +2596,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       {currentOrder && (
         <PaymentModal
           isOpen={isPaymentModalOpen}
-          onClose={() => setIsPaymentModalOpen(false)}
+          onClose={closePaymentModal}
           order={currentOrder}
           onPaymentComplete={handlePaymentComplete}
           onApplyDiscount={handleApplyDiscount}
@@ -2588,6 +2607,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
           pixHandle={pizzariaConfig?.infiniteTapHandle}
           pixApiKey={pizzariaConfig?.pixApiKey}
           tenantId={tenantId}
+          stoneConnectEnabled={pizzariaConfig?.stoneConnectEnabled ?? false}
+          canMutate={() => canSubmitOrder()}
+          canMutateMessage="Aguarde a conexão do garçom sincronizar antes de enviar para a Stone."
         />
       )}
 
