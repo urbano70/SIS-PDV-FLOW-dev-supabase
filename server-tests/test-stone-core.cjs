@@ -210,6 +210,11 @@ const assert = require('node:assert/strict');
   assert.equal(isolatedInbox.inbox.get(forged.externalEventId).verificationStatus, 'invalid');
   assert.equal(isolatedInbox.inbox.get(trusted.externalEventId).verificationStatus, 'verified');
 
+  // Capturas parciais podem usar a mesma charge, mas transações/eventos
+  // diferentes devem gerar chaves de efeito diferentes.
+  assert.notEqual(core.stonePaymentRequestId({ chargeId: 'ch_1', transactionId: 'tran_a', externalEventId: 'hook_a', kind: 'paid' }),
+    core.stonePaymentRequestId({ chargeId: 'ch_1', transactionId: 'tran_b', externalEventId: 'hook_b', kind: 'paid' }));
+
   const store = new MockStore();
   const attempt = await store.registerAttempt({ tenantId: 'tenant-A', orderId: 'local-order-A', amountCents: 12500, idempotencyKey: 'request-1', accountId: 'acc_1', externalChargeId: 'ch_1', externalOrderId: 'or_1', externalReference: 'order-1' });
   store.enabled.add('tenant-A');

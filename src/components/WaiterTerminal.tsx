@@ -1653,9 +1653,24 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
                     <span>R$ {(currentOrder.items || []).filter(i => !i.removed).reduce((acc, i) => acc + i.price, 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between items-center text-green-400 text-[10px] font-bold uppercase tracking-widest">
-                    <span>Já Pago</span>
+                    <span>Total Pago</span>
                     <span>- R$ {(currentOrder.paymentLog || []).reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0).toFixed(2)}</span>
                   </div>
+                  {(currentOrder.paymentLog || []).length > 0 && (
+                    <div className="space-y-1 border-t border-white/10 pt-2">
+                      {(currentOrder.paymentLog as any[]).map((p: any, idx: number) => (
+                        <div key={idx} className="flex justify-between gap-2 text-[9px] text-white/70">
+                          <div className="flex min-w-0 flex-col">
+                            <span className="font-bold text-green-300">Parte {idx + 1} · {p.method || 'Não informado'}</span>
+                            {p.terminalName && <span>Maquininha: {p.terminalName}</span>}
+                            {p.waiterName && <span>Garçom: {p.waiterName}</span>}
+                            {p.timestamp && <span>{new Date(p.timestamp).toLocaleString('pt-BR')}</span>}
+                          </div>
+                          <span className="shrink-0 font-bold text-green-300">R$ {Number(p.amount || 0).toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="pt-2 border-t border-white/10 flex justify-between items-center">
                     <span className="font-bold uppercase text-[10px] tracking-widest opacity-50">Restante a Pagar</span>
                     <span className="text-2xl font-bold text-white">R$ {(() => {

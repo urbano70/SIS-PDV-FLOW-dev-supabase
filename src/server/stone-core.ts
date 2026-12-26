@@ -372,10 +372,16 @@ export const ingressFromParse = (parsed: StoneParseResult): StoneWebhookIngress 
 });
 
 export const amountMatchesAttempt = (event: StoneEvent, attempt: StoneAttempt): boolean =>
-  Number.isSafeInteger(attempt.amountCents) && event.amountCents === attempt.amountCents;
+  // Uma tentativa pode ser capturada em mais de uma transação. Cada evento
+  // precisa ser positivo e não pode ultrapassar o valor reservado; o acumulado
+  // é validado por stageStonePaid antes de finalizar o pedido.
+  Number.isSafeInteger(attempt.amountCents) && Number.isSafeInteger(event.amountCents) &&
+  event.amountCents > 0 && event.amountCents <= attempt.amountCents;
 
 export const stonePaymentRequestId = (event: StoneEvent): string =>
-  `stone:${event.chargeId}:${event.kind}`;
+  // transactionId/eventId diferencia parcelas da mesma charge e mantém o
+  // mesmo requestId quando o provedor reenvia exatamente o mesmo webhook.
+  `stone:${event.chargeId}:${event.transactionId || event.externalEventId || event.kind}`;
 
 export const isAmbiguousStoneError = (error: unknown): boolean => {
   const candidate = error as any;

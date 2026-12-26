@@ -76,7 +76,12 @@ export function getStoneOrderBalanceCents(order: any): number {
   return balance;
 }
 function paymentMatch(payment: any, requestId: string, chargeId: string): boolean {
-  return text(payment?.requestId) === requestId || (!!chargeId && text(payment?.externalChargeId) === chargeId);
+  if (text(payment?.requestId) === requestId) return true;
+  // Compatibilidade apenas com registros antigos, criados antes da chave por
+  // transação. Não usar chargeId isoladamente em novos pagamentos, pois uma
+  // mesma cobrança pode conter mais de uma parcela/transação.
+  return !text(payment?.transactionRef) && !text(payment?.externalEventId) &&
+    !!chargeId && text(payment?.externalChargeId) === chargeId;
 }
 function stonePaymentMethodLabel(value: unknown): string {
   const normalized = text(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s-]+/g, '_');
@@ -93,6 +98,7 @@ function stonePayment(attempt: StoneAttempt, event: StoneEvent, requestId: strin
     timestamp: text(event.paidAt) || text(event?.createdAt) || new Date().toISOString(), requestId,
     provider: 'STONE_CONNECT', externalChargeId: text(event?.chargeId) || undefined,
     externalOrderId: text(event?.orderId) || text(attempt?.externalOrderId) || undefined,
+    externalEventId: text(event?.externalEventId) || undefined,
     terminalSerial: text(event?.metadata?.terminalSerialNumber ?? raw.terminalSerial) || undefined,
     terminalName: text(raw.terminalName) || undefined,
     waiterId: text(raw.waiterId) || undefined,
