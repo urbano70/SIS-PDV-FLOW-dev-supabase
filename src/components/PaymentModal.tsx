@@ -41,6 +41,7 @@ interface PaymentState {
 export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default', stoneConnectEnabled = false, canMutate = () => false, canMutateMessage }: PaymentModalProps) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
+  const stoneBeforeCloseRef = useRef<(() => Promise<boolean>) | null>(null);
 
   const confirmPopupRef = useRef<HTMLDivElement>(null);
   const dinheiroCardRef = useRef<HTMLDivElement>(null);
@@ -61,6 +62,11 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
   const requestClose = () => {
     if (isSubmittingRef.current) return;
+    const closeStone = stoneBeforeCloseRef.current;
+    if (closeStone) {
+      void closeStone().then(canClose => { if (canClose) onCloseRef.current(); });
+      return;
+    }
     onCloseRef.current();
   };
 
@@ -1497,6 +1503,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       stoneConnectEnabled={stoneConnectEnabled}
                       canMutate={canMutate}
                       canMutateMessage={canMutateMessage}
+                      onBeforeClose={handler => { stoneBeforeCloseRef.current = handler; }}
                     />
                   )}
                 </div>
