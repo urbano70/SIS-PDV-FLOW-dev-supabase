@@ -961,34 +961,9 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
             {step === 'selection' ? (
               <div className="flex flex-col flex-1 min-h-0 space-y-4">
                 <div className="flex justify-between items-end shrink-0">
-                  <div className="flex flex-col">
-                    <h3 className="text-xl font-bold leading-tight">
-                      {isSplitPayment ? 'Pagamento Parcial Ativo' : 'Selecione os itens'}
-                    </h3>
-                    <div className="flex items-center space-x-3 mt-1">
-                      <button 
-                        onClick={() => setIsSplitModalOpen(true)}
-                        className="text-[10px] font-bold uppercase tracking-widest text-blue-600 flex items-center hover:underline"
-                      >
-                        <Wallet size={12} className="mr-1" /> PAGAMENTO PARCIAL
-                      </button>
-                      {isSplitPayment && (
-                        <button
-                          onClick={() => {
-                            setIsSplitPayment(false);
-                            setSplitAmount(0);
-                            // Restore all active items so button stays enabled
-                            const allSelected: Record<string, number> = {};
-                            activeItems.forEach(i => { allSelected[i.id] = i.quantity || 1; });
-                            setSelectedItems(allSelected);
-                          }}
-                          className="text-[10px] font-bold uppercase tracking-widest text-red-600 flex items-center hover:underline"
-                        >
-                          <X size={12} className="mr-1" /> Cancelar Pagamento Parcial
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <h3 className="text-xl font-bold leading-tight">
+                    {isSplitPayment ? 'Pagamento Parcial Ativo' : 'Selecione os itens'}
+                  </h3>
                   {!isSplitPayment && existingPartialPaid <= 0 && (
                     <button 
                       onClick={toggleAll}
@@ -1216,14 +1191,37 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       </button>
                     ) : null}
                   </div>
-                  <button
-                    ref={pagarAgoraBtnRef}
-                    disabled={!isSplitPayment && Object.keys(selectedItems).length === 0}
-                    onClick={() => setStep('methods')}
-                    className="bg-[#141414] text-[#E4E3E0] px-8 py-3 rounded-2xl font-bold text-base shadow-lg disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 transition-all"
-                  >
-                    Pagar Agora
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {isSplitPayment ? (
+                      <button
+                        onClick={() => {
+                          setIsSplitPayment(false);
+                          setSplitAmount(0);
+                          const allSelected: Record<string, number> = {};
+                          activeItems.forEach(i => { allSelected[i.id] = i.quantity || 1; });
+                          setSelectedItems(allSelected);
+                        }}
+                        className="border-2 border-red-400 text-red-600 px-5 py-3 rounded-2xl font-bold text-sm active:scale-95 transition-all"
+                      >
+                        Cancelar
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setIsSplitModalOpen(true)}
+                        className="border-2 border-[#141414] text-[#141414] px-5 py-3 rounded-2xl font-bold text-base active:scale-95 transition-all"
+                      >
+                        Parcial
+                      </button>
+                    )}
+                    <button
+                      ref={pagarAgoraBtnRef}
+                      disabled={!isSplitPayment && Object.keys(selectedItems).length === 0}
+                      onClick={() => setStep('methods')}
+                      className="bg-[#141414] text-[#E4E3E0] px-8 py-3 rounded-2xl font-bold text-base shadow-lg disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 transition-all"
+                    >
+                      Pagar Agora
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
