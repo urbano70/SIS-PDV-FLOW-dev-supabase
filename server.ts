@@ -8760,6 +8760,7 @@ Enviado via FechaConta · fechaconta.app
         // worker compatível enquanto a migration ainda não foi aplicada.
         try {
           await stoneStore!.recoverFailedAccountMismatch?.();
+          await stoneStore!.recoverInactiveOrderFailures?.();
           await stoneStore!.requeueLinkedWebhooks?.();
         } catch (error) {
           console.warn('[stone] STONE_WEBHOOK_RECONCILIATION_UNAVAILABLE', errorText(error));
