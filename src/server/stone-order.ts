@@ -44,6 +44,9 @@ function ensureEnabled(st: any): void {
 }
 function ensureActive(order: any): void {
   if (closed.has(text(order?.status).toLowerCase())) {
+    const pendingStone = text(order?.paymentStatus).toUpperCase() === 'STONE_PENDING'
+      && text(order?.paymentProvider).toUpperCase() === 'STONE_CONNECT';
+    if (pendingStone) return;
     throw new StoneOrderError('STONE_ORDER_INACTIVE', 'Pedido não está ativo para pagamento Stone.', 409, { status: order?.status });
   }
 }
