@@ -426,6 +426,9 @@ function WaiterRouteInnerConnected({ tenantId }: { tenantId?: string }) {
   useEffect(() => {
     const applyLoginAck = (ack: any = {}) => {
       setIsAutoLogging(false);
+      if (typeof ack?.stoneWebSessionToken === 'string' && ack.stoneWebSessionToken.trim()) {
+        try { localStorage.setItem('stone_web_session_token', ack.stoneWebSessionToken.trim()); } catch {}
+      }
       if (ack?.status === 'approved' || (ack?.ok === true && !ack?.status)) {
         setSocketAuthRole('waiter');
         setIsApproved(true);
