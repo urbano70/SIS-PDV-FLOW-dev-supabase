@@ -24,6 +24,7 @@ export interface StonePaymentPanelProps {
   stoneConnectEnabled: boolean;
   canMutate: () => boolean;
   canMutateMessage?: string;
+  onBeforeClose?: (handler: (() => Promise<boolean>) | null) => void;
 }
 
 const POLL_INTERVAL_MS = 5_000;
@@ -125,7 +126,7 @@ function statusPresentation(request: StonePosPublicRequest): { label: string; de
   return { label: 'AWAITING_PAYMENT · Aguardando pagamento', detail: 'Selecione a comanda na máquina, ou conclua crédito/débito direto em 1 parcela.', className: 'border-blue-300 bg-blue-50 text-blue-800' };
 }
 
-export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.' }: StonePaymentPanelProps) {
+export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose }: StonePaymentPanelProps) {
   const scopeKey = `${tenantId || 'unknown'}:${String(orderId)}`;
   const [options, setOptions] = useState<StonePosOptions | null>(null);
   const [request, setRequest] = useState<StonePosPublicRequest | null>(null);
@@ -142,6 +143,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const [panelError, setPanelError] = useState<PanelError>(null);
   const [transportUncertain, setTransportUncertain] = useState(false);
   const [pollingExpired, setPollingExpired] = useState(false);
+  const [selectedTerminalId, setSelectedTerminalId] = useState('');
   const pollDeadlineRef = useRef(0);
   const pollInFlightRef = useRef(false);
 
@@ -164,6 +166,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     setPanelError(null);
     setTransportUncertain(false);
     setPollingExpired(false);
+    setSelectedTerminalId('');
   }, [scopeKey]);
 
   // Effects run after render. Until the scope reset effect commits, hide the
@@ -199,6 +202,25 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     }
   }, [applyRequest, orderId, scopeKey]);
 
+  useEffect(() => {
+    if (!onBeforeClose) return;
+    const closeHandler = async () => {
+      const current = requestRef.current;
+      if (!current || isStonePaymentSettled(current.paymentStatus) || current.state === 'CANCELED') return true;
+      if (!isStoneRequestActive(current) || !current.externalOrderId || !canMutateRef.current()) return false;
+      try {
+        const canceled = await cancelStonePosOrder(orderId);
+        applyRequest(canceled);
+        return true;
+      } catch (error) {
+        setPanelError({ code: errorCode(error), message: userMessage(error) });
+        return false;
+      }
+    };
+    onBeforeClose(closeHandler);
+    return () => onBeforeClose(null);
+  }, [applyRequest, onBeforeClose, orderId]);
+
   // Opening the panel always performs both read-only recovery calls. It never
   // replays a previous POST, including after a remount.
   useEffect(() => {
@@ -211,7 +233,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     setPollingExpired(false);
     pollDeadlineRef.current = Date.now() + POLL_MAX_MS;
 
-    Promise.allSettled([getStoneOptions(), getStoneOrder(orderId)]).then(([optionsResult, requestResult]) => {
+    Promise.allSettled([getStoneOptions(orderId), getStoneOrder(orderId)]).then(([optionsResult, requestResult]) => {
       if (disposed) return;
       if (optionsResult.status === 'fulfilled' && requestScopeRef.current === requestScope) {
         setOptions(optionsResult.value);
@@ -259,7 +281,12 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const paymentRefunded = paymentStatus === 'REFUNDED';
   const blockedByUnknown = transportUncertain || visibleRequest?.state === 'UNKNOWN';
   const blockedByRequest = activeRequest || requestSettled || blockedByUnknown;
-  const submitDisabled = isLoading || isSubmitting || !optionReady || !canMutateRef.current() || blockedByRequest;
+  const terminalReady = optionReady || (!!visibleOptions?.terminalSelectionRequired && !!selectedTerminalId);
+  const selectedTerminal = visibleOptions?.terminalChoices?.find(terminal => terminal.id === selectedTerminalId);
+  const statusTerminalName = visibleOptions?.terminalName || selectedTerminal?.name || visibleOptions?.terminalSerial || 'Stone';
+  const statusWaiterName = visibleOptions?.terminalWaiterName || selectedTerminal?.waiterName;
+  const statusPayer = visibleOptions?.payerLabel || statusWaiterName || 'Operador';
+  const submitDisabled = isLoading || isSubmitting || !terminalReady || !canMutateRef.current() || blockedByRequest;
   const presented = visibleRequest ? statusPresentation(visibleRequest) : null;
 
   const handleSubmit = async (retryCanceled = false) => {
@@ -271,7 +298,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
       forgetStoneRequestId(tenantId, orderId);
       applyRequest(null);
     }
-    if (isSubmittingRef.current || isSubmitting || !visibleOptions || !optionReady || !canMutateRef.current()) {
+    if (isSubmittingRef.current || isSubmitting || !visibleOptions || !terminalReady || !canMutateRef.current()) {
       if (!canMutateRef.current()) setPanelError({ code: 'STONE_NOT_READY', message: canMutateMessage });
       return;
     }
@@ -297,6 +324,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
       const created = await createStonePosOrder(orderId, {
         requestId,
         ...(visibleOptions.mode === 'direct' ? { paymentMethod: directMethod } : {}),
+        ...(selectedTerminalId ? { terminalId: selectedTerminalId } : {}),
       }, { signal: controller.signal });
       if (requestScopeRef.current !== requestScope) return;
       applyRequest(created);
@@ -366,6 +394,20 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
       </p>
 
       {isLoading && <p className="mt-2 text-[10px] font-bold text-stone-500">Consultando opções e último pedido Stone…</p>}
+      {!isLoading && visibleOptions?.terminalSelectionRequired && (
+        <label className="mt-2 block rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-2 text-[9px] font-bold text-blue-900">
+          Escolha a maquininha para este pagamento
+          <select value={selectedTerminalId} onChange={event => setSelectedTerminalId(event.target.value)} className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-2 py-2 text-[10px] font-bold text-stone-800">
+            <option value="">Selecione um terminal</option>
+            {(visibleOptions.terminalChoices || []).map(terminal => <option key={terminal.id} value={terminal.id}>{terminal.name} · {terminal.serial}{terminal.waiterName ? ` · ${terminal.waiterName}` : ''}</option>)}
+          </select>
+        </label>
+      )}
+      {activeRequest && !requestSettled && (
+        <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] font-bold leading-snug text-amber-900">
+          Realizando pagamento · {statusPayer}<br />Maquininha: {statusTerminalName}{statusWaiterName && statusWaiterName !== statusPayer ? ` · Garçom vinculado: ${statusWaiterName}` : ''}
+        </div>
+      )}
       {panelError && (
         <div className="mt-2 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-[9px] font-semibold leading-snug text-red-800">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
@@ -373,7 +415,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
         </div>
       )}
 
-      {!isLoading && visibleOptions && !optionReady && (
+      {!isLoading && visibleOptions && !optionReady && !visibleOptions.terminalSelectionRequired && (
         <div className="mt-2 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-[9px] leading-snug text-stone-600">
           <p className="font-bold text-stone-800">Stone indisponível para cobrança</p>
           {visibleOptions.missing.length > 0 ? (
@@ -384,7 +426,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
         </div>
       )}
 
-      {optionReady && (
+      {terminalReady && (
         <>
           {visibleOptions?.mode === 'listed' ? (
             <p className="mt-2 rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-2 text-[9px] leading-snug text-blue-900">

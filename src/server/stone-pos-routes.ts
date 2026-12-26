@@ -5,8 +5,8 @@ import type { StonePosRequest } from './stone-pos-store.ts';
 export interface StonePosRoutesDeps {
   authorize(req: Request, res: Response): Promise<{ tenantId: string; userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' } | null>;
   service: StonePosService | null;
-  options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; missing: string[] }>;
-  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit' }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
+  options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }, orderId?: string): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; terminalSelectionRequired?: boolean; terminalChoices?: Array<{ id: string; name: string; serial: string; waiterName?: string }>; missing: string[] }>;
+  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit'; terminalId?: string }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
   /** Atualiza o bloqueio visual e de lançamento da mesa após uma mudança durável. */
   onRequestStateChanged?(tenantId: string, request: StonePosRequest): Promise<void> | void;
 }
@@ -27,7 +27,8 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
   app.get('/api/payments/stone/options', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
-    try { return res.json(await deps.options(auth.tenantId, auth)); } catch (error) { return fail(res, error); }
+    const orderId = typeof req.query.orderId === 'string' ? req.query.orderId.trim() : undefined;
+    try { return res.json(await deps.options(auth.tenantId, auth, orderId)); } catch (error) { return fail(res, error); }
   });
   app.get('/api/payments/stone/orders', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
@@ -54,12 +55,12 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod'].includes(key)) ||
+        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod', 'terminalId'].includes(key)) ||
         !reference(body.orderId) || !reference(body.requestId) ||
         (body.paymentMethod !== undefined && !['credit', 'debit'].includes(body.paymentMethod))) {
       return res.status(400).json({ error: 'STONE_POS_INPUT_INVALID' });
     }
-    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit' };
+    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit', terminalId: typeof body.terminalId === 'string' ? body.terminalId.trim() : undefined };
     try {
       // Successful/ambiguous retries remain readable even if the webhook has since closed the sale.
       const previous = await deps.service.store.getByRequestId(auth.tenantId, input.requestId);

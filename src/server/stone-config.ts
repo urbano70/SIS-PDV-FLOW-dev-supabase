@@ -22,6 +22,7 @@ export interface StonePosConfig {
 export interface StonePosOperator {
   userId?: string;
   role?: 'waiter' | 'delivery' | 'cashier' | 'admin';
+  terminalId?: string;
 }
 
 const validSerial = (value: unknown): value is string =>
@@ -78,8 +79,9 @@ export function resolveStonePosConfig(
   const assigned = selectedAssignment && terminals.find((terminal) => terminal.id === selectedAssignment.terminalId);
   const waiterTerminal = operator.userId ? terminals.find((terminal) => terminal.waiterId === operator.userId) : undefined;
   const roleDefault = operator.role && operator.role !== 'admin' ? terminals.find((terminal) => terminal.role === operator.role) : undefined;
+  const explicitTerminal = operator.terminalId ? terminals.find((terminal) => terminal.id === operator.terminalId) : undefined;
   const legacySerial = typeof config.stoneTerminalSerial === 'string' ? config.stoneTerminalSerial.trim() : '';
-  const selected = assigned || waiterTerminal || roleDefault;
+  const selected = explicitTerminal || assigned || waiterTerminal || roleDefault;
   // Com múltiplos terminais cadastrados, ausência de associação deve bloquear
   // a cobrança em vez de encaminhá-la silenciosamente para o terminal antigo.
   const terminalSerial = selected?.serial || (terminals.length === 0 && validSerial(legacySerial) ? legacySerial : '');

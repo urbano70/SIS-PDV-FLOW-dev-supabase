@@ -9,6 +9,12 @@ export interface StonePosOptions {
   configured: boolean;
   mode: StoneOrderMode;
   terminalConfigured: boolean;
+  terminalSelectionRequired?: boolean;
+  terminalChoices?: Array<{ id: string; name: string; serial: string; waiterName?: string }>;
+  payerLabel?: string;
+  terminalName?: string;
+  terminalSerial?: string;
+  terminalWaiterName?: string;
   missing: string[];
 }
 
@@ -31,6 +37,7 @@ export interface StonePosClientOptions {
 export interface CreateStonePosOrderInput {
   requestId: string;
   paymentMethod?: StonePaymentMethod;
+  terminalId?: string;
 }
 
 export class StonePosHttpError extends Error {
@@ -103,6 +110,12 @@ function normalizeOptions(payload: unknown): StonePosOptions {
     configured: value.configured,
     mode: value.mode,
     terminalConfigured: value.terminalConfigured,
+    terminalSelectionRequired: value.terminalSelectionRequired === true,
+    terminalChoices: Array.isArray(value.terminalChoices) ? value.terminalChoices.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string' && typeof item.serial === 'string') : [],
+    payerLabel: typeof value.payerLabel === 'string' ? value.payerLabel : undefined,
+    terminalName: typeof value.terminalName === 'string' ? value.terminalName : undefined,
+    terminalSerial: typeof value.terminalSerial === 'string' ? value.terminalSerial : undefined,
+    terminalWaiterName: typeof value.terminalWaiterName === 'string' ? value.terminalWaiterName : undefined,
     missing: value.missing,
   };
 }
@@ -137,11 +150,13 @@ function getFetcher(options?: StonePosClientOptions): typeof adminFetch {
 }
 
 /** Reads the server-derived Stone capability; no credentials are returned. */
-export async function getStoneOptions(options?: StonePosClientOptions): Promise<StonePosOptions> {
+export async function getStoneOptions(orderId?: string | number, options?: StonePosClientOptions): Promise<StonePosOptions> {
   const fetcher = getFetcher(options);
+  const normalizedOrderId = orderId === undefined ? '' : String(orderId).trim();
+  const endpoint = normalizedOrderId ? `${OPTIONS_ENDPOINT}?orderId=${encodeURIComponent(normalizedOrderId)}` : OPTIONS_ENDPOINT;
   let response: Response;
   try {
-    response = await fetcher(OPTIONS_ENDPOINT, { method: 'GET', signal: options?.signal });
+    response = await fetcher(endpoint, { method: 'GET', signal: options?.signal });
   } catch (error) {
     throw requestErrorFromTransport(error);
   }
@@ -188,6 +203,7 @@ export async function createStonePosOrder(
 
   const body: Record<string, string> = { orderId: normalizedOrderId, requestId };
   if (input.paymentMethod) body.paymentMethod = input.paymentMethod;
+  if (input.terminalId?.trim()) body.terminalId = input.terminalId.trim();
 
   const fetcher = getFetcher(options);
   let response: Response;

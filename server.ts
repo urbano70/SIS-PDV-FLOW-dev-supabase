@@ -4706,7 +4706,7 @@ Enviado via FechaConta · fechaconta.app
   registerStonePosRoutes(app, {
     authorize: (req, res) => requireAdminHttp(req, res, [], false),
     service: stonePosService,
-    options: async (tenantId, operator) => withTenantCommand(tenantId, async () => {
+    options: async (tenantId, operator, orderId) => withTenantCommand(tenantId, async () => {
       await loadTenantIfNeeded(tenantId);
       const st = getState(tenantId);
       // A chamada legada resolveStonePosConfig(tenantId, st.pizzariaConfig)
@@ -4714,10 +4714,34 @@ Enviado via FechaConta · fechaconta.app
       const config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
       const enabled = st.pizzariaConfig?.stoneConnectEnabled === true;
       const missing = enabled ? config.missing : ['STONE_CONNECT_DISABLED', ...config.missing];
+      const terminalChoices = Array.isArray(st.pizzariaConfig?.stoneTerminals)
+        ? st.pizzariaConfig.stoneTerminals
+          .filter((terminal: any) => terminal && terminal.active !== false && typeof terminal.id === 'string' && typeof terminal.name === 'string' && typeof terminal.serial === 'string')
+          .map((terminal: any) => ({
+            id: String(terminal.id).trim(), name: String(terminal.name).trim(), serial: String(terminal.serial).trim(),
+            waiterName: Array.isArray(st.waiters)
+              ? String(st.waiters.find((waiter: any) => String(waiter?.id || '') === String(terminal.waiterId || ''))?.name || '').trim() || undefined
+              : undefined,
+          }))
+          .filter((terminal: any) => terminal.id && terminal.name && terminal.serial)
+        : [];
+      const nonTerminalMissing = missing.filter(code => code !== 'STONE_TERMINAL_ASSIGNMENT' && code !== 'STONE_TERMINAL_SERIAL');
+      const terminalSelectionRequired = operator?.role === 'admin' &&
+        missing.includes('STONE_TERMINAL_ASSIGNMENT') && terminalChoices.length > 0 && nonTerminalMissing.length === 0;
+      const payerWaiter = operator?.userId && Array.isArray(st.waiters)
+        ? st.waiters.find((waiter: any) => String(waiter?.id || '') === String(operator.userId))
+        : null;
       return {
         enabled,
-        configured: missing.length === 0, mode: config.mode,
+        configured: missing.length === 0 || terminalSelectionRequired, mode: config.mode,
         terminalConfigured: !missing.some(code => code === 'STONE_TERMINAL_SERIAL' || code === 'STONE_TERMINAL_ASSIGNMENT'), missing,
+        terminalSelectionRequired, terminalChoices: terminalSelectionRequired ? terminalChoices : undefined,
+        payerLabel: operator?.role === 'admin' ? 'Caixa' : String(payerWaiter?.name || '').trim() || undefined,
+        terminalName: config.terminalName || undefined,
+        terminalSerial: config.terminalSerial || undefined,
+        terminalWaiterName: config.terminalWaiterId
+          ? String(st.waiters?.find((waiter: any) => String(waiter?.id || '') === config.terminalWaiterId)?.name || '').trim() || undefined
+          : undefined,
       };
     }),
     prepare: async (tenantId, input, operator) => withTenantCommand(tenantId, async () => {
@@ -4728,8 +4752,13 @@ Enviado via FechaConta · fechaconta.app
       if (!hasLogicalOpenCashRegisters(st.isCashRegisterOpen, st.openCashRegisters)) throw new StonePosError('STONE_CASH_REGISTER_CLOSED');
       const order = st.orders.find(row => String(row.id) === input.orderId);
       if (!order) throw new StonePosError('STONE_ORDER_UNAVAILABLE', 404);
-      let config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
-      if (config.missing.includes('STONE_TERMINAL_ASSIGNMENT') && order.waiterId) {
+      let config = resolveStonePosConfig(tenantId, st.pizzariaConfig, {
+        ...operator,
+        terminalId: input.terminalId,
+      });
+      // O pagador autenticado tem prioridade. O garçom do pedido só é usado
+      // como compatibilidade para chamadas legadas sem identidade do operador.
+      if (config.missing.includes('STONE_TERMINAL_ASSIGNMENT') && !operator?.userId && operator?.role !== 'admin' && order.waiterId) {
         config = resolveStonePosConfig(tenantId, st.pizzariaConfig, {
           userId: String(order.waiterId), role: 'waiter',
         });
