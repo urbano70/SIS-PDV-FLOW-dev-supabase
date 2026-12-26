@@ -74,6 +74,7 @@ import { registerStonePosRoutes } from "./src/server/stone-pos-routes.ts";
 import { StoneTerminalStore } from "./src/server/stone-terminal-store.ts";
 import { registerStoneTerminalRoutes, type StoneTerminalCommandPort } from "./src/server/stone-terminal-routes.ts";
 import { SupabaseStoneTerminalDelivery } from "./src/server/stone-terminal-delivery.ts";
+import { isStonePaymentInProgress } from "./src/server/stone-terminal-domain.ts";
 // DotCompany removida — integração direta SEFAZ-MT via src/lib/fiscal/
 import {
   carregarCertificado, getCertificado, validarCNPJ,
@@ -2627,6 +2628,9 @@ async function startServer() {
       if (table && (table.status === "occupied" || table.status === "bill_requested") && table.currentOrder) {
         const existingOrder = _st().orders.find(o => table.currentOrder && o.id && String(o.id) === String(table.currentOrder) && o.status !== 'finalizada' && o.status !== 'aguardando_baixa');
         if (existingOrder) {
+          if (isStonePaymentInProgress(existingOrder)) {
+            return fail('STONE_PAYMENT_IN_PROGRESS', 'Pagamento desta mesa está em andamento na Stone. Aguarde a finalização ou o cancelamento antes de lançar novos itens.', { status: existingOrder.status });
+          }
           const existingIds = new Set((existingOrder.items || []).map((item: any) => String(item.id)));
           const newItems = itemsWithWaiter.filter((item: any) => {
             const id = String(item.id);
@@ -3256,6 +3260,7 @@ async function startServer() {
       }
       if (order.status === "aguardando_baixa") return fail('ORDER_AWAITING_BAIXA', 'Pedido aguardando baixa no caixa. Não é possível adicionar itens.', { status: order.status });
       if (order.status === "finalizada" || order.status === "paid") return fail('ORDER_FINALIZED', 'Pedido finalizado não aceita novos itens.', { status: order.status });
+      if (isStonePaymentInProgress(order)) return fail('STONE_PAYMENT_IN_PROGRESS', 'Pagamento desta mesa está em andamento na Stone. Aguarde a finalização ou o cancelamento antes de lançar novos itens.', { status: order.status });
 
       const requestedItemId = item.id === undefined || item.id === null ? '' : String(item.id);
       if (requestedItemId && (order.items || []).some((candidate: any) => String(candidate.id) === requestedItemId)) {
@@ -4656,6 +4661,22 @@ Enviado via FechaConta · fechaconta.app
   });
   const formatStoneDisplayAmount = (amountCents: number): string =>
     (Math.max(0, amountCents) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const resolveStoneTerminalContext = (st: any, terminalSerial: unknown) => {
+    const serial = String(terminalSerial || '').trim();
+    const terminal = (Array.isArray(st?.pizzariaConfig?.stoneTerminals) ? st.pizzariaConfig.stoneTerminals : [])
+      .find((candidate: any) => String(candidate?.serial || '').trim() === serial);
+    const waiterId = String(terminal?.waiterId || '').trim();
+    const waiter = waiterId && Array.isArray(st?.waiters)
+      ? st.waiters.find((candidate: any) => String(candidate?.id || '') === waiterId)
+      : null;
+    return {
+      terminalId: String(terminal?.id || '').trim() || null,
+      terminalName: String(terminal?.name || '').trim() || null,
+      terminalSerial: serial || null,
+      waiterId: waiterId || null,
+      waiterName: String(waiter?.name || '').trim() || null,
+    };
+  };
   const buildStoneDisplayName = async (tenantId: string, order: any, amountCents: number): Promise<string> => {
     const amount = formatStoneDisplayAmount(amountCents);
     const entityId = String(order.tableId ?? '').trim();
@@ -4705,18 +4726,58 @@ Enviado via FechaConta · fechaconta.app
       const st = getState(tenantId);
       if (st.pizzariaConfig?.stoneConnectEnabled !== true) throw new StonePosError('STONE_DISABLED');
       if (!hasLogicalOpenCashRegisters(st.isCashRegisterOpen, st.openCashRegisters)) throw new StonePosError('STONE_CASH_REGISTER_CLOSED');
-      const config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
-      if (config.missing.length) throw new StonePosError('STONE_POS_CONFIGURATION_INCOMPLETE', 503);
       const order = st.orders.find(row => String(row.id) === input.orderId);
       if (!order) throw new StonePosError('STONE_ORDER_UNAVAILABLE', 404);
+      let config = resolveStonePosConfig(tenantId, st.pizzariaConfig, operator);
+      if (config.missing.includes('STONE_TERMINAL_ASSIGNMENT') && order.waiterId) {
+        config = resolveStonePosConfig(tenantId, st.pizzariaConfig, {
+          userId: String(order.waiterId), role: 'waiter',
+        });
+      }
+      if (config.missing.length) throw new StonePosError('STONE_POS_CONFIGURATION_INCOMPLETE', 503);
       const amountCents = getStoneOrderBalanceCents(order);
+      const waiter = config.terminalWaiterId
+        ? st.waiters.find((candidate: any) => String(candidate?.id || '') === config.terminalWaiterId)
+        : null;
       return {
         tenantId, orderId: String(order.id), requestId: input.requestId, accountId: config.accountId,
         amountCents, terminalSerial: config.terminalSerial, mode: config.mode,
         paymentMethod: input.paymentMethod, serviceRefererName: config.serviceRefererName,
+        terminalId: config.terminalId, terminalName: config.terminalName,
+        waiterId: config.terminalWaiterId || undefined, waiterName: String(waiter?.name || '').trim() || undefined,
         displayName: await buildStoneDisplayName(tenantId, order, amountCents),
         customerName: String(st.pizzariaConfig?.establishmentName || 'Cliente presencial').slice(0, 64),
       };
+    }),
+    onRequestStateChanged: async (tenantId, request) => withTenantCommand(tenantId, async () => {
+      await loadTenantIfNeeded(tenantId);
+      const st = getState(tenantId);
+      const order = st.orders.find(row => String(row.id) === String(request.orderId));
+      if (!order) return;
+      const state = String(request.state || '').toUpperCase();
+      const paymentStatus = String(request.paymentStatus || '').toUpperCase();
+      const terminal = resolveStoneTerminalContext(st, request.terminalSerial);
+      const active = ['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(state) && !['PAID', 'REFUNDED'].includes(paymentStatus);
+      const nextPaymentStatus = active ? 'STONE_PENDING' : paymentStatus === 'PAID' ? 'PAID' : null;
+      if (order.paymentStatus === nextPaymentStatus) return;
+      const stagedOrder = JSON.parse(JSON.stringify(order));
+      stagedOrder.paymentStatus = nextPaymentStatus;
+      await commitCriticalOrderState({ tenantId, order: stagedOrder });
+      replaceStagedOrderState(st, { order: stagedOrder });
+      const room = `tenant:${tenantId}`;
+      io.to(room).emit('update_orders', st.orders);
+      io.to(room).emit('update_tables', st.tables);
+      io.to(room).emit('update_comandas', st.comandas);
+      io.to(room).emit('stone_payment_updated', {
+        orderId: String(request.orderId),
+        status: active ? 'IN_PROGRESS' : state === 'CANCELED' ? 'CANCELED' : paymentStatus || state,
+        paymentFinalized: paymentStatus === 'PAID',
+        terminalId: terminal.terminalId,
+        terminalName: terminal.terminalName,
+        terminalSerial: terminal.terminalSerial,
+        waiterId: terminal.waiterId,
+        waiterName: terminal.waiterName,
+      });
     }),
   });
 
@@ -8561,7 +8622,18 @@ Enviado via FechaConta · fechaconta.app
         await loadTenantIfNeeded(tenantId);
         if (!stoneAccountBelongsToTenant(event.accountId, tenantId)) throw new Error('STONE_ACCOUNT_NOT_BOUND_TO_TENANT');
         const st = getState(tenantId);
-        const staged = event.kind === 'paid' ? stageStonePaid(st, attempt, event) : stageStoneRefunded(st, attempt, event);
+        const terminal = resolveStoneTerminalContext(st, event.metadata?.terminalSerialNumber || attempt.metadata?.terminalSerial);
+        const enrichedEvent = {
+          ...event,
+          metadata: {
+            ...(event.metadata || {}),
+            terminalSerialNumber: terminal.terminalSerial || undefined,
+            terminalName: terminal.terminalName || undefined,
+            waiterId: terminal.waiterId || undefined,
+            waiterName: terminal.waiterName || undefined,
+          },
+        };
+        const staged = event.kind === 'paid' ? stageStonePaid(st, attempt, enrichedEvent) : stageStoneRefunded(st, attempt, enrichedEvent);
         if (event.kind === 'paid' && staged.fullyPaid && db && !staged.order.tableId) {
           const { data: delivery } = await db.from('delivery_orders')
             .select('id, order_id, customer_name')
@@ -8579,7 +8651,13 @@ Enviado via FechaConta · fechaconta.app
         io.to('tenant:' + tenantId).emit('update_orders', st.orders);
         io.to('tenant:' + tenantId).emit('update_tables', st.tables);
         io.to('tenant:' + tenantId).emit('update_comandas', st.comandas);
-        io.to('tenant:' + tenantId).emit('stone_payment_updated', { orderId: attempt.orderId, paymentId: attempt.id, status: event.kind === 'paid' ? 'PAID' : 'REFUNDED', paymentFinalized: staged.fullyPaid, paymentProvider: 'STONE_CONNECT', fiscalDecision: staged.order.fiscalDecision || null });
+        io.to('tenant:' + tenantId).emit('stone_payment_updated', {
+          orderId: attempt.orderId, paymentId: attempt.id,
+          status: event.kind === 'paid' ? 'PAID' : 'REFUNDED', paymentFinalized: staged.fullyPaid,
+          paymentProvider: 'STONE_CONNECT', fiscalDecision: staged.order.fiscalDecision || null,
+          terminalId: terminal.terminalId, terminalName: terminal.terminalName,
+          terminalSerial: terminal.terminalSerial, waiterId: terminal.waiterId, waiterName: terminal.waiterName,
+        });
         if (staged.fullyPaid) {
           staged.tables.forEach(table => invalidateClientSession(tenantId, table.id, false));
           staged.comandas.forEach(comanda => invalidateClientSession(tenantId, comanda.id, true));

@@ -50,6 +50,8 @@ export interface StoneTerminalConfig {
   name: string;
   serial: string;
   role: StoneTerminalRole;
+  /** Garçom responsável por este terminal, quando houver. */
+  waiterId?: string;
   active?: boolean;
 }
 

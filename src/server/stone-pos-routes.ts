@@ -1,11 +1,14 @@
 import type { Express, Request, Response } from 'express';
 import { StonePosError, StonePosService, publicStonePosRequest, type StonePosPrepared } from './stone-pos.ts';
+import type { StonePosRequest } from './stone-pos-store.ts';
 
 export interface StonePosRoutesDeps {
   authorize(req: Request, res: Response): Promise<{ tenantId: string; userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' } | null>;
   service: StonePosService | null;
   options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; missing: string[] }>;
   prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit' }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
+  /** Atualiza o bloqueio visual e de lançamento da mesa após uma mudança durável. */
+  onRequestStateChanged?(tenantId: string, request: StonePosRequest): Promise<void> | void;
 }
 const reference = (value: unknown): value is string => typeof value === 'string' && value.length <= 128 && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value);
 const errorCode = (error: any): string => {
@@ -42,6 +45,7 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     if (!reference(req.params.orderId)) return res.status(400).json({ error: 'STONE_REFERENCE_INVALID' });
     try {
       const request = await deps.service.store.getLatest(auth.tenantId, req.params.orderId);
+      if (request) await deps.onRequestStateChanged?.(auth.tenantId, request);
       return res.json(request ? publicStonePosRequest(request) : { request: null });
     } catch (error) { return fail(res, error); }
   });
@@ -63,10 +67,12 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
         if (previous.orderId !== input.orderId || previous.paymentMethod !== input.paymentMethod) {
           return res.status(409).json({ error: 'STONE_POS_REQUEST_CONFLICT' });
         }
+        await deps.onRequestStateChanged?.(auth.tenantId, previous);
         return res.json(publicStonePosRequest(previous));
       }
       const prepared = await deps.prepare(auth.tenantId, input, auth);
       const result = await deps.service.send(prepared);
+      await deps.onRequestStateChanged?.(auth.tenantId, result.request);
       const publicRequest = publicStonePosRequest(result.request);
       return res.status(publicRequest.state === 'UNKNOWN' ? 202 : result.created ? 201 : 200).json(publicRequest);
     } catch (error) { return fail(res, error); }
@@ -77,6 +83,7 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     if (!reference(req.params.orderId)) return res.status(400).json({ error: 'STONE_REFERENCE_INVALID' });
     try {
       const request = await deps.service.cancel(auth.tenantId, req.params.orderId.trim());
+      await deps.onRequestStateChanged?.(auth.tenantId, request);
       return res.json(publicStonePosRequest(request));
     } catch (error) { return fail(res, error); }
   });

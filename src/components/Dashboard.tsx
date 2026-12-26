@@ -659,6 +659,7 @@ const OrderDetails = ({
   const waiter = waiters.find((w: any) => String(w.id) === String(activeOrder?.waiterId));
   const hasItems = activeOrder && activeOrder.items && activeOrder.items.filter((i: any) => !i.removed).length > 0;
   const allItemsRemoved = activeOrder && activeOrder.items && activeOrder.items.length > 0 && activeOrder.items.every((i: any) => i.removed || i.paid) && activeOrder.status !== 'finalizada';
+  const stonePaymentInProgress = String(activeOrder?.paymentStatus || '').toUpperCase() === 'STONE_PENDING';
 
   const emitPrint = (payload: { ip?: string; port?: number; localName?: string; data: number[] }) => {
     const target = (printerConfig as any).targetPrintCaixa;
@@ -730,10 +731,15 @@ const OrderDetails = ({
                     toast.error('O caixa está fechado. Abra o caixa para adicionar itens.');
                     return;
                   }
+                  if (stonePaymentInProgress) {
+                    toast.error('Pagamento desta mesa está em andamento na Stone. Aguarde a finalização ou o cancelamento.');
+                    return;
+                  }
                   setIsAddItemModalOpen(true);
                 }}
-                className="group flex items-center gap-1 rounded-md text-[#141414] transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414]/30 focus-visible:ring-offset-1"
-                title="Adicionar Pedido (ADM) — F2"
+                disabled={stonePaymentInProgress}
+                className={`group flex items-center gap-1 rounded-md text-[#141414] transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[#141414]/30 focus-visible:ring-offset-1 ${stonePaymentInProgress ? 'cursor-not-allowed opacity-25' : ''}`}
+                title={stonePaymentInProgress ? 'Pagamento em andamento na Stone' : 'Adicionar Pedido (ADM) — F2'}
               >
                 <PlusCircle size={20} className="opacity-40 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                 <DashboardShortcutBadge shortcut="F2" />
@@ -752,11 +758,13 @@ const OrderDetails = ({
               <History size={20} />
             </button>
             <span className={`text-xs px-2 py-1 rounded-full font-bold uppercase ${
-              currentItem?.status === 'free' ? 'bg-gray-100 text-[#141414]'
+              stonePaymentInProgress ? 'bg-amber-100 text-amber-800 border border-amber-300'
+              : currentItem?.status === 'free' ? 'bg-gray-100 text-[#141414]'
               : currentItem?.status === 'linked' ? 'bg-blue-100 text-blue-700'
               : 'bg-[#141414] text-[#E4E3E0]'
             }`}>
-              {currentItem?.status === 'occupied' ? 'ocupada'
+              {stonePaymentInProgress ? 'Pagamento Stone'
+               : currentItem?.status === 'occupied' ? 'ocupada'
                : currentItem?.status === 'free' ? 'livre'
                : currentItem?.status === 'linked' ? `Juntou c/ Mesa ${currentItem.linkedTo}`
                : currentItem?.status === 'aguardando_baixa' ? 'Ag. Baixa'
@@ -1059,6 +1067,8 @@ const OrderDetails = ({
                       <div className="flex flex-col">
                         <span className="text-[9px] font-semibold text-blue-700 capitalize">{p.method || 'Não informado'}</span>
                         {p.payer && <span className="text-[8px] text-[#141414]/50">{p.payer}</span>}
+                        {(p.terminalName || p.terminalSerial) && <span className="text-[8px] text-[#141414]/50">Maquininha: {p.terminalName || 'Stone'}{p.terminalSerial ? ` · ${p.terminalSerial}` : ''}</span>}
+                        {p.waiterName && <span className="text-[8px] text-[#141414]/50">Garçom: {p.waiterName}</span>}
                       </div>
                       <span className="text-[10px] font-bold text-blue-600">- R$ {Number(p.amount || 0).toFixed(2)}</span>
                     </div>
@@ -1098,17 +1108,19 @@ const OrderDetails = ({
   );
 };
 
-type StoneTerminalEditorItem = { id: string; name: string; serial: string; role: 'waiter' | 'delivery' | 'cashier'; active?: boolean };
+type StoneTerminalEditorItem = { id: string; name: string; serial: string; role: 'waiter' | 'delivery' | 'cashier'; waiterId?: string; active?: boolean };
 type StoneAssignmentEditorItem = { userId?: string; role?: 'waiter' | 'delivery' | 'cashier'; terminalId: string };
 
 function StoneTerminalConfigurator({
   terminals,
   assignments,
+  waiters,
   orderMode,
   onSave,
 }: {
   terminals: StoneTerminalEditorItem[];
   assignments: StoneAssignmentEditorItem[];
+  waiters: Waiter[];
   orderMode: 'listed' | 'direct';
   onSave: (value: Partial<PizzeriaConfig>) => void;
 }) {
@@ -1120,6 +1132,8 @@ function StoneTerminalConfigurator({
   const [dirty, setDirty] = useState(false);
   useEffect(() => { if (!dirty) { setPendingTerminals(terminals); setPendingAssignments(assignments); setPendingOrderMode(orderMode); } }, [assignments, dirty, orderMode, terminals]);
   const roleLabel = (role: string) => role === 'waiter' ? 'Garçom / Salão' : role === 'delivery' ? 'Entregador / Delivery' : 'Operador de caixa';
+  const approvedWaiters = waiters.filter(waiter => waiter.status === 'approved');
+  const waiterName = (waiterId?: string) => approvedWaiters.find(waiter => String(waiter.id) === String(waiterId))?.name || '';
   const stage = (nextTerminals: StoneTerminalEditorItem[], nextAssignments = pendingAssignments) => { setPendingTerminals(nextTerminals); setPendingAssignments(nextAssignments); setDirty(true); };
   const confirmChanges = () => { onSave({ stoneTerminals: pendingTerminals, stoneTerminalAssignments: pendingAssignments, stoneOrderMode: pendingOrderMode }); setDirty(false); toast.success('Configuração Stone salva e pronta para uso.'); };
   const cancelChanges = () => { setPendingTerminals(terminals); setPendingAssignments(assignments); setPendingOrderMode(orderMode); setDraft(null); setAssignmentDraft(null); setDirty(false); toast.info('Alterações pendentes canceladas.'); };
@@ -1128,7 +1142,12 @@ function StoneTerminalConfigurator({
       toast.error('Preencha nome, identificador e serial válido do terminal.'); return;
     }
     const normalized = { ...draft, id: draft.id.trim(), name: draft.name.trim(), serial: draft.serial.trim(), active: draft.active !== false };
-    stage(pendingTerminals.some(item => item.id === normalized.id) ? pendingTerminals.map(item => item.id === normalized.id ? normalized : item) : [...pendingTerminals, normalized]);
+    const withoutDuplicateWaiter = pendingTerminals.map(item =>
+      item.id !== normalized.id && normalized.waiterId && item.waiterId === normalized.waiterId
+        ? { ...item, waiterId: undefined }
+        : item
+    );
+    stage(withoutDuplicateWaiter.some(item => item.id === normalized.id) ? withoutDuplicateWaiter.map(item => item.id === normalized.id ? normalized : item) : [...withoutDuplicateWaiter, normalized]);
     setDraft(null);
   };
   const saveAssignment = () => {
@@ -1145,7 +1164,7 @@ function StoneTerminalConfigurator({
     </div>
     {pendingTerminals.length === 0 && <p className="rounded-lg bg-gray-50 px-2 py-2 text-[7px] text-gray-500">Nenhum terminal adicional cadastrado. O serial da máquina acima continua sendo usado.</p>}
     {pendingTerminals.map(item => <div key={item.id} className="flex items-center gap-2 rounded-lg border border-[#141414]/10 px-2 py-1.5">
-      <div className="min-w-0 flex-1"><p className="truncate text-[8px] font-bold">{item.name} <span className="font-normal opacity-50">· {roleLabel(item.role)}</span></p><p className="truncate font-mono text-[7px] opacity-55">{item.serial}</p></div>
+      <div className="min-w-0 flex-1"><p className="truncate text-[8px] font-bold">{item.name} <span className="font-normal opacity-50">· {roleLabel(item.role)}</span></p><p className="truncate font-mono text-[7px] opacity-55">{item.serial}</p>{item.waiterId && <p className="truncate text-[7px] text-blue-700">Garçom: {waiterName(item.waiterId) || item.waiterId}</p>}</div>
       <span className={`rounded-full px-1.5 py-0.5 text-[6px] font-bold ${item.active !== false ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{item.active !== false ? 'Ativo' : 'Inativo'}</span>
       <button type="button" title="Editar" onClick={() => setDraft(item)} className="p-1 opacity-60 hover:opacity-100"><Edit size={12} /></button>
       <button type="button" title="Remover" onClick={() => stage(pendingTerminals.filter(candidate => candidate.id !== item.id), pendingAssignments.filter(assignment => assignment.terminalId !== item.id))} className="p-1 text-red-600 opacity-70 hover:opacity-100"><Trash2 size={12} /></button>
@@ -1158,6 +1177,7 @@ function StoneTerminalConfigurator({
       </div>
       <label className="block text-[6.5px] font-bold uppercase opacity-60">Serial da máquina<input value={draft.serial} onChange={event => setDraft({ ...draft, serial: event.target.value })} placeholder="PB0921A570511" className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 font-mono text-[8px] font-normal normal-case outline-none" /></label>
       <div className="flex items-end gap-2"><label className="flex-1 text-[6.5px] font-bold uppercase opacity-60">Uso<select value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value as StoneTerminalEditorItem['role'] })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case"><option value="waiter">Garçom / Salão</option><option value="delivery">Entregador / Delivery</option><option value="cashier">Operador de caixa</option></select></label><label className="flex items-center gap-1 pb-1 text-[7px]"><input type="checkbox" checked={draft.active !== false} onChange={event => setDraft({ ...draft, active: event.target.checked })} /> Ativo</label></div>
+      <label className="block text-[6.5px] font-bold uppercase opacity-60">Garçom vinculado (opcional)<select value={draft.waiterId || ''} onChange={event => setDraft({ ...draft, waiterId: event.target.value || undefined })} className="mt-0.5 w-full rounded border bg-white px-1.5 py-1.5 text-[8px] font-normal normal-case"><option value="">Nenhum garçom vinculado</option>{approvedWaiters.map(waiter => <option key={waiter.id} value={waiter.id}>{waiter.name}</option>)}</select></label>
       <div className="flex justify-end gap-1"><button type="button" onClick={() => setDraft(null)} className="rounded px-2 py-1 text-[7px] opacity-60">Cancelar</button><button type="button" onClick={saveTerminal} className="rounded bg-blue-600 px-2 py-1 text-[7px] font-bold text-white">Salvar terminal</button></div>
     </div>}
     <div className="border-t border-[#141414]/8 pt-2">
@@ -3369,6 +3389,22 @@ export default function Dashboard({
     return () => { socket.off('alert:ack', handler); };
   }, [pizzariaConfig?.inactivityMinutes]);
 
+  useEffect(() => {
+    const handler = (data: any) => {
+      if (!data?.orderId) return;
+      const status = String(data.status || '').toUpperCase();
+      const terminal = data.terminalName || data.terminalSerial || 'Stone';
+      const waiter = data.waiterName ? ` · Garçom: ${data.waiterName}` : '';
+      if (status === 'PAID' && data.paymentFinalized) {
+        toast.success(`Pagamento Stone realizado · ${terminal}${waiter}. A mesa foi liberada e o pedido finalizado.`, { duration: 8000 });
+      } else if (status === 'CANCELED' || status === 'CANCELLED' || status === 'FAILED') {
+        toast.info(`Cobrança Stone cancelada ou falhou · ${terminal}${waiter}. A mesa foi desbloqueada para novos lançamentos.`, { duration: 8000 });
+      }
+    };
+    socket.on('stone_payment_updated', handler);
+    return () => { socket.off('stone_payment_updated', handler); };
+  }, []);
+
   // Current active order for the selected table/comanda (used by item modals)
   const admCurrentOrder = React.useMemo(() => {
     const targetId = isComandaSelected ? selectedComandaId : selectedTableId;
@@ -3575,6 +3611,10 @@ export default function Dashboard({
         !!o.isComanda === !!isComandaSelected &&
         o.status !== 'finalizada' && o.status !== 'aguardando_baixa'
       ).sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime())[0];
+    }
+    if (String(activeOrder?.paymentStatus || '').toUpperCase() === 'STONE_PENDING') {
+      toast.error('Pagamento desta mesa está em andamento na Stone. Aguarde a finalização ou o cancelamento.');
+      return;
     }
     
     // Check if it's a pizza — also look inside subcategories
@@ -5033,6 +5073,11 @@ export default function Dashboard({
                                 className={`relative aspect-square rounded-lg border-2 transition-all duration-300 w-full flex flex-col items-center justify-center gap-0.5 hover:scale-[1.06] hover:-translate-y-0.5 ${
                                   selectedTableId === table.id && !isComandaSelected ? 'ring-2 ring-offset-1 ring-[#141414]/40' : ''
                                 } ${(() => {
+                                  const stonePending = orders.some((o: any) =>
+                                    o.tableId && String(o.tableId) === String(table.id) && !o.isComanda &&
+                                    String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                  );
+                                  if (stonePending) return 'border-amber-500 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 animate-pulse shadow-md shadow-amber-300/70 hover:shadow-lg hover:shadow-amber-400/80';
                                   const pc = getPizzeriaTableColor(table.id, false);
                                   if (pc === 'green') return 'border-green-500 bg-gradient-to-b from-green-400 to-green-500 text-white shadow-md shadow-green-300/60 hover:shadow-lg hover:shadow-green-400/70';
                                   if (pc === 'yellow') return 'border-yellow-400 bg-gradient-to-b from-yellow-300 to-yellow-400 text-[#141414] shadow-md shadow-yellow-300/60 hover:shadow-lg hover:shadow-yellow-400/70';
@@ -5050,8 +5095,13 @@ export default function Dashboard({
                                 <p className="text-xl font-black leading-none">{table.id}</p>
                                 <div className="flex flex-wrap items-center justify-center gap-[2px] min-h-5 overflow-hidden w-full">
                                   {(() => {
+                                    const stonePending = orders.some((o: any) =>
+                                      o.tableId && String(o.tableId) === String(table.id) && !o.isComanda &&
+                                      String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                    );
                                     const types = getTableItemTypes(table.id, false);
                                     return (<>
+                                      {stonePending && <span className="text-[7px] font-black uppercase tracking-tight">Pagamento Stone</span>}
                                       {types.hasLanche && <Sandwich size={16} className="shrink-0 text-amber-500" />}
                                       {types.hasPizza && <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 text-red-500" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L22 21 H2 Z"/><path d="M2 21 Q12 23.5 22 21"/><circle cx="12" cy="11" r="1.1"/><circle cx="8" cy="16" r="0.9"/><circle cx="16" cy="16" r="0.9"/><circle cx="10" cy="13.5" r="0.7"/><circle cx="14" cy="13.5" r="0.7"/></svg>}
                                       {types.hasPorcao && <Salad size={16} className="shrink-0 text-orange-500" />}
@@ -5119,6 +5169,11 @@ export default function Dashboard({
                                 className={`relative aspect-square rounded-lg border-2 transition-all duration-300 w-full flex flex-col items-center justify-center gap-0.5 hover:scale-[1.06] hover:-translate-y-0.5 ${
                                   selectedComandaId === comanda.id && isComandaSelected ? 'ring-2 ring-offset-1 ring-[#141414]/40' : ''
                                 } ${(() => {
+                                  const stonePending = orders.some((o: any) =>
+                                    o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda &&
+                                    String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                  );
+                                  if (stonePending) return 'border-amber-500 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 animate-pulse shadow-md shadow-amber-300/70 hover:shadow-lg hover:shadow-amber-400/80';
                                   const pc = getPizzeriaTableColor(comanda.id, true);
                                   if (pc === 'green') return 'border-green-500 bg-gradient-to-b from-green-400 to-green-500 text-white shadow-md shadow-green-300/60 hover:shadow-lg hover:shadow-green-400/70';
                                   if (pc === 'yellow') return 'border-yellow-400 bg-gradient-to-b from-yellow-300 to-yellow-400 text-[#141414] shadow-md shadow-yellow-300/60 hover:shadow-lg hover:shadow-yellow-400/70';
@@ -5136,8 +5191,13 @@ export default function Dashboard({
                                 <p className="text-sm font-black leading-none">{comanda.id}</p>
                                 <div className="flex flex-wrap items-center justify-center gap-[2px] min-h-5 overflow-hidden w-full">
                                   {(() => {
+                                    const stonePending = orders.some((o: any) =>
+                                      o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda &&
+                                      String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING'
+                                    );
                                     const types = getTableItemTypes(comanda.id, true);
                                     return (<>
+                                      {stonePending && <span className="text-[7px] font-black uppercase tracking-tight">Pagamento Stone</span>}
                                       {types.hasLanche && <Sandwich size={16} className="shrink-0 text-amber-500" />}
                                       {types.hasPizza && <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 text-red-500" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 L22 21 H2 Z"/><path d="M2 21 Q12 23.5 22 21"/><circle cx="12" cy="11" r="1.1"/><circle cx="8" cy="16" r="0.9"/><circle cx="16" cy="16" r="0.9"/><circle cx="10" cy="13.5" r="0.7"/><circle cx="14" cy="13.5" r="0.7"/></svg>}
                                       {types.hasPorcao && <Salad size={16} className="shrink-0 text-orange-500" />}
@@ -7933,6 +7993,7 @@ export default function Dashboard({
                   <StoneTerminalConfigurator
                     terminals={(pizzariaConfig.stoneTerminals ?? []) as StoneTerminalEditorItem[]}
                     assignments={(pizzariaConfig.stoneTerminalAssignments ?? []) as StoneAssignmentEditorItem[]}
+                    waiters={waiters}
                     orderMode={pizzariaConfig.stoneOrderMode ?? 'listed'}
                     onSave={updateStoneConfig}
                   />

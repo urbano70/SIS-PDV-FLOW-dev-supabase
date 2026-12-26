@@ -7,7 +7,16 @@ export class StonePosError extends Error {
 }
 export type StonePosPublicRequest = Pick<StonePosRequest,
   'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt' | 'createdAt' | 'terminalSerial' | 'mode' | 'paymentMethod'>;
-export type StonePosPrepared = StonePosOrderInput & { tenantId: string; orderId: string; accountId: string; requestId: string };
+export type StonePosPrepared = StonePosOrderInput & {
+  tenantId: string;
+  orderId: string;
+  accountId: string;
+  requestId: string;
+  terminalId?: string;
+  terminalName?: string;
+  waiterId?: string;
+  waiterName?: string;
+};
 export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel'>;
 
 export function publicStonePosRequest(request: StonePosRequest): StonePosPublicRequest {
