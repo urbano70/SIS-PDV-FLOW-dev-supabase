@@ -8759,6 +8759,7 @@ Enviado via FechaConta · fechaconta.app
         // A migration torna esta chamada idempotente; o fallback mantém o
         // worker compatível enquanto a migration ainda não foi aplicada.
         try {
+          await stoneStore!.recoverFailedAccountMismatch?.();
           await stoneStore!.requeueLinkedWebhooks?.();
         } catch (error) {
           console.warn('[stone] STONE_WEBHOOK_RECONCILIATION_UNAVAILABLE', errorText(error));

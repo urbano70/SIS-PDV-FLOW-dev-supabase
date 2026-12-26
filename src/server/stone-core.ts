@@ -173,6 +173,7 @@ export interface StoneStorePort {
     error?: string | null;
   }): Promise<void>;
   requeueLinkedWebhooks?(): Promise<number>;
+  recoverFailedAccountMismatch?(): Promise<number>;
   deferUnmatchedWebhook?(inboxId: string): Promise<boolean>;
   isEnabled(tenantId: string): Promise<boolean>;
 }
