@@ -172,6 +172,7 @@ export interface StoneStorePort {
     status: 'applied' | 'failed' | 'pending_reconciliation' | 'quarantined';
     error?: string | null;
   }): Promise<void>;
+  requeueLinkedWebhooks?(): Promise<number>;
   deferUnmatchedWebhook?(inboxId: string): Promise<boolean>;
   isEnabled(tenantId: string): Promise<boolean>;
 }

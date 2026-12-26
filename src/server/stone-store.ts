@@ -257,6 +257,13 @@ export class SupabaseStoneStore implements StoneStorePort {
     });
   }
 
+  async requeueLinkedWebhooks(): Promise<number> {
+    const value = await rpcValue(this.db, 'stone_requeue_all_linked_webhooks', {});
+    const object = jsonObject(value);
+    if (typeof value === 'number') return value;
+    return Number(object?.count ?? object?.requeued ?? 0);
+  }
+
   async deferUnmatchedWebhook(inboxId: string): Promise<boolean> {
     const value = await rpcValue(this.db, 'stone_defer_unmatched_webhook', {
       p_inbox_id: text(inboxId),

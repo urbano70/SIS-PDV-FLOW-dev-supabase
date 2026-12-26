@@ -8747,6 +8747,15 @@ Enviado via FechaConta · fechaconta.app
     wakeStoneWorker = () => {
       if (stopping || running) return;
       running = (async () => {
+        // Recupera eventos charge.paid que chegaram antes do vínculo da Order
+        // listada e ficaram em quarentena por STONE_ATTEMPT_NOT_FOUND.
+        // A migration torna esta chamada idempotente; o fallback mantém o
+        // worker compatível enquanto a migration ainda não foi aplicada.
+        try {
+          await stoneStore!.requeueLinkedWebhooks?.();
+        } catch (error) {
+          console.warn('[stone] STONE_WEBHOOK_RECONCILIATION_UNAVAILABLE', errorText(error));
+        }
         for (let count = 0; count < 20 && !stopping; count++) {
           if (!await runStoneWorkerOnce(stoneStore!, stoneDeps, workerId, 900)) break;
         }
