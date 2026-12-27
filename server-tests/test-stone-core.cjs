@@ -246,6 +246,25 @@ const assert = require('node:assert/strict');
   assert.deepEqual(effectOrder, ['close_order']);
   assert.equal(store.attempts[0].status, 'PAID');
 
+  // 6b. Com a opção fiscal ativa, a NFC-e é solicitada após a confirmação
+  // integral e o efeito fiscal é idempotente.
+  const fiscalStore = new MockStore();
+  const fiscalAttempt = await fiscalStore.registerAttempt({ tenantId: 'tenant-fiscal', orderId: 'local-order-A', amountCents: 12500, idempotencyKey: 'request-fiscal', accountId: 'acc_1', externalChargeId: 'ch_1', externalOrderId: 'or_1', externalReference: 'order-1' });
+  fiscalStore.enabled.add('tenant-fiscal');
+  await fiscalStore.ingestWebhook(ingressFromParse(paidParsed));
+  let automaticFiscalCalls = 0;
+  const fiscalDeps = {
+    applyPayment: async () => ({ fullyPaid: true }),
+    shouldIssueFiscal: async () => true,
+    issueFiscal: async () => { automaticFiscalCalls++; },
+    closeStoneOrder: async () => {},
+    isEnabled: tenant => fiscalStore.isEnabled(tenant),
+  };
+  const fiscalResult = await runStoneWorkerOnce(fiscalStore, fiscalDeps, 'worker-fiscal');
+  assert.equal(fiscalResult.status, 'applied');
+  assert.equal(automaticFiscalCalls, 1);
+  assert.equal(fiscalAttempt.status, 'PAID');
+
   // 7. Evento refund registra REFUNDED; paid fora de ordem não reverte o estado.
   const refundParsed = await parse(envelope({ eventId: 'hook_refund', type: 'charge.refunded' }));
   const refundIngress = await store.ingestWebhook(ingressFromParse(refundParsed));

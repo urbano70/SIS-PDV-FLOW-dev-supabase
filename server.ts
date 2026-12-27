@@ -8684,6 +8684,13 @@ Enviado via FechaConta · fechaconta.app
         await loadTenantIfNeeded(tenantId);
         return getState(tenantId).pizzariaConfig?.stoneConnectEnabled === true;
       },
+      shouldIssueFiscal: async tenantId => {
+        await loadTenantIfNeeded(tenantId);
+        const config = getState(tenantId).fiscalConfig || {};
+        return config.emissaoNfceStone === true
+          && Boolean(config.cnpj)
+          && Boolean(config.certificadoCarregado || config.pfxEncrypted || config.certificadoA1Base64);
+      },
       applyPayment: async (tenantId, attempt, event) => withTenantCommand(tenantId, async () => {
         await loadTenantIfNeeded(tenantId);
         // A Stone pode devolver um account_id com divergência de capitalização
@@ -8742,7 +8749,17 @@ Enviado via FechaConta · fechaconta.app
         const capture: any = { status: (value: number) => { status = value; return capture; }, json: (value: any) => { body = value; return capture; } };
         const fiscalMethod = ({ credit_card: 'credito', debit_card: 'debito', cash: 'dinheiro', pix: 'pix' } as Record<string, string>)[method || ''] || 'outros';
         await issueNfceForOrder(orderId, { tenantId, pagamento: fiscalMethod, asyncMode: false }, capture);
-        if ((status === 409 && body?.chaveAcesso) || (status === 200 && ['AUTORIZADO', 'AUTORIZADO_COM_ALERTA'].includes(body?.status))) return;
+        if ((status === 409 && body?.chaveAcesso) || (status === 200 && ['AUTORIZADO', 'AUTORIZADO_COM_ALERTA'].includes(body?.status))) {
+          await loadTenantIfNeeded(tenantId);
+          const st = getState(tenantId);
+          const order = st.orders.find((candidate: any) => String(candidate.id) === String(orderId));
+          if (order && order.fiscalDecision !== 'ISSUED') {
+            order.fiscalDecision = 'ISSUED';
+            await saveToSupabase('orders', order, order.id, tenantId);
+            io.to('tenant:' + tenantId).emit('update_orders', st.orders);
+          }
+          return;
+        }
         throw Object.assign(new Error('STONE_FISCAL_FAILED'), { code: 'STONE_FISCAL_FAILED', ambiguous: status >= 500 || body?.pendente === true || body?.status === 'RESULTADO_DESCONHECIDO' });
       },
       closeStoneOrder: async (_attempt, event) => {
