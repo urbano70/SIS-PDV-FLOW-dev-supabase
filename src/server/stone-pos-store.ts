@@ -24,6 +24,7 @@ export interface StonePosRequest {
   externalOrderId: string | null;
   errorCode: string | null;
   paymentStatus: string;
+  posClosedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +83,7 @@ const mapRequest = (row: Record<string, any>): StonePosRequest => {
     externalOrderId: nullable(row.external_order_id ?? row.externalOrderId),
     errorCode: nullable(row.error_code ?? row.errorCode),
     paymentStatus: text(row.payment_status ?? row.paymentStatus),
+    posClosedAt: nullable(row.pos_closed_at ?? row.posClosedAt),
     createdAt: text(row.created_at ?? row.createdAt),
     updatedAt: text(row.updated_at ?? row.updatedAt),
   };
@@ -201,6 +203,16 @@ export class SupabaseStonePosStore {
     }
     const row = jsonObject(value);
     if (!row) throw new Error('STONE_POS_CANCEL_EMPTY');
+    return mapRequest(row);
+  }
+
+  async close(tenantId: string, id: string): Promise<StonePosRequest> {
+    const value = await rpcValue(this.db, 'stone_pos_close', {
+      p_tenant_id: required(tenantId, 'STONE_POS_TENANT_REQUIRED'),
+      p_id: required(id, 'STONE_POS_ID_REQUIRED'),
+    });
+    const row = jsonObject(value);
+    if (!row) throw new Error('STONE_POS_CLOSE_EMPTY');
     return mapRequest(row);
   }
 }

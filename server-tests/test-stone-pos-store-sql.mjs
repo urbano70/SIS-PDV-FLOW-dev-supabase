@@ -9,6 +9,8 @@ const { PGlite } = await import(pgliteEntry);
 const root = resolve(import.meta.dirname, '..');
 const previousMigration = await readFile(resolve(root, 'supabase/migrations/20261211_stone_connect_webhook.sql'), 'utf8');
 const migration = await readFile(resolve(root, 'supabase/migrations/20261212_stone_pos_orders.sql'), 'utf8');
+const listMigration = await readFile(resolve(root, 'supabase/migrations/20261223_stone_pos_operations_list.sql'), 'utf8');
+const closeMigration = await readFile(resolve(root, 'supabase/migrations/20261227_stone_pos_close.sql'), 'utf8');
 const db = new PGlite('memory://stone-pos-store-sql-test');
 let checks = 0;
 
@@ -64,7 +66,11 @@ try {
   `);
   await db.exec(previousMigration);
   await db.exec(migration);
+  await db.exec(closeMigration);
+  await db.exec(listMigration);
   await db.exec(migration);
+  await db.exec(closeMigration);
+  await db.exec(listMigration);
   checks += 1;
   console.log('PASS migration applies twice without dropping existing Stone schema');
 
@@ -155,6 +161,15 @@ try {
   await query("UPDATE public.payment_attempts SET status = 'ERROR' WHERE id = $1", [paid.attempt_id]);
   const stillPaid = resultJson((await scalar('SELECT public.stone_pos_get_latest($1,$2) AS result', ['tenant-a', 'local-paid'])).result);
   assert.equal(stillPaid.payment_status, 'PAID');
+  const closed = resultJson((await scalar('SELECT public.stone_pos_close($1,$2) AS result', ['tenant-a', paid.id])).result);
+  assert.equal(closed.payment_status, 'PAID');
+  assert.ok(closed.pos_closed_at);
+  const closedAgain = resultJson((await scalar('SELECT public.stone_pos_close($1,$2) AS result', ['tenant-a', paid.id])).result);
+  assert.equal(closedAgain.payment_status, 'PAID');
+  const visible = resultJson((await scalar('SELECT public.stone_pos_list($1,$2) AS result', ['tenant-a', 100])).result);
+  assert.equal(visible.some(row => row.id === paid.id), false);
+  checks += 1;
+  console.log('PASS close local idempotency hides paid operation without changing payment status');
   await expectFailure(
     () => reserve({ id: 'pos-paid-2', order: 'local-paid', request: 'request-paid-2', fingerprint: 'fingerprint-paid-2' }),
     /stone_pos_order_payment_active_or_finalized/,
