@@ -190,6 +190,7 @@ export interface StoneWorkerDeps {
     orderId: string,
     paymentMethod: string | null,
   ) => Promise<void>;
+  shouldIssueFiscal?: (tenantId: string) => Promise<boolean>;
   closeStoneOrder: (attempt: StoneAttempt, event: StoneEvent) => Promise<void>;
   isEnabled: (tenantId: string) => Promise<boolean>;
 }
@@ -540,8 +541,6 @@ export const processStoneWebhook = async (
   }
 
   // Close the provider order immediately after the payment is confirmed.
-  // Fiscal issuance is intentionally manual: the dashboard must let the
-  // operator decide whether to issue NFC-e/NF-e or not.
   const close = await runStoneEffectOnce(
     store,
     {
@@ -556,6 +555,23 @@ export const processStoneWebhook = async (
   );
 
   const outcomes = [close];
+  if (close.status === 'done' && deps.shouldIssueFiscal && await deps.shouldIssueFiscal(attempt.tenantId)) {
+    const fiscal = await runStoneEffectOnce(
+      store,
+      {
+        tenantId: attempt.tenantId,
+        attemptId: attempt.id,
+        orderId: attempt.orderId,
+        effect: 'fiscal',
+        requestId: `stone:${event.chargeId}:fiscal`,
+        event,
+      },
+      async () => {
+        await deps.issueFiscal(attempt!.tenantId, attempt!.orderId, event.paymentMethod);
+      },
+    );
+    outcomes.push(fiscal);
+  }
   const status: StoneProcessResult['status'] = outcomes.some(item => item.status === 'reconciliation')
     ? 'pending_reconciliation'
     : outcomes.some(item => item.status === 'failed') ? 'failed' : 'applied';

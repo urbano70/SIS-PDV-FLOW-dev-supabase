@@ -8979,6 +8979,19 @@ export default function Dashboard({
                         </div>
                         <div className="flex items-center justify-between gap-3 py-3 border-t border-[#141414]/10">
                           <div>
+                            <p className="text-sm font-bold text-[#141414]">Emitir NFC-e automaticamente após pagamento Stone</p>
+                            <p className="text-xs text-[#141414]/40 mt-0.5 leading-tight">Após confirmação integral do pagamento pela Stone, emite uma NFC-e com todos os itens, valores e dados fiscais cadastrados no pedido. A emissão é idempotente.</p>
+                          </div>
+                          <button
+                            onClick={() => setFiscalConfig((prev: any) => ({ ...(prev || {}), emissaoNfceStone: !(prev?.emissaoNfceStone) }))}
+                            className={`relative h-6 w-11 rounded-full transition-colors shrink-0 ${cfg.emissaoNfceStone ? 'bg-blue-500' : 'bg-[#141414]/20'}`}
+                            aria-label="Emitir NFC-e automaticamente após pagamento Stone"
+                          >
+                            <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${cfg.emissaoNfceStone ? 'translate-x-5' : ''}`} />
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 py-3 border-t border-[#141414]/10">
+                          <div>
                             <p className="text-sm font-bold text-[#141414]">Emissão Assíncrona</p>
                             <p className="text-xs text-[#141414]/40 mt-0.5 leading-tight">Responde imediatamente "registrada" e transmite para SEFAZ em segundo plano. Elimina a espera de 2–3s.</p>
                           </div>
