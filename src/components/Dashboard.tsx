@@ -1331,7 +1331,7 @@ export default function Dashboard({
     try {
       const response = await adminFetch(`/api/payments/stone/orders/${encodeURIComponent(orderId)}/close`, { method: 'POST' });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
       toast.success('Operação paga removida da fila da maquininha, sem estorno.');
       await loadStoneOperations();
     } catch (error) {

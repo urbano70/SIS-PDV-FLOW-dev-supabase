@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { StonePosError, StonePosService, publicStonePosRequest, type StonePosPrepared } from './stone-pos.ts';
+import { StoneApiError } from './stone-api.ts';
 import type { StonePosRequest } from './stone-pos-store.ts';
 
 export interface StonePosRoutesDeps {
@@ -20,7 +21,16 @@ const fail = (res: Response, error: unknown) => {
   const code = errorCode(error);
   const status = error instanceof StonePosError ? error.status
     : /CONFLICT|ACTIVE|ALREADY|UNAVAILABLE|DISABLED/.test(code) && code !== 'STONE_POS_STORAGE_UNAVAILABLE' ? 409 : 503;
-  return res.status(status).json({ error: code });
+  const payload: Record<string, unknown> = { error: code };
+  if (error instanceof StoneApiError) {
+    payload.message = error.message;
+    if (error.details && typeof error.details === 'object') {
+      const details = error.details as Record<string, unknown>;
+      payload.details = Object.fromEntries(Object.entries(details).filter(([key]) =>
+        ['code', 'message', 'type', 'status', 'id'].includes(key)).slice(0, 8));
+    }
+  }
+  return res.status(status).json(payload);
 };
 
 export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): void {

@@ -59,11 +59,16 @@ function authHeader(key: string): string {
 }
 async function responseJson(response: any): Promise<any> {
   try {
-    if (typeof response?.json === 'function') return await response.json();
     if (typeof response?.text === 'function') {
-      const raw = await response.text(); return raw ? JSON.parse(raw) : null;
+      const raw = await response.text();
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch { throw new StoneApiError('STONE_RESPONSE_INVALID_JSON', 'Resposta Stone não é JSON válido.', 502, { body: raw.slice(0, 2000) }); }
     }
-  } catch { throw new StoneApiError('STONE_RESPONSE_INVALID_JSON', 'Resposta Stone não é JSON válido.', 502); }
+    if (typeof response?.json === 'function') return await response.json();
+  } catch (error) {
+    if (error instanceof StoneApiError) throw error;
+    throw new StoneApiError('STONE_RESPONSE_INVALID_JSON', 'Resposta Stone não é JSON válido.', 502);
+  }
   throw new StoneApiError('STONE_RESPONSE_INVALID', 'Resposta Stone inválida.', 502);
 }
 function assertOrderPayload(payload: any, orderId: string, requireClosed: boolean, expectedStatus = 'paid'): any {
@@ -90,8 +95,12 @@ async function requestOrder(accountId: string, orderId: string, method: 'GET' | 
     });
     const statusCode = Number(response?.status) || 0;
     if (statusCode < 200 || statusCode >= 300) {
-      throw new StoneApiError('STONE_HTTP_ERROR', `Stone retornou HTTP ${Number(response?.status) || 0}.`,
-        statusCode >= 400 && statusCode < 600 ? statusCode : 502);
+      let details: unknown;
+      try { details = await responseJson(response); } catch (error) { details = error instanceof StoneApiError ? error.details : undefined; }
+      const providerMessage = details && typeof details === 'object'
+        ? text((details as any).message || (details as any).error || (details as any).code) : '';
+      throw new StoneApiError('STONE_HTTP_ERROR', providerMessage || `Stone retornou HTTP ${statusCode}.`,
+        statusCode >= 400 && statusCode < 600 ? statusCode : 502, details);
     }
     // Alguns endpoints de alteração de estado retornam 204 sem corpo. Para o
     // cancelamento, a ausência de corpo não desfaz o sucesso HTTP confirmado.
@@ -105,8 +114,17 @@ async function requestOrder(accountId: string, orderId: string, method: 'GET' | 
   } finally { clearTimeout(timer); }
 }
 
-export function closeStoneOrder(accountId: string, orderId: string, options: StoneFetchOptions = {}): Promise<any> {
-  return requestOrder(accountId, orderId, 'PATCH', options, { status: 'paid' });
+export async function closeStoneOrder(accountId: string, orderId: string, options: StoneFetchOptions = {}): Promise<any> {
+  try {
+    return await requestOrder(accountId, orderId, 'PATCH', options, { status: 'paid' });
+  } catch (error) {
+    // O webhook pode ter fechado a mesma Order antes do clique no Dashboard.
+    // Confirmamos o estado remoto sem enviar cancelamento nem repetir cobrança.
+    if (!(error instanceof StoneApiError) || error.code !== 'STONE_HTTP_ERROR') throw error;
+    const current = await requestOrder(accountId, orderId, 'GET', options);
+    if (current?.closed === true) return current;
+    throw error;
+  }
 }
 export function cancelStoneOrder(accountId: string, orderId: string, options: StoneFetchOptions = {}): Promise<any> {
   return requestOrder(accountId, orderId, 'PATCH', options, { status: 'canceled' }, 'canceled');

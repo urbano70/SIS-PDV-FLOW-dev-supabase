@@ -6,7 +6,7 @@ export class StonePosError extends Error {
   constructor(readonly code: string, readonly status = 409) { super(code); this.name = 'StonePosError'; }
 }
 export type StonePosPublicRequest = Pick<StonePosRequest,
-  'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt' | 'createdAt' | 'terminalSerial' | 'mode' | 'paymentMethod'>;
+  'id' | 'orderId' | 'state' | 'paymentStatus' | 'amountCents' | 'externalOrderId' | 'errorCode' | 'updatedAt' | 'createdAt' | 'terminalSerial' | 'mode' | 'paymentMethod' | 'posClosedAt'>;
 export type StonePosPrepared = StonePosOrderInput & {
   tenantId: string;
   orderId: string;
@@ -17,7 +17,7 @@ export type StonePosPrepared = StonePosOrderInput & {
   waiterId?: string;
   waiterName?: string;
 };
-export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel'>;
+export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel' | 'close'>;
 
 export function publicStonePosRequest(request: StonePosRequest): StonePosPublicRequest {
   const stale = request.state === 'SENDING' && Date.now() - Date.parse(request.createdAt) > 45_000;
@@ -27,6 +27,7 @@ export function publicStonePosRequest(request: StonePosRequest): StonePosPublicR
     externalOrderId: request.externalOrderId, errorCode: request.errorCode || (stale ? 'STONE_POS_RESULT_UNKNOWN' : null),
     updatedAt: request.updatedAt, createdAt: request.createdAt, terminalSerial: request.terminalSerial,
     mode: request.mode, paymentMethod: request.paymentMethod,
+    posClosedAt: request.posClosedAt,
   };
 }
 
@@ -120,9 +121,14 @@ export class StonePosService {
     if (!current.externalOrderId) {
       throw new StonePosError('STONE_POS_EXTERNAL_ORDER_REQUIRED', 409);
     }
+    if (current.posClosedAt) return current;
     // O fechamento da Stone é idempotente para uma Order já fechada. Não
     // alteramos a projeção local nem o status financeiro nesta operação.
     await closeStoneOrder(current.accountId, current.externalOrderId, this.options);
-    return current;
+    try {
+      return await this.store.close(tenantId, current.id);
+    } catch {
+      throw new StonePosError('STONE_POS_CLOSE_PERSISTENCE_UNKNOWN', 503);
+    }
   }
 }

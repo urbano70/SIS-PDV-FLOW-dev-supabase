@@ -25,6 +25,7 @@ BEGIN
           FROM public.stone_pos_requests r
           LEFT JOIN public.payment_attempts a ON a.id = r.attempt_id
          WHERE r.tenant_id = p_tenant_id
+           AND r.pos_closed_at IS NULL
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT v_limit
       ) x

@@ -78,6 +78,15 @@ async function testPatchAndGet() {
   const got = await mod.getStoneOrder('acc-1', 'or-1', { fetch: async (url, options) => { assert.equal(options.method, 'GET'); assert.equal(url, 'https://api.pagar.me/core/v5/orders/or-1'); return { status: 200, async json() { return body; } }; }, env });
   assert.equal(got.id, 'or-1');
 }
+async function testAlreadyClosedIsIdempotent() {
+  const calls = [];
+  const result = await mod.closeStoneOrder('acc-1', 'or-1', { env, fetch: async (url, options) => {
+    calls.push({ url, method: options.method });
+    if (options.method === 'PATCH') return { status: 409, async json() { return { code: 'order_closed', message: 'Order já fechada' }; } };
+    return { status: 200, async json() { return { id: 'or-1', closed: true, status: 'paid' }; } };
+  } });
+  assert.equal(result.closed, true); assert.deepEqual(calls.map(call => call.method), ['PATCH', 'GET']);
+}
 async function testErrors() {
   const fetcher = (response) => async () => response;
   await assert.rejects(mod.closeStoneOrder('acc-1', 'or-1', { fetch: fetcher({ status: 400, async json() { return { id: 'or-1' }; } }), env }), e => e.code === 'STONE_HTTP_ERROR' && e.status === 400);
@@ -85,4 +94,4 @@ async function testErrors() {
   await assert.rejects(mod.closeStoneOrder('acc-1', 'or-1', { fetch: async () => { throw { name: 'AbortError' }; }, env }), e => e.code === 'STONE_TIMEOUT' && e.status === 504);
   await assert.rejects(mod.closeStoneOrder('acc-1', 'or-1', { fetch: fetcher({ status: 200, async json() { throw new Error('bad json'); } }), env }), e => e.code === 'STONE_RESPONSE_INVALID_JSON');
 }
-(async () => { await testCredentials(); testWebhookAuthentication(); await testPatchAndGet(); await testErrors(); console.log('test-stone-api: ok'); })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
+(async () => { await testCredentials(); testWebhookAuthentication(); await testPatchAndGet(); await testAlreadyClosedIsIdempotent(); await testErrors(); console.log('test-stone-api: ok'); })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
