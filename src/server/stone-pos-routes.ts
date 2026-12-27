@@ -109,4 +109,28 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
       return res.json(publicStonePosRequest(request));
     } catch (error) { return fail(res, error); }
   });
+  app.post('/api/payments/stone/orders/close', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        !Array.isArray(body.orderIds) || body.orderIds.length < 1 || body.orderIds.length > 200 ||
+        body.orderIds.some((value: unknown) => !reference(value))) {
+      return res.status(400).json({ error: 'STONE_POS_ORDER_IDS_INVALID' });
+    }
+    const orderIds = [...new Set(body.orderIds.map((value: string) => value.trim()))];
+    const requests: unknown[] = [];
+    const errors: Array<{ orderId: string; error: string; message?: string }> = [];
+    for (const orderId of orderIds) {
+      try {
+        const request = await deps.service.close(auth.tenantId, orderId);
+        await deps.onRequestStateChanged?.(auth.tenantId, request);
+        requests.push(publicStonePosRequest(request));
+      } catch (error) {
+        const code = errorCode(error);
+        errors.push({ orderId, error: code, ...(error instanceof StoneApiError ? { message: error.message } : {}) });
+      }
+    }
+    return res.json({ requests, errors });
+  });
 }
