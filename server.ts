@@ -8684,10 +8684,12 @@ Enviado via FechaConta · fechaconta.app
         await loadTenantIfNeeded(tenantId);
         return getState(tenantId).pizzariaConfig?.stoneConnectEnabled === true;
       },
-      shouldIssueFiscal: async tenantId => {
+      shouldIssueFiscal: async (tenantId, paymentMethod) => {
         await loadTenantIfNeeded(tenantId);
         const config = getState(tenantId).fiscalConfig || {};
-        return config.emissaoNfceStone === true
+        const stoneMethodIsCardOrPix = ['credit_card', 'debit_card', 'pix'].includes(String(paymentMethod || '').toLowerCase());
+        const automaticCardPixIncludesStone = config.emissaoNfce === 'automatico_cartao_pix' && stoneMethodIsCardOrPix;
+        return (config.emissaoNfceStone === true || automaticCardPixIncludesStone)
           && Boolean(config.cnpj)
           && Boolean(config.certificadoCarregado || config.pfxEncrypted || config.certificadoA1Base64);
       },
