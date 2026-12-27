@@ -138,6 +138,9 @@ export function stageStonePaid(st: any, attempt: StoneAttempt, event: StoneEvent
   const expected = orderTotalCents(next); const actual = paidCents(next);
   if (actual > expected) throw new StoneOrderError('STONE_PAYMENT_EXCESS', 'Pagamento Stone excede o total exato.', 409, { expected, actual });
   if (actual !== expected) return { order: next, tables: [], comandas: [], fullyPaid: false, alreadyApplied: Boolean(existing) };
+  // Uma única transação Stone que quita todo o pedido não é pagamento parcial.
+  // Mantemos `partial` nas várias parcelas para preservar o detalhamento.
+  if (!existing && next.paymentLog.length === 1) next.paymentLog[0].type = 'full';
   const staged = finalize(next, st);
   staged.order.paymentStatus = 'PAID';
   staged.order.paymentProvider = 'STONE_CONNECT';
