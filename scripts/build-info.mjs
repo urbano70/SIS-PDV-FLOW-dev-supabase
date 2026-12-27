@@ -29,6 +29,18 @@ function readPackageVersion() {
 }
 
 function readGitSha() {
+  const environmentSha = [
+    'BUILD_COMMIT_SHA',
+    'COMMIT_SHA',
+    'SOURCE_COMMIT',
+    'EASYPANEL_GIT_COMMIT',
+    'GIT_COMMIT_SHA',
+    'GITHUB_SHA',
+  ]
+    .map((name) => process.env[name]?.trim() || '')
+    .find((value) => /^[0-9a-f]{7,40}$/i.test(value));
+  if (environmentSha) return environmentSha.slice(0, 7);
+
   try {
     return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
       cwd: WORKTREE_ROOT,
