@@ -25,6 +25,7 @@ interface PaymentModalProps {
   pixApiKey?: string;
   tenantId?: string;
   stoneConnectEnabled?: boolean;
+  paymentDisplayMode?: 'all' | 'cash_stone';
   canMutate?: () => boolean;
   canMutateMessage?: string;
 }
@@ -38,7 +39,7 @@ interface PaymentState {
   received?: number;
 }
 
-export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default', stoneConnectEnabled = false, canMutate = () => false, canMutateMessage }: PaymentModalProps) {
+export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default', stoneConnectEnabled = false, paymentDisplayMode = 'all', canMutate = () => false, canMutateMessage }: PaymentModalProps) {
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
   const stoneBeforeCloseRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -639,7 +640,9 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     await submitPayment(isSplitPayment ? {} : selectedItems, totalPaid, method);
   };
 
-  const PAYMENT_METHODS: PaymentMethod[] = ['Crédito', 'Débito', 'PIX', 'Dinheiro'];
+  const PAYMENT_METHODS: PaymentMethod[] = paymentDisplayMode === 'cash_stone'
+    ? ['Dinheiro']
+    : ['Crédito', 'Débito', 'PIX', 'Dinheiro'];
 
   // Keyboard navigation handler for the payment flow
   useEffect(() => {

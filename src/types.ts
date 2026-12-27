@@ -100,6 +100,7 @@ export interface PizzeriaConfig {
   stoneOrderMode?: 'listed' | 'direct';
   pixEnabled?: boolean;
   pixApiKey?: string;
+  paymentDisplayMode?: 'all' | 'cash_stone';
   alertModeEnabled?: boolean;
 }
 

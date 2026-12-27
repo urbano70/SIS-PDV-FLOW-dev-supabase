@@ -7886,6 +7886,19 @@ export default function Dashboard({
                 </div>
 
                 <div className="space-y-1.5">
+                  <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-2.5">
+                    <p className="text-[8px] font-bold leading-none">Configuração da forma de pagamento</p>
+                    <p className="text-[6.5px] opacity-50 leading-tight mt-0.5 mb-1.5">Define as opções exibidas no Dashboard e no app do garçom.</p>
+                    <select
+                      value={pizzariaConfig.paymentDisplayMode || 'all'}
+                      onChange={e => updatePizzeriaConfig({ ...pizzariaConfig, paymentDisplayMode: e.target.value as 'all' | 'cash_stone' })}
+                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-[8px] font-bold outline-none focus:ring-1 focus:ring-indigo-400"
+                    >
+                      <option value="all">Exibir todas as formas de pagamentos</option>
+                      <option value="cash_stone">Exibir apenas dinheiro e Stone</option>
+                    </select>
+                  </div>
+
                   {/* KDS */}
                   <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
                     <div className="flex items-center gap-1.5">
@@ -10099,6 +10112,7 @@ export default function Dashboard({
           pixApiKey={pizzariaConfig.pixApiKey}
           tenantId={tenantId}
           stoneConnectEnabled={pizzariaConfig.stoneConnectEnabled ?? false}
+          paymentDisplayMode={pizzariaConfig.paymentDisplayMode || 'all'}
           canMutate={canMutateStone}
           canMutateMessage={stoneMutationBlockedMessage}
         />

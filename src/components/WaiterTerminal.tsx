@@ -2623,6 +2623,7 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
           pixApiKey={pizzariaConfig?.pixApiKey}
           tenantId={tenantId}
           stoneConnectEnabled={pizzariaConfig?.stoneConnectEnabled ?? false}
+          paymentDisplayMode={pizzariaConfig?.paymentDisplayMode || 'all'}
           canMutate={() => canSubmitOrder()}
           canMutateMessage="Aguarde a conexão do garçom sincronizar antes de enviar para a Stone."
         />
