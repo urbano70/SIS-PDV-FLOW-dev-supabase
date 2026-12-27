@@ -21,7 +21,7 @@ function testPaidExactAndCopy() {
   assert.deepEqual(result.order.items.filter(i => !i.removed).map(i => i.paid), [true, true]);
   assert.deepEqual(result.tables[0], { id: 7, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: 'local-1' });
   assert.deepEqual(result.comandas[0], { id: 3, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: 'local-1' });
-  const payment = result.order.paymentLog[0]; assert.equal(payment.amount, 14); assert.equal(payment.requestId, 'stone:ch-1:tran-1');
+  const payment = result.order.paymentLog[0]; assert.equal(payment.amount, 14); assert.equal(payment.type, 'full'); assert.equal(payment.requestId, 'stone:ch-1:tran-1');
   assert.equal(payment.provider, 'STONE_CONNECT'); assert.equal(payment.externalOrderId, 'or-1'); assert.equal(payment.nsu, '12345');
   assert.equal(payment.authorization, 'AUTH-1'); assert.equal(payment.brand, 'Visa'); assert.equal(payment.transactionRef, 'POS-1');
   assert.equal(payment.customerName, undefined); assert.equal(payment.pan, undefined); assert.deepEqual(st, before);
