@@ -8990,10 +8990,11 @@ export default function Dashboard({
                           </select>
                           <p className="text-xs text-[#141414]/40 mt-1">Requer configuração fiscal salva e certificado ativo no servidor.</p>
                         </div>
-                        <div className="flex items-center justify-between gap-3 py-3 border-t border-[#141414]/10">
+                        <div className="flex items-center justify-between gap-3 my-3 p-3 rounded-xl border-2 border-blue-200 bg-blue-50/60">
                           <div>
+                            <p className="text-[10px] font-black uppercase tracking-wide text-blue-700 mb-0.5">Stone Connect</p>
                             <p className="text-sm font-bold text-[#141414]">Emitir NFC-e automaticamente após pagamento Stone</p>
-                            <p className="text-xs text-[#141414]/40 mt-0.5 leading-tight">Após confirmação integral do pagamento pela Stone, emite uma NFC-e com todos os itens, valores e dados fiscais cadastrados no pedido. A emissão é idempotente.</p>
+                            <p className="text-xs text-[#141414]/55 mt-0.5 leading-tight">Após a confirmação integral do pagamento pela Stone, emite uma NFC-e com todos os itens, valores e dados fiscais do pedido. Pagamentos parciais não emitem nota.</p>
                           </div>
                           <button
                             onClick={() => setFiscalConfig((prev: any) => ({ ...(prev || {}), emissaoNfceStone: !(prev?.emissaoNfceStone) }))}
