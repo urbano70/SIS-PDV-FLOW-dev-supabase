@@ -4516,7 +4516,7 @@ export default function Dashboard({
         </nav>
 
         <div className="mt-auto pt-4 border-t border-[#141414]/10">
-          <p className="text-[9px] text-[#141414]/50 font-mono text-center">Versão {__BUILD_ID__.slice(0, 8)}</p>
+          <p className="text-[9px] text-[#141414]/50 font-mono text-center">Versão {__BUILD_VERSION__}</p>
         </div>
       </motion.div>
 
