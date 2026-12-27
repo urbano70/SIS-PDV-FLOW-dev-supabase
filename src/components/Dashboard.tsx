@@ -1579,6 +1579,8 @@ export default function Dashboard({
   const admOpeningSubModal = React.useRef(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
+  const [summaryGuestModalOpen, setSummaryGuestModalOpen] = useState(false);
+  const [summarySelectedGuests, setSummarySelectedGuests] = useState<string[]>([]);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [targetTableId, setTargetTableId] = useState<number | null>(null);
   const [transferReason, setTransferReason] = useState('');
@@ -2696,6 +2698,60 @@ export default function Dashboard({
         }
       }
     });
+  };
+
+  const printOrderSummary = (selectedGuests: string[] = []) => {
+    if (!detailActiveOrder || !detailTargetId) return;
+    const tableType = isComandaSelected ? 'Comanda' : 'Mesa';
+    const tableId = detailTargetId;
+    const waiterName = waiters.find((w: any) => w.id === detailActiveOrder.waiterId)?.name || 'N/A';
+    const allItems = (detailActiveOrder.items || []).filter((i: any) => !i.removed);
+    const activeItems = selectedGuests.length > 0
+      ? allItems.filter((i: any) => selectedGuests.includes(String(i.guestName || '')))
+      : allItems;
+    if (activeItems.length === 0) { toast.warning('Nenhum item vinculado aos convidados selecionados.'); return; }
+    const total = activeItems.reduce((acc: number, i: any) => acc + Number(i.price || 0), 0);
+    const receiptPrinterName = printerConfig.receipts;
+    const printer = receiptPrinterName ? (printerConfig.registeredPrinters || []).find((p: any) => p.name === receiptPrinterName) : null;
+    const is50mm = (printerConfig.paperWidth || '80mm') === '50mm';
+    if (printer) {
+      const lineLen = is50mm ? 32 : 48;
+      const b: number[] = [];
+      const push = (...bytes: number[]) => b.push(...bytes);
+      const lf = () => push(0x0A);
+      const text = (value: string) => push(...escStr(value));
+      const line = () => { text('-'.repeat(lineLen)); lf(); };
+      const center = () => push(0x1B, 0x61, 0x01);
+      const left = () => push(0x1B, 0x61, 0x00);
+      const bold = (on: boolean) => push(0x1B, 0x45, on ? 0x01 : 0x00);
+      push(0x1B, 0x40); push(0x1B, 0x74, 0x02);
+      center(); bold(true); text((printerConfig.establishmentName || 'ESTABELECIMENTO').toUpperCase()); lf(); bold(false);
+      if (printerConfig.address) { text(printerConfig.address); lf(); }
+      if (printerConfig.phone) { text(`Tel: ${printerConfig.phone}`); lf(); }
+      lf(); bold(true); text('*** CONFERENCIA DE MESA ***'); lf(); bold(false); line(); left();
+      text(`${tableType}: ${tableId}`); lf(); text(`Garcom: ${waiterName}`); lf();
+      if (selectedGuests.length > 0) { text(`Convidados: ${selectedGuests.join(', ')}`); lf(); }
+      text(`Data: ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`); lf(); line();
+      activeItems.forEach((item: any) => {
+        const label = `${item.quantity || 1}x ${item.name}${item.guestName ? ` (${item.guestName})` : ''}`;
+        const price = `R$ ${Number(item.price || 0).toFixed(2)}`;
+        if (printerConfig.boldItems) bold(true); text(label); lf(); text(price.padStart(lineLen)); lf(); if (printerConfig.boldItems) bold(false);
+      });
+      line(); bold(true); const totalLabel = 'TOTAL:'; const totalVal = `R$ ${total.toFixed(2)}`;
+      text(totalLabel + ' '.repeat(Math.max(1, lineLen - totalLabel.length - totalVal.length)) + totalVal); lf(); bold(false);
+      if (printerConfig.receiptFooter) { lf(); center(); text(printerConfig.receiptFooter); lf(); }
+      push(0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x41, 0x10);
+      if (printer.ip) emitPrint({ ip: printer.ip, port: printer.port || 9100, data: b }); else emitPrint({ localName: printer.name, data: b });
+      toast.success(`Resumo enviado para ${receiptPrinterName}`, { description: `${tableType} ${tableId} · R$ ${total.toFixed(2)}` });
+      return;
+    }
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const pw = is50mm ? '192px' : '304px';
+    const fs = is50mm ? '10px' : (printerConfig.itemFontSize || '12px');
+    const guestHeader = selectedGuests.length > 0 ? `<br/>Convidados: ${selectedGuests.join(', ')}` : '';
+    const html = `<html><head><title>Resumo ${tableType} ${tableId}</title><style>body{font-family:monospace;padding:12px;width:${pw};margin:0 auto;font-size:${fs}}.sep{border-top:1px dashed #000;margin:8px 0}.item{margin-bottom:6px}.price{text-align:right}@media print{body{width:100%;margin:0}}</style></head><body><div style="text-align:center"><b>${printerConfig.establishmentName || ''}</b><br/>${printerConfig.address || ''}<br/><b>*** CONFERENCIA DE MESA ***</b></div><div class="sep"></div><div>${tableType}: ${tableId}<br/>Garcom: ${waiterName}${guestHeader}<br/>${new Date().toLocaleString('pt-BR')}</div><div class="sep"></div>${activeItems.map((i: any) => `<div class="item"><div>${i.quantity || 1}x ${i.name}${i.guestName ? ` (${i.guestName})` : ''}</div><div class="price">R$ ${Number(i.price || 0).toFixed(2)}</div></div>`).join('')}<div class="sep"></div><div style="text-align:right"><b>TOTAL: R$ ${total.toFixed(2)}</b></div><div style="text-align:center;font-size:9px;margin-top:12px">${printerConfig.receiptFooter || ''}</div><script>window.onload=()=>{window.print();window.close()}<\/script></body></html>`;
+    printWindow.document.write(html); printWindow.document.close();
   };
 
   useEffect(() => {
@@ -4654,77 +4710,14 @@ export default function Dashboard({
                 <button
                   onClick={() => {
                     if (!detailActiveOrder) return;
-                    const tableType = isComandaSelected ? 'Comanda' : 'Mesa';
-                    const tableId = detailTargetId;
-                    const waiterName = waiters.find((w: any) => w.id === detailActiveOrder.waiterId)?.name || 'N/A';
-                    const activeItems = (detailActiveOrder.items || []).filter((i: any) => !i.removed);
-                    const total = activeItems.reduce((acc: number, i: any) => acc + i.price, 0);
-                    const receiptPrinterName = printerConfig.receipts;
-                    const printer = receiptPrinterName
-                      ? (printerConfig.registeredPrinters || []).find((p: any) => p.name === receiptPrinterName)
-                      : null;
-                    const is50mm = (printerConfig.paperWidth || '80mm') === '50mm';
-                    if (printer) {
-                      const lineLen = is50mm ? 32 : 48;
-                      const b: number[] = [];
-                      const push = (...bytes: number[]) => b.push(...bytes);
-                      const lf = () => push(0x0A);
-                      const text = (s: string) => push(...escStr(s));
-                      const line = () => { text('-'.repeat(lineLen)); lf(); };
-                      const center = () => push(0x1B, 0x61, 0x01);
-                      const left = () => push(0x1B, 0x61, 0x00);
-                      const bold = (on: boolean) => push(0x1B, 0x45, on ? 0x01 : 0x00);
-                      push(0x1B, 0x40); push(0x1B, 0x74, 0x02); // init + CP850
-                      center(); bold(true); text((printerConfig.establishmentName || 'ESTABELECIMENTO').toUpperCase()); lf(); bold(false);
-                      if (printerConfig.address) { text(printerConfig.address); lf(); }
-                      if (printerConfig.phone) { text(`Tel: ${printerConfig.phone}`); lf(); }
-                      lf();
-                      bold(true); text('*** CONFERENCIA DE MESA ***'); lf(); bold(false);
-                      line(); left();
-                      text(`${tableType}: ${tableId}`); lf();
-                      text(`Garcom: ${waiterName}`); lf();
-                      text(`Data: ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`); lf();
-                      line();
-                      activeItems.forEach((item: any) => {
-                        const label = `${item.quantity || 1}x ${item.name}`;
-                        const price = `R$ ${item.price.toFixed(2)}`;
-                        if (printerConfig.boldItems) bold(true);
-                        text(label); lf();
-                        text(price.padStart(lineLen)); lf();
-                        if (printerConfig.boldItems) bold(false);
-                      });
-                      line(); bold(true);
-                      const totalLabel = 'TOTAL:';
-                      const totalVal = `R$ ${total.toFixed(2)}`;
-                      const totalSpaces = Math.max(1, lineLen - totalLabel.length - totalVal.length);
-                      text(totalLabel + ' '.repeat(totalSpaces) + totalVal); lf(); bold(false);
-                      if (printerConfig.receiptFooter) { lf(); center(); text(printerConfig.receiptFooter); lf(); }
-                      push(0x0A, 0x0A, 0x0A, 0x1D, 0x56, 0x41, 0x10);
-                      if (printer.ip) emitPrint({ ip: printer.ip, port: printer.port || 9100, data: b });
-                      else emitPrint({ localName: printer.name, data: b });
-                      toast.success(`Resumo enviado para ${receiptPrinterName}`, { description: `${tableType} ${tableId} · R$ ${total.toFixed(2)}` });
+                    const guestNames = Array.from(new Set((detailActiveOrder.items || [])
+                      .filter((i: any) => !i.removed && i.guestName)
+                      .map((i: any) => String(i.guestName))));
+                    if (guestNames.length > 0) {
+                      setSummarySelectedGuests([]);
+                      setSummaryGuestModalOpen(true);
                     } else {
-                      const printWindow = window.open('', '_blank');
-                      if (printWindow) {
-                        const _pw = is50mm ? '192px' : '304px';
-                        const _fs = is50mm ? '10px' : (printerConfig.itemFontSize || '12px');
-                        const html = `<html><head><title>Resumo ${tableType} ${tableId}</title>
-                          <style>body{font-family:monospace;padding:12px;width:${_pw};margin:0 auto;font-size:${_fs}}
-                          .sep{border-top:1px dashed #000;margin:8px 0}.item{margin-bottom:6px}.price{text-align:right}
-                          @media print{body{width:100%;margin:0}}</style></head><body>
-                          <div style="text-align:center"><b>${printerConfig.establishmentName || ''}</b><br/>${printerConfig.address || ''}<br/>
-                          <b>*** CONFERENCIA DE MESA ***</b></div>
-                          <div class="sep"></div>
-                          <div>${tableType}: ${tableId}<br/>Garcom: ${waiterName}<br/>${new Date().toLocaleString('pt-BR')}</div>
-                          <div class="sep"></div>
-                          ${activeItems.map((i: any) => `<div class="item"><div>${i.quantity||1}x ${i.name}</div><div class="price">R$ ${i.price.toFixed(2)}</div></div>`).join('')}
-                          <div class="sep"></div>
-                          <div style="text-align:right"><b>TOTAL: R$ ${total.toFixed(2)}</b></div>
-                          <div style="text-align:center;font-size:9px;margin-top:12px">${printerConfig.receiptFooter || ''}</div>
-                          <script>window.onload=()=>{window.print();window.close()}</script></body></html>`;
-                        printWindow.document.write(html);
-                        printWindow.document.close();
-                      }
+                      printOrderSummary();
                     }
                   }}
                   disabled={!detailHasItems}
@@ -4738,6 +4731,26 @@ export default function Dashboard({
                   Resumo
                   <DashboardShortcutBadge shortcut="F4" />
                 </button>
+                {summaryGuestModalOpen && detailActiveOrder && (() => {
+                  const guestNames = Array.from(new Set((detailActiveOrder.items || [])
+                    .filter((i: any) => !i.removed && i.guestName)
+                    .map((i: any) => String(i.guestName))));
+                  return <div className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4" onClick={() => setSummaryGuestModalOpen(false)}>
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5" onClick={e => e.stopPropagation()}>
+                      <h3 className="font-serif italic text-lg font-bold">Resumo do pedido</h3>
+                      <p className="text-xs text-[#141414]/55 mt-1 mb-4">Existem itens vinculados a convidados. Escolha o que deseja imprimir.</p>
+                      <button onClick={() => { setSummaryGuestModalOpen(false); printOrderSummary(); }} className="w-full text-left px-4 py-3 rounded-xl border border-[#141414]/15 hover:bg-gray-50 font-bold text-sm">Listar tudo</button>
+                      <div className="mt-4 border-t border-[#141414]/10 pt-3">
+                        <p className="text-xs font-bold uppercase text-[#141414]/55 mb-2">Apenas convidado</p>
+                        <div className="space-y-2 max-h-40 overflow-y-auto">
+                          {guestNames.map(name => <label key={name} className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={summarySelectedGuests.includes(name)} onChange={e => setSummarySelectedGuests(current => e.target.checked ? [...current, name] : current.filter(item => item !== name))} />{name}</label>)}
+                        </div>
+                        <button disabled={summarySelectedGuests.length === 0} onClick={() => { setSummaryGuestModalOpen(false); printOrderSummary(summarySelectedGuests); }} className="w-full mt-4 py-2.5 rounded-xl bg-[#141414] text-white font-bold text-sm disabled:opacity-30">Imprimir selecionados</button>
+                      </div>
+                      <button onClick={() => setSummaryGuestModalOpen(false)} className="w-full mt-2 py-2 text-xs text-[#141414]/50">Cancelar</button>
+                    </div>
+                  </div>;
+                })()}
                 <button
                   onClick={() => detailHasItems && setIsTransferModalOpen(true)}
                   disabled={!detailHasItems}
