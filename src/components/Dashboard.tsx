@@ -13344,7 +13344,7 @@ export default function Dashboard({
                 <Wallet size={14} className="text-white/50 shrink-0" />
                 <span className="text-[10px] font-black uppercase tracking-widest text-white/50">Em aberto</span>
               </div>
-              <span title={__BUILD_VERSION__} className="text-[10px] font-mono text-white/60 hidden sm:block">Versão {__BUILD_ID__.slice(0, 8)} · {__BUILD_TS__}</span>
+              <span title={__BUILD_VERSION__} className="text-[10px] font-mono text-white/60 hidden sm:block">Versão {__BUILD_VERSION__} · {__BUILD_TS__}</span>
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-1.5">
                   <Users size={13} className="text-white/40 shrink-0" />
@@ -13361,7 +13361,7 @@ export default function Dashboard({
       {activeTab !== 'overview' && (
         <div className="fixed bottom-2 left-2 z-50 select-none pointer-events-none">
           <span className="text-[10px] font-mono text-[#141414]/40 tracking-wide bg-white/60 px-1.5 py-0.5 rounded">
-            Versão {__BUILD_ID__.slice(0, 8)} · {__BUILD_TS__}
+            Versão {__BUILD_VERSION__} · {__BUILD_TS__}
           </span>
         </div>
       )}
