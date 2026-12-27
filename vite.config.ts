@@ -24,6 +24,7 @@ export default defineConfig(({mode}) => {
         workbox: {
           skipWaiting: false,
           clientsClaim: true,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/],

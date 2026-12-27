@@ -1278,6 +1278,9 @@ export default function Dashboard({
   const [stoneOperationsLoading, setStoneOperationsLoading] = useState(false);
   const [stoneOperationCancelling, setStoneOperationCancelling] = useState<string | null>(null);
   const [stoneOperationClosing, setStoneOperationClosing] = useState<string | null>(null);
+  const [stoneOperationsFilter, setStoneOperationsFilter] = useState<'all' | 'pending' | 'paid' | 'canceled' | 'removed'>('all');
+  const [stoneSelectedOperationIds, setStoneSelectedOperationIds] = useState<string[]>([]);
+  const [stoneBulkClosing, setStoneBulkClosing] = useState(false);
   const generateStoneActivationQr = async () => {
     if (!tenantId) { toast.error('Estabelecimento não identificado.'); return; }
     setStoneActivationLoading(true);
@@ -1329,14 +1332,46 @@ export default function Dashboard({
     if (!window.confirm('Remover esta operação paga da lista da maquininha? Isso não estorna nem altera o pagamento.')) return;
     setStoneOperationClosing(orderId);
     try {
-      const response = await adminFetch(`/api/payments/stone/orders/${encodeURIComponent(orderId)}/close`, { method: 'POST' });
+      const response = await adminFetch('/api/payments/stone/orders/close', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: [orderId] }),
+      });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
+      const successful = Array.isArray(payload.requests) ? payload.requests : [];
+      const failed = Array.isArray(payload.errors) ? payload.errors : [];
+      if (successful.length) {
+        const updated = new Map(successful.map((operation: any) => [String(operation.id), operation]));
+        setStoneOperations(current => current.map(operation => updated.get(String(operation.id)) || operation));
+      }
+      if (failed.length) throw new Error(failed[0].message || failed[0].error || 'Não foi possível remover a operação.');
       toast.success('Operação paga removida da fila da maquininha, sem estorno.');
-      await loadStoneOperations();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível remover a operação da maquininha.');
     } finally { setStoneOperationClosing(null); }
+  };
+  const closeSelectedStoneOperations = async () => {
+    const selected = stoneOperations.filter(operation => stoneSelectedOperationIds.includes(String(operation.id)) &&
+      String(operation.paymentStatus).toUpperCase() === 'PAID' && operation.externalOrderId && !operation.posClosedAt);
+    if (!selected.length) { toast.error('Selecione pelo menos uma operação paga ainda presente na maquininha.'); return; }
+    if (!window.confirm(`Remover ${selected.length} operação(ões) paga(s) da maquininha? Isso não estorna nem altera os pagamentos.`)) return;
+    setStoneBulkClosing(true);
+    try {
+      const response = await adminFetch('/api/payments/stone/orders/close', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderIds: selected.map(operation => String(operation.orderId)) }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.message || payload.error || `HTTP ${response.status}`);
+      const successful = Array.isArray(payload.requests) ? payload.requests : [];
+      const failed = Array.isArray(payload.errors) ? payload.errors : [];
+      const updated = new Map(successful.map((operation: any) => [String(operation.id), operation]));
+      setStoneOperations(current => current.map(operation => updated.get(String(operation.id)) || operation));
+      setStoneSelectedOperationIds([]);
+      if (failed.length) toast.warning(`${successful.length} removida(s); ${failed.length} não puderam ser removida(s).`);
+      else toast.success(`${successful.length} operação(ões) removida(s) da maquininha.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Não foi possível remover as operações selecionadas.');
+    } finally { setStoneBulkClosing(false); }
   };
   useEffect(() => { document.title = 'Painel - FechaConta'; return () => { document.title = 'FechaConta - PDV'; }; }, []);
 
@@ -8103,31 +8138,49 @@ export default function Dashboard({
                       {stoneOperationsLoading ? 'Consultando...' : stoneOperationsOpen ? 'Atualizar' : 'Listar operações'}
                     </button>
                   </div>
-                  {stoneOperationsOpen && (() => {
-                    const pending = stoneOperations.filter(operation => ['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(String(operation.state).toUpperCase()) && !['PAID', 'REFUNDED'].includes(String(operation.paymentStatus).toUpperCase()));
-                    const paid = stoneOperations.filter(operation => ['PAID', 'REFUNDED'].includes(String(operation.paymentStatus).toUpperCase()));
-                    const canceled = stoneOperations.filter(operation => String(operation.state).toUpperCase() === 'CANCELED');
-                    const renderOperation = (operation: any, kind: 'pending' | 'paid' | 'canceled') => (
-                      <div key={operation.id} className="rounded-lg border border-[#141414]/10 bg-white px-2 py-1.5 text-[7px]">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-bold truncate">Order local {operation.orderId} · {operation.mode === 'listed' ? 'Listado' : 'Direto'}</p>
-                            <p className="opacity-60">R$ {(Number(operation.amountCents || 0) / 100).toFixed(2)} · {operation.paymentMethod === 'debit' ? 'Débito' : 'Crédito'} · {operation.terminalSerial || 'terminal não informado'}</p>
-                            <p className="opacity-50">{operation.createdAt ? new Date(operation.createdAt).toLocaleString('pt-BR') : 'data indisponível'} · {operation.externalOrderId || 'Order Stone não vinculada'}</p>
-                          </div>
-                          <span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${kind === 'pending' ? 'bg-amber-100 text-amber-800' : kind === 'paid' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{kind === 'pending' ? 'Pendente' : kind === 'paid' ? operation.paymentStatus : 'Cancelada'}</span>
-                        </div>
-                        {kind === 'pending' && <button type="button" onClick={() => void cancelStoneOperation(String(operation.orderId))} disabled={stoneOperationCancelling === String(operation.orderId)} className="mt-1.5 rounded border border-red-300 px-2 py-1 text-[7px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">{stoneOperationCancelling === String(operation.orderId) ? 'Cancelando...' : 'Cancelar cobrança'}</button>}
-                        {kind === 'paid' && String(operation.paymentStatus).toUpperCase() === 'PAID' && operation.externalOrderId && <button type="button" onClick={() => void closeStoneOperation(String(operation.orderId))} disabled={stoneOperationClosing === String(operation.orderId)} className="mt-1.5 rounded border border-green-300 px-2 py-1 text-[7px] font-bold text-green-700 hover:bg-green-50 disabled:opacity-50">{stoneOperationClosing === String(operation.orderId) ? 'Removendo...' : 'Remover da maquininha'}</button>}
-                      </div>
-                    );
-                    return <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                      <div><p className="mb-1 text-[7px] font-black uppercase text-amber-800">Pendentes ({pending.length})</p>{pending.length ? <div className="space-y-1">{pending.map(operation => renderOperation(operation, 'pending'))}</div> : <p className="text-[7px] opacity-50">Nenhuma cobrança pendente encontrada.</p>}</div>
-                      <div><p className="mb-1 text-[7px] font-black uppercase text-green-700">Pagas / estornadas ({paid.length})</p>{paid.length ? <div className="space-y-1">{paid.map(operation => renderOperation(operation, 'paid'))}</div> : <p className="text-[7px] opacity-50">Nenhuma operação paga encontrada.</p>}</div>
-                      {canceled.length > 0 && <div><p className="mb-1 text-[7px] font-black uppercase text-gray-500">Canceladas ({canceled.length})</p><div className="space-y-1">{canceled.map(operation => renderOperation(operation, 'canceled'))}</div></div>}
-                    </div>;
-                  })()}
                 </div>
+                {stoneOperationsOpen && (() => {
+                  const pending = stoneOperations.filter(operation => ['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(String(operation.state).toUpperCase()) && !['PAID', 'REFUNDED'].includes(String(operation.paymentStatus).toUpperCase()));
+                  const paid = stoneOperations.filter(operation => ['PAID', 'REFUNDED'].includes(String(operation.paymentStatus).toUpperCase()));
+                  const canceled = stoneOperations.filter(operation => String(operation.state).toUpperCase() === 'CANCELED');
+                  const removed = stoneOperations.filter(operation => Boolean(operation.posClosedAt));
+                  const selectablePaid = paid.filter(operation => String(operation.paymentStatus).toUpperCase() === 'PAID' && operation.externalOrderId && !operation.posClosedAt);
+                  const filtered = stoneOperationsFilter === 'pending' ? pending
+                    : stoneOperationsFilter === 'paid' ? paid.filter(operation => !operation.posClosedAt)
+                    : stoneOperationsFilter === 'canceled' ? canceled
+                    : stoneOperationsFilter === 'removed' ? removed
+                    : [...pending, ...paid, ...canceled, ...removed.filter(operation => !paid.includes(operation))];
+                  const operationKind = (operation: any): 'pending' | 'paid' | 'canceled' | 'removed' => operation.posClosedAt ? 'removed'
+                    : String(operation.paymentStatus).toUpperCase() === 'PAID' || String(operation.paymentStatus).toUpperCase() === 'REFUNDED' ? 'paid'
+                    : String(operation.state).toUpperCase() === 'CANCELED' ? 'canceled' : 'pending';
+                  const selectAllPaid = selectablePaid.length > 0 && selectablePaid.every(operation => stoneSelectedOperationIds.includes(String(operation.id)));
+                  const toggleSelectAllPaid = () => setStoneSelectedOperationIds(selectAllPaid ? [] : selectablePaid.map(operation => String(operation.id)));
+                  const renderOperation = (operation: any) => {
+                    const kind = operationKind(operation);
+                    const selectable = kind === 'paid' && String(operation.paymentStatus).toUpperCase() === 'PAID' && Boolean(operation.externalOrderId) && !operation.posClosedAt;
+                    return <div key={operation.id} className="rounded-lg border border-[#141414]/10 bg-white px-2.5 py-2 text-[7px]">
+                      <div className="flex items-start gap-2">
+                        {selectable && <input type="checkbox" aria-label={`Selecionar operação ${operation.orderId}`} checked={stoneSelectedOperationIds.includes(String(operation.id))} onChange={() => setStoneSelectedOperationIds(current => current.includes(String(operation.id)) ? current.filter(id => id !== String(operation.id)) : [...current, String(operation.id)])} className="mt-0.5 accent-green-600" />}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2"><p className="font-bold truncate">Order local {operation.orderId} · {operation.mode === 'listed' ? 'Listado' : 'Direto'}</p><span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${kind === 'pending' ? 'bg-amber-100 text-amber-800' : kind === 'paid' ? 'bg-green-100 text-green-700' : kind === 'removed' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>{kind === 'pending' ? 'Pendente' : kind === 'paid' ? operation.paymentStatus : kind === 'removed' ? 'Removido da maquininha' : 'Cancelada'}</span></div>
+                          <p className="opacity-60">R$ {(Number(operation.amountCents || 0) / 100).toFixed(2)} · {operation.paymentMethod === 'debit' ? 'Débito' : 'Crédito'} · {operation.terminalSerial || 'terminal não informado'}</p>
+                          <p className="opacity-50">{operation.createdAt ? new Date(operation.createdAt).toLocaleString('pt-BR') : 'data indisponível'} · {operation.externalOrderId || 'Order Stone não vinculada'}</p>
+                          {kind === 'pending' && <button type="button" onClick={() => void cancelStoneOperation(String(operation.orderId))} disabled={stoneOperationCancelling === String(operation.orderId)} className="mt-1.5 rounded border border-red-300 px-2 py-1 text-[7px] font-bold text-red-700 hover:bg-red-50 disabled:opacity-50">{stoneOperationCancelling === String(operation.orderId) ? 'Cancelando...' : 'Cancelar cobrança'}</button>}
+                          {kind === 'paid' && selectable && <button type="button" onClick={() => void closeStoneOperation(String(operation.orderId))} disabled={stoneOperationClosing === String(operation.orderId) || stoneBulkClosing} className="mt-1.5 rounded border border-green-300 px-2 py-1 text-[7px] font-bold text-green-700 hover:bg-green-50 disabled:opacity-50">{stoneOperationClosing === String(operation.orderId) ? 'Removendo...' : 'Remover da maquininha'}</button>}
+                        </div>
+                      </div>
+                    </div>;
+                  };
+                  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3" role="dialog" aria-modal="true" aria-label="Operações da maquininha Stone">
+                    <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-2 border-[#141414] bg-[#fafafa] shadow-2xl">
+                      <div className="flex items-start justify-between gap-3 border-b border-[#141414]/10 p-4"><div><h3 className="text-base font-bold">Operações da maquininha Stone</h3><p className="text-[8px] opacity-60">Consulte, filtre e remova Orders pagas sem estornar o pagamento.</p></div><button type="button" onClick={() => { setStoneOperationsOpen(false); setStoneSelectedOperationIds([]); }} className="rounded-lg border px-2 py-1 text-[8px] font-bold">Fechar</button></div>
+                      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#141414]/10 bg-white p-3"><div className="flex flex-wrap gap-1">{([['all', 'Todas'], ['pending', `Pendentes (${pending.length})`], ['paid', `Pagas (${paid.filter(operation => !operation.posClosedAt).length})`], ['canceled', `Canceladas (${canceled.length})`], ['removed', `Removidas (${removed.length})`]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setStoneOperationsFilter(value)} className={`rounded-lg px-2 py-1 text-[8px] font-bold ${stoneOperationsFilter === value ? 'bg-purple-600 text-white' : 'border border-[#141414]/15 bg-white'}`}>{label}</button>)}</div><button type="button" onClick={() => void loadStoneOperations()} disabled={stoneOperationsLoading} className="ml-auto rounded-lg border border-purple-300 px-2 py-1 text-[8px] font-bold text-purple-700">{stoneOperationsLoading ? 'Atualizando...' : 'Atualizar'}</button></div>
+                      <div className="flex items-center justify-between gap-2 border-b border-[#141414]/10 px-4 py-2 text-[8px]"><label className="flex items-center gap-1.5 font-bold"><input type="checkbox" checked={selectAllPaid} onChange={toggleSelectAllPaid} className="accent-green-600" /> Selecionar todas as operações pagas disponíveis</label><span className="opacity-60">{stoneSelectedOperationIds.length} selecionada(s)</span></div>
+                      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-4">{filtered.length ? filtered.map(renderOperation) : <p className="py-8 text-center text-[9px] opacity-50">Nenhuma operação encontrada neste filtro.</p>}</div>
+                      <div className="flex items-center justify-between gap-2 border-t border-[#141414]/10 bg-white p-3"><p className="text-[8px] opacity-60">A remoção fecha a Order na Stone e não altera o pagamento.</p><button type="button" onClick={() => void closeSelectedStoneOperations()} disabled={stoneBulkClosing || stoneSelectedOperationIds.length === 0} className="rounded-lg bg-green-600 px-3 py-2 text-[8px] font-bold text-white disabled:opacity-40">{stoneBulkClosing ? 'Removendo selecionadas...' : 'Remover selecionadas da maquininha'}</button></div>
+                    </div>
+                  </div>;
+                })()}
                 <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">
                   <div>
                     <p className="text-[8px] font-bold">Ativação do terminal por QR Code</p>

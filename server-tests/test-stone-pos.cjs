@@ -46,7 +46,7 @@ class MemoryStore {
     const active = this.rows.find(row => row.tenantId === input.tenantId && row.orderId === input.orderId && row.state !== 'FAILED');
     if (active) throw new Error('stone_pos_active');
     const row = { ...input, id: `fixture-${this.rows.length}`, attemptId: 'fixture-attempt', state: 'SENDING',
-      paymentStatus: 'PENDING', externalOrderId: null, errorCode: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      paymentStatus: 'PENDING', externalOrderId: null, posClosedAt: null, errorCode: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
     this.rows.push(row); return { request: row, shouldSend: true };
   }
   async finish(input) {
@@ -59,6 +59,7 @@ class MemoryStore {
   }
   async getByRequestId(tenant, requestId) { return this.rows.find(row => row.tenantId === tenant && row.requestId === requestId) || null; }
   async getLatest(tenant, orderId) { return this.rows.findLast(row => row.tenantId === tenant && row.orderId === orderId) || null; }
+  async close(tenant, id) { const row = this.rows.find(candidate => candidate.tenantId === tenant && candidate.id === id); if (!row) throw new Error('stone_pos_not_found'); row.posClosedAt = new Date().toISOString(); return row; }
 }
 async function testApi() {
   let calls = 0;
@@ -155,7 +156,7 @@ async function testService() {
 }
 async function testHttp() {
   const memory = new MemoryStore(); let sends = 0, prepares = 0;
-  const service = new pos.StonePosService(memory, { env, fetch: async () => { sends++; return { status: 200, json: async () => response() }; } });
+  const service = new pos.StonePosService(memory, { env, fetch: async (url, options) => { sends++; return { status: 200, json: async () => options.method === 'PATCH' ? { id: 'or_fixture', closed: true, status: 'paid' } : response() }; } });
   const app = express(); app.use(express.json());
   routes.registerStonePosRoutes(app, {
     service,
@@ -183,6 +184,10 @@ async function testHttp() {
     assert.equal((await request('/orders', { ...body, orderId: 'other-sale' })).status, 409);
     assert.deepEqual(await (await request('/orders/venda-1', null, 'fixture-other')).json(), { request: null });
     const last = await (await request('/orders/venda-1')).json(); assert.equal(last.paymentStatus, 'PAID'); assert.equal('accountId' in last, false);
+    const bulk = await request('/orders/close', { orderIds: ['venda-1'] });
+    assert.equal(bulk.status, 200); const bulkPayload = await bulk.json(); assert.equal(bulkPayload.requests.length, 1); assert.equal(bulkPayload.errors.length, 0);
+    assert.equal(bulkPayload.requests[0].posClosedAt !== null, true); assert.equal(memory.rows[0].paymentStatus, 'PAID');
+    assert.equal((await request('/orders/close', { orderIds: [] })).status, 400);
     console.log('PASS HTTP privado: exige auth, isola tenant, rejeita valores arbitrários e recupera retry após pagamento');
   } finally { server.closeAllConnections(); await new Promise(r => server.close(r)); }
   const source = fs.readFileSync(path.join(ROOT, 'server.ts'), 'utf8');
