@@ -190,7 +190,7 @@ export interface StoneWorkerDeps {
     orderId: string,
     paymentMethod: string | null,
   ) => Promise<void>;
-  shouldIssueFiscal?: (tenantId: string) => Promise<boolean>;
+  shouldIssueFiscal?: (tenantId: string, paymentMethod?: string | null) => Promise<boolean>;
   closeStoneOrder: (attempt: StoneAttempt, event: StoneEvent) => Promise<void>;
   isEnabled: (tenantId: string) => Promise<boolean>;
 }
@@ -555,7 +555,7 @@ export const processStoneWebhook = async (
   );
 
   const outcomes = [close];
-  if (close.status === 'done' && deps.shouldIssueFiscal && await deps.shouldIssueFiscal(attempt.tenantId)) {
+  if (close.status === 'done' && deps.shouldIssueFiscal && await deps.shouldIssueFiscal(attempt.tenantId, event.paymentMethod)) {
     const fiscal = await runStoneEffectOnce(
       store,
       {

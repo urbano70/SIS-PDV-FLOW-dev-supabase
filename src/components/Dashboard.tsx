@@ -8985,7 +8985,7 @@ export default function Dashboard({
                             className="w-full border border-[#141414]/15 rounded-lg px-3 py-2 text-sm focus:outline-none">
                             <option value="desativado">Desativado — emitir manualmente</option>
                             <option value="apos_confirmacao">Perguntar após pagamento</option>
-                            <option value="automatico_cartao_pix">Automático em Cartão e PIX (perguntar em Dinheiro)</option>
+                            <option value="automatico_cartao_pix">Automático em Cartão, PIX e Stone (perguntar em Dinheiro)</option>
                             <option value="automatico_sempre">Automático em todas as operações</option>
                           </select>
                           <p className="text-xs text-[#141414]/40 mt-1">Requer configuração fiscal salva e certificado ativo no servidor.</p>
