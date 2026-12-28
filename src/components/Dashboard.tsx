@@ -5234,7 +5234,7 @@ export default function Dashboard({
                                   selectedTableId === table.id && !isComandaSelected ? 'ring-2 ring-offset-1 ring-[#141414]/40' : ''
                                 } ${(() => {
                                   const stonePending = orders.some((o: any) =>
-                                    o.tableId && String(o.tableId) === String(table.id) && !o.isComanda &&
+                                    o.tableId && String(o.tableId) === String(table.id) && !o.isComanda && o.status !== 'finalizada' && o.status !== 'aguardando_baixa' &&
                                     (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                   );
                                   if (stonePending) return 'border-amber-500 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 animate-pulse shadow-md shadow-amber-300/70 hover:shadow-lg hover:shadow-amber-400/80';
@@ -5256,7 +5256,7 @@ export default function Dashboard({
                                 <div className="flex flex-wrap items-center justify-center gap-[2px] min-h-5 overflow-hidden w-full">
                                   {(() => {
                                     const stonePending = orders.some((o: any) =>
-                                      o.tableId && String(o.tableId) === String(table.id) && !o.isComanda &&
+                                      o.tableId && String(o.tableId) === String(table.id) && !o.isComanda && o.status !== 'finalizada' && o.status !== 'aguardando_baixa' &&
                                       (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                     );
                                     const types = getTableItemTypes(table.id, false);
@@ -5330,7 +5330,7 @@ export default function Dashboard({
                                   selectedComandaId === comanda.id && isComandaSelected ? 'ring-2 ring-offset-1 ring-[#141414]/40' : ''
                                 } ${(() => {
                                   const stonePending = orders.some((o: any) =>
-                                    o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda &&
+                                    o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda && o.status !== 'finalizada' && o.status !== 'aguardando_baixa' &&
                                     (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                   );
                                   if (stonePending) return 'border-amber-500 bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 animate-pulse shadow-md shadow-amber-300/70 hover:shadow-lg hover:shadow-amber-400/80';
@@ -5352,7 +5352,7 @@ export default function Dashboard({
                                 <div className="flex flex-wrap items-center justify-center gap-[2px] min-h-5 overflow-hidden w-full">
                                   {(() => {
                                     const stonePending = orders.some((o: any) =>
-                                      o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda &&
+                                      o.tableId && String(o.tableId) === String(comanda.id) && !!o.isComanda && o.status !== 'finalizada' && o.status !== 'aguardando_baixa' &&
                                       (String(o.paymentStatus || '').toUpperCase() === 'STONE_PENDING' || String(o.id) === String(paymentIntentOrderId))
                                     );
                                     const types = getTableItemTypes(comanda.id, true);
