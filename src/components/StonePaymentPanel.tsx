@@ -25,6 +25,7 @@ export interface StonePaymentPanelProps {
   canMutate: () => boolean;
   canMutateMessage?: string;
   onBeforeClose?: (handler: (() => Promise<boolean>) | null) => void;
+  onPaymentSettled?: (request: StonePosPublicRequest) => void;
 }
 
 const POLL_INTERVAL_MS = 5_000;
@@ -126,7 +127,7 @@ function statusPresentation(request: StonePosPublicRequest): { label: string; de
   return { label: 'AWAITING_PAYMENT · Aguardando pagamento', detail: 'Selecione a comanda na máquina, ou conclua crédito/débito direto em 1 parcela.', className: 'border-blue-300 bg-blue-50 text-blue-800' };
 }
 
-export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose }: StonePaymentPanelProps) {
+export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose, onPaymentSettled }: StonePaymentPanelProps) {
   const scopeKey = `${tenantId || 'unknown'}:${String(orderId)}`;
   const [options, setOptions] = useState<StonePosOptions | null>(null);
   const [request, setRequest] = useState<StonePosPublicRequest | null>(null);
@@ -146,9 +147,15 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
   const [selectedTerminalId, setSelectedTerminalId] = useState('');
   const pollDeadlineRef = useRef(0);
   const pollInFlightRef = useRef(false);
+  const settledRequestIdRef = useRef<string | null>(null);
 
   useEffect(() => { canMutateRef.current = canMutate; }, [canMutate]);
   useEffect(() => { requestRef.current = request; }, [request]);
+  useEffect(() => {
+    if (!request || !isStonePaymentSettled(request.paymentStatus) || settledRequestIdRef.current === request.id) return;
+    settledRequestIdRef.current = request.id;
+    onPaymentSettled?.(request);
+  }, [onPaymentSettled, request]);
 
   useEffect(() => {
     requestScopeRef.current = scopeKey;
@@ -167,6 +174,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     setTransportUncertain(false);
     setPollingExpired(false);
     setSelectedTerminalId('');
+    settledRequestIdRef.current = null;
   }, [scopeKey]);
 
   // Effects run after render. Until the scope reset effect commits, hide the

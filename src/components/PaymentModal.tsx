@@ -55,6 +55,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   const [selectedItems, setSelectedItems] = useState<Record<string, number>>({});
   const [isConfirming, setIsConfirming] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [stonePaymentSettled, setStonePaymentSettled] = useState(false);
   const isSubmittingRef = useRef(false);
   const paymentRequestIdRef = useRef<string | null>(null);
   const paymentIntentRef = useRef<string | null>(null);
@@ -229,6 +230,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
         return;
       }
       setStep('selection');
+      setStonePaymentSettled(false);
       setIsSplitPayment(false);
       setSplitAmount(0);
       const initialSelected: Record<string, number> = {};
@@ -725,7 +727,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
           <header className="px-6 py-3 bg-[#141414] text-[#E4E3E0] flex justify-between items-center shrink-0">
             <div>
               <h2 className="font-serif italic text-2xl leading-none">Pagamento</h2>
-              <p className="text-[10px] uppercase tracking-widest opacity-50 mt-1">Mesa {order.tableId} • Comanda #{order.id}</p>
+              <p className="text-[10px] uppercase tracking-widest opacity-50 mt-1">{order.isComanda ? `Comanda ${order.tableId}` : `Mesa ${order.tableId}`}</p>
             </div>
             <button onClick={requestClose} disabled={isSubmitting} className="p-1.5 hover:bg-white/10 rounded-full transition-colors disabled:opacity-40 disabled:cursor-wait">
               <X size={20} />
@@ -1507,6 +1509,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       canMutate={canMutate}
                       canMutateMessage={canMutateMessage}
                       onBeforeClose={handler => { stoneBeforeCloseRef.current = handler; }}
+                      onPaymentSettled={() => { setStonePaymentSettled(true); setErrorMessage(null); }}
                     />
                   )}
                 </div>
@@ -1541,11 +1544,11 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                   <button
                     ref={finalizarBtnRef}
                     onClick={() => { void handleFinishPayment().catch(error => setErrorMessage(error?.message || 'Pagamento não confirmado. Confira o pedido antes de tentar novamente.')); }}
-                    disabled={isSubmitting || pixStep === 'loading' || pixStep === 'waiting'}
+                    disabled={isSubmitting || stonePaymentSettled || pixStep === 'loading' || pixStep === 'waiting'}
                     className="w-full bg-[#141414] text-[#E4E3E0] py-3.5 rounded-2xl font-bold text-lg shadow-xl active:scale-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-40 disabled:cursor-wait"
                   >
                     <Check size={20} />
-                    <span>{isSubmitting ? 'Enviando...' : 'Finalizar Pagamento'}</span>
+                    <span>{isSubmitting ? 'Enviando...' : stonePaymentSettled ? 'Pagamento Stone confirmado' : 'Finalizar Pagamento'}</span>
                   </button>
                 </div>
               </div>
