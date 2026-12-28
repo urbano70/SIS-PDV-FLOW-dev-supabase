@@ -8797,21 +8797,36 @@ Enviado via FechaConta · fechaconta.app
             staged.order.deliveryCustomerName = String(delivery.customer_name || '').trim() || null;
           }
         }
-        await commitCriticalOrderState({ tenantId, order: staged.order, tables: staged.tables, comandas: staged.comandas });
-        replaceStagedOrderState(st, staged);
+        let committedStaged = staged;
+        try {
+          await commitCriticalOrderState({ tenantId, order: staged.order, tables: staged.tables, comandas: staged.comandas });
+        } catch (error: any) {
+          // Outro fluxo pode ter liberado a mesa entre a leitura e o commit
+          // (por exemplo, o Dashboard e o webhook chegando juntos). Nesse
+          // caso, não reabra/sobrescreva a entidade: a baixa financeira do
+          // pedido ainda precisa ser confirmada e a mesa será mantida no
+          // estado durável mais recente.
+          if (staged.fullyPaid && error?.code === 'ORDER_STATE_COMMIT_CONFLICT') {
+            await commitCriticalOrderState({ tenantId, order: staged.order });
+            committedStaged = { ...staged, tables: [], comandas: [] };
+          } else {
+            throw error;
+          }
+        }
+        replaceStagedOrderState(st, committedStaged);
         io.to('tenant:' + tenantId).emit('update_orders', st.orders);
         io.to('tenant:' + tenantId).emit('update_tables', st.tables);
         io.to('tenant:' + tenantId).emit('update_comandas', st.comandas);
         io.to('tenant:' + tenantId).emit('stone_payment_updated', {
           orderId: attempt.orderId, paymentId: attempt.id,
           status: event.kind === 'paid' ? 'PAID' : 'REFUNDED', paymentFinalized: staged.fullyPaid,
-          paymentProvider: 'STONE_CONNECT', fiscalDecision: staged.order.fiscalDecision || null,
+          paymentProvider: 'STONE_CONNECT', fiscalDecision: committedStaged.order.fiscalDecision || null,
           terminalId: terminal.terminalId, terminalName: terminal.terminalName,
           terminalSerial: terminal.terminalSerial, waiterId: terminal.waiterId, waiterName: terminal.waiterName,
         });
-        if (staged.fullyPaid) {
-          staged.tables.forEach(table => invalidateClientSession(tenantId, table.id, false));
-          staged.comandas.forEach(comanda => invalidateClientSession(tenantId, comanda.id, true));
+        if (committedStaged.fullyPaid) {
+          committedStaged.tables.forEach(table => invalidateClientSession(tenantId, table.id, false));
+          committedStaged.comandas.forEach(comanda => invalidateClientSession(tenantId, comanda.id, true));
         }
         return { fullyPaid: staged.fullyPaid };
       }),

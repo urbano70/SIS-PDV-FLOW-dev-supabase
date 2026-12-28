@@ -32,6 +32,10 @@ export class StoneApiError extends Error {
 
 const BASE = 'https://api.pagar.me/core/v5/orders';
 const text = (v: unknown): string => String(v ?? '').trim();
+const normalizedAccount = (v: unknown): string => {
+  const account = text(v);
+  return /^acc_[A-Za-z0-9_-]+$/.test(account) ? account.toLowerCase() : '';
+};
 const envValue = (env: StoneApiEnvironment | undefined, key: string): string => text((env ?? process.env)[key]);
 function required(value: unknown, code: string, message: string): string {
   const result = text(value); if (!result) throw new StoneApiError(code, message, 503); return result;
@@ -43,14 +47,20 @@ export function getAccountKey(accountId: string, env?: StoneApiEnvironment): str
   if (mapped) {
     let parsed: any;
     try { parsed = JSON.parse(mapped); } catch { throw new StoneApiError('STONE_ACCOUNT_KEYS_INVALID', 'Mapeamento de contas Stone inválido.', 503); }
-    const key = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed[account] : undefined;
+    const normalized = normalizedAccount(account);
+    const entry = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? Object.entries(parsed as Record<string, unknown>).find(([configured]) => normalizedAccount(configured) === normalized)
+      : undefined;
+    const key = entry?.[1];
     if (typeof key !== 'string' || !key.trim()) throw new StoneApiError('STONE_ACCOUNT_NOT_CONFIGURED', 'Account Stone não configurada.', 503);
     return key.trim();
   }
   const configuredAccount = envValue(env, 'STONE_ACCOUNT_ID');
   const secret = envValue(env, 'STONE_SECRET_KEY');
   if (!configuredAccount || !secret) throw new StoneApiError('STONE_CREDENTIALS_MISSING', 'Credenciais Stone não configuradas no servidor.', 503);
-  if (configuredAccount !== account) throw new StoneApiError('STONE_ACCOUNT_MISMATCH', 'Account Stone não autorizada neste servidor.', 403);
+  if (normalizedAccount(configuredAccount) !== normalizedAccount(account)) {
+    throw new StoneApiError('STONE_ACCOUNT_MISMATCH', 'Account Stone não autorizada neste servidor.', 403);
+  }
   return secret;
 }
 
