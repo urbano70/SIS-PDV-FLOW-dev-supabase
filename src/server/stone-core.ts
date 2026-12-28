@@ -320,8 +320,12 @@ export const parseStoneWebhook = async (
     const nsu = nonEmpty(alias(data, 'code'));
     const transactionId = nonEmpty(transaction && alias(transaction, 'id'));
     const externalReference = orderCode || metadata.initiatorTransactionKey || nonEmpty(alias(data, 'code'));
-    const paymentMethod = nonEmpty(alias(data, 'payment_method', 'paymentMethod'))
-      || nonEmpty(alias(metadata.raw, 'payment_method', 'paymentMethod', 'payment_type', 'paymentType'));
+    const rawPaymentMethod = nonEmpty(alias(data, 'payment_method', 'paymentMethod', 'payment_type', 'paymentType'))
+      || nonEmpty(transaction && alias(transaction, 'payment_method', 'paymentMethod', 'payment_type', 'paymentType', 'transaction_type', 'transactionType'))
+      || nonEmpty(alias(metadata.raw, 'payment_method', 'paymentMethod', 'payment_type', 'paymentType', 'transaction_type', 'transactionType'));
+    // Cash não é um resultado válido de uma cobrança Stone Connect. Alguns
+    // payloads legados usavam cash como fallback quando o tipo não vinha.
+    const paymentMethod = ['cash', 'money', 'dinheiro'].includes(rawPaymentMethod.toLowerCase()) ? null : rawPaymentMethod;
     const refundReference = type === 'charge.refunded'
       ? transactionId || nonEmpty(alias(data, 'code')) || chargeId
       : null;

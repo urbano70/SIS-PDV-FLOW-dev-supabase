@@ -91,13 +91,14 @@ function stonePaymentMethodLabel(value: unknown): string {
   if (['credit', 'credit_card', 'card_credit', 'credito', 'cartao_credito'].includes(normalized)) return 'Crédito';
   if (['debit', 'debit_card', 'card_debit', 'debito', 'cartao_debito'].includes(normalized)) return 'Débito';
   if (['pix', 'instant_payment', 'instant'].includes(normalized)) return 'PIX';
-  return text(value) || 'Stone';
+  return 'Stone';
 }
 function stonePayment(attempt: StoneAttempt, event: StoneEvent, requestId: string): any {
   const meta = metadataOf(event);
   const raw = meta && typeof meta === 'object' ? meta : {};
   const p: any = {
     amount: amountCents(event) / 100, method: stonePaymentMethodLabel(event.paymentMethod), type: 'partial',
+    paymentMethod: text(event.paymentMethod) || undefined,
     timestamp: text(event.paidAt) || text(event?.createdAt) || new Date().toISOString(), requestId,
     provider: 'STONE_CONNECT', externalChargeId: text(event?.chargeId) || undefined,
     externalOrderId: text(event?.orderId) || text(attempt?.externalOrderId) || undefined,
