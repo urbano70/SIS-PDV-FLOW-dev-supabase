@@ -10791,22 +10791,30 @@ export default function Dashboard({
                           <div className="pt-3 border-t border-dashed border-[#141414]/10 space-y-1.5">
                             <p className="text-[9px] uppercase font-bold opacity-40">Pagamentos</p>
                             {order.paymentLog.map((p, pIdx) => {
+                              const isStonePayment = p.provider === 'STONE_CONNECT' || Boolean(p.terminalName);
+                              const rawStoneMethod = String(p.paymentMethod || p.method || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s-]+/g, '_');
+                              const displayMethod = isStonePayment
+                                ? (['credit', 'credit_card', 'card_credit', 'credito', 'cartao_credito'].includes(rawStoneMethod) ? 'Crédito'
+                                  : ['debit', 'debit_card', 'card_debit', 'debito', 'cartao_debito'].includes(rawStoneMethod) ? 'Débito'
+                                    : ['pix', 'instant_payment', 'instant'].includes(rawStoneMethod) ? 'PIX'
+                                      : 'Stone · forma não informada')
+                                : (p.method || 'Não informado');
                               const methodColor =
-                                p.method === 'Dinheiro' ? 'bg-green-50 border-green-200' :
-                                p.method === 'PIX'      ? 'bg-blue-50 border-blue-200' :
-                                p.method === 'Crédito'  ? 'bg-purple-50 border-purple-200' :
+                                displayMethod === 'Dinheiro' ? 'bg-green-50 border-green-200' :
+                                displayMethod === 'PIX'      ? 'bg-blue-50 border-blue-200' :
+                                displayMethod === 'Crédito'  ? 'bg-purple-50 border-purple-200' :
                                                           'bg-orange-50 border-orange-200';
                               const dotColor =
-                                p.method === 'Dinheiro' ? 'bg-green-500' :
-                                p.method === 'PIX'      ? 'bg-blue-500' :
-                                p.method === 'Crédito'  ? 'bg-purple-500' :
+                                displayMethod === 'Dinheiro' ? 'bg-green-500' :
+                                displayMethod === 'PIX'      ? 'bg-blue-500' :
+                                displayMethod === 'Crédito'  ? 'bg-purple-500' :
                                                           'bg-orange-500';
                               return (
                               <div key={pIdx} className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border ${methodColor}`}>
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="font-bold text-xs">{p.method}</span>
+                                    <span className="font-bold text-xs">{displayMethod}</span>
                                     {p.type === 'partial' && (
                                       <span className="text-[8px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-black uppercase">Parcial</span>
                                     )}
