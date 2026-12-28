@@ -97,14 +97,27 @@ function xmlItemNFe(item: ItemNota, idx: number, crt: string, ufEmitente?: strin
 // ── Pagamento ─────────────────────────────────────────────────────────────────
 
 function xmlPagamentosNFe(pags: PagamentoNota[]): string {
-  const detPag = pags.map(p =>
-    `<detPag>` +
-    (p.tpIntegra ? `<tpIntegra>${p.tpIntegra}</tpIntegra>` : '') +
+  const detPag = pags.map(p => {
+    const cAut = p.cAut ?? (p.tPag === '17' ? p.endToEndId : undefined);
+    return `<detPag>` +
     `<tPag>${p.tPag}</tPag>` +
+    (p.xPag ? `<xPag>${p.xPag.substring(0, 60)}</xPag>` : '') +
     `<vPag>${dec(p.vPag, 2)}</vPag>` +
-    (p.cAut ? `<card><tpIntegra>${p.tpIntegra ?? '2'}</tpIntegra><CNPJ>${p.CNPJReceb ?? ''}</CNPJ><tBand>99</tBand><cAut>${p.cAut}</cAut></card>` : '') +
+    (p.dPag ? `<dPag>${p.dPag}</dPag>` : '') +
+    (['03', '04', '17'].includes(p.tPag)
+      ? `<card>` +
+        `<tpIntegra>${p.tpIntegra ?? '2'}</tpIntegra>` +
+        (p.CNPJ ? `<CNPJ>${p.CNPJ}</CNPJ>` : '') +
+        `<tBand>${p.tBand ?? '99'}</tBand>` +
+        (cAut ? `<cAut>${cAut}</cAut>` : '') +
+        (p.CNPJReceb ? `<CNPJReceb>${p.CNPJReceb}</CNPJReceb>` : '') +
+        (p.idTermPag ? `<idTermPag>${p.idTermPag}</idTermPag>` : '') +
+        `</card>`
+      : '') +
+    (p.CNPJPag ? `<CNPJPag>${p.CNPJPag}</CNPJPag>` : '') +
+    (p.UFPag ? `<UFPag>${p.UFPag}</UFPag>` : '') +
     `</detPag>`
-  ).join('');
+  }).join('');
   return `<pag>${detPag}</pag>`;
 }
 

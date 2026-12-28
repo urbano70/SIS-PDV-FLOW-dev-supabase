@@ -88,22 +88,27 @@ function xmlItem(item: ItemNota, idx: number, crt: string): string {
 }
 
 function xmlPagamentos(pags: PagamentoNota[], total: number, troco = 0): string {
-  const detPag = pags.map(p =>
-    `<detPag>` +
-    (p.tpIntegra ? `<tpIntegra>${p.tpIntegra}</tpIntegra>` : '') +
+  const detPag = pags.map(p => {
+    const cAut = p.cAut ?? (p.tPag === '17' ? p.endToEndId : undefined);
+    return `<detPag>` +
     `<tPag>${p.tPag}</tPag>` +
-    `<vPag>${dec(p.vPag, 2)}</vPag>` +
     (p.tPag === '99' ? `<xPag>${(p.xPag ?? 'OUTROS').substring(0, 60)}</xPag>` : '') +
+    `<vPag>${dec(p.vPag, 2)}</vPag>` +
+    (p.dPag ? `<dPag>${p.dPag}</dPag>` : '') +
     (['03', '04', '17'].includes(p.tPag)
       ? `<card>` +
         `<tpIntegra>${p.tpIntegra ?? '2'}</tpIntegra>` +
-        (p.CNPJReceb ? `<CNPJ>${p.CNPJReceb}</CNPJ>` : '') +
+        (p.CNPJ ? `<CNPJ>${p.CNPJ}</CNPJ>` : '') +
         `<tBand>${p.tBand ?? '99'}</tBand>` +
-        (p.cAut ? `<cAut>${p.cAut}</cAut>` : '') +
+        (cAut ? `<cAut>${cAut}</cAut>` : '') +
+        (p.CNPJReceb ? `<CNPJReceb>${p.CNPJReceb}</CNPJReceb>` : '') +
+        (p.idTermPag ? `<idTermPag>${p.idTermPag}</idTermPag>` : '') +
         `</card>`
       : '') +
+    (p.CNPJPag ? `<CNPJPag>${p.CNPJPag}</CNPJPag>` : '') +
+    (p.UFPag ? `<UFPag>${p.UFPag}</UFPag>` : '') +
     `</detPag>`
-  ).join('');
+  }).join('');
   return `<pag>${detPag}<vTroco>${dec(troco, 2)}</vTroco></pag>`;
 }
 

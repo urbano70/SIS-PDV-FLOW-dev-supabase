@@ -109,6 +109,7 @@ function stonePayment(attempt: StoneAttempt, event: StoneEvent, requestId: strin
     nsu: text(event.nsu ?? raw.nsu ?? raw.code) || undefined,
     authorization: text(event?.metadata?.authorizationCode ?? raw.authorization_code ?? raw.authorizationCode) || undefined,
     brand: text(event?.metadata?.schemeName ?? raw.scheme_name ?? raw.schemeName) || undefined,
+    endToEndId: text(event?.metadata?.endToEndId ?? raw.end_to_end_id ?? raw.endToEndId ?? raw.e2e_id ?? raw.e2eId) || undefined,
     transactionRef: text(event?.metadata?.initiatorTransactionKey ?? raw.initiator_transaction_key ??
       raw.initiatorTransactionKey ?? event?.transactionId) || undefined,
   };
