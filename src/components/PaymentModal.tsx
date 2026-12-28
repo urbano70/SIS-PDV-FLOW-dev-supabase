@@ -44,6 +44,23 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   useEffect(() => { onCloseRef.current = onClose; });
   const stoneBeforeCloseRef = useRef<(() => Promise<boolean>) | null>(null);
 
+  // O webhook é aplicado no servidor antes de o evento ser emitido. O
+  // Dashboard já reage a ele, mas o modal precisa fechar por conta própria;
+  // caso contrário, fica aberto mesmo com a mesa já liberada. Pagamentos
+  // parciais não fecham o modal porque paymentFinalized permanece falso.
+  useEffect(() => {
+    if (!isOpen || !stoneConnectEnabled) return;
+    const handler = (data: any) => {
+      if (String(data?.orderId) !== String(order.id)) return;
+      if (String(data?.status || '').toUpperCase() !== 'PAID' || data.paymentFinalized !== true) return;
+      setStonePaymentSettled(true);
+      setErrorMessage(null);
+      onCloseRef.current();
+    };
+    socket.on('stone_payment_updated', handler);
+    return () => { socket.off('stone_payment_updated', handler); };
+  }, [isOpen, order.id, stoneConnectEnabled]);
+
   const confirmPopupRef = useRef<HTMLDivElement>(null);
   const dinheiroCardRef = useRef<HTMLDivElement>(null);
   const finalizarBtnRef = useRef<HTMLButtonElement>(null);
@@ -1509,7 +1526,17 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       canMutate={canMutate}
                       canMutateMessage={canMutateMessage}
                       onBeforeClose={handler => { stoneBeforeCloseRef.current = handler; }}
-                      onPaymentSettled={() => { setStonePaymentSettled(true); setErrorMessage(null); }}
+                      onPaymentSettled={(request) => {
+                        setStonePaymentSettled(true);
+                        setErrorMessage(null);
+                        // O polling do POS pode confirmar a liquidação mesmo
+                        // quando o socket/webhook ainda não chegou ao browser.
+                        // PAID neste endpoint representa a cobrança total; o
+                        // modal não deve permanecer aberto nesse estado.
+                        if (String(request.paymentStatus || '').toUpperCase() === 'PAID') {
+                          onCloseRef.current();
+                        }
+                      }}
                     />
                   )}
                 </div>
