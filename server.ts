@@ -8804,11 +8804,40 @@ Enviado via FechaConta · fechaconta.app
           // Outro fluxo pode ter liberado a mesa entre a leitura e o commit
           // (por exemplo, o Dashboard e o webhook chegando juntos). Nesse
           // caso, não reabra/sobrescreva a entidade: a baixa financeira do
-          // pedido ainda precisa ser confirmada e a mesa será mantida no
-          // estado durável mais recente.
+          // pedido ainda precisa ser confirmada. Releia as entidades para
+          // liberar a comanda/mesa somente se ela ainda apontar para este
+          // pedido; se outro pedido já a ocupou, preserve o novo vínculo.
           if (staged.fullyPaid && error?.code === 'ORDER_STATE_COMMIT_CONFLICT') {
-            await commitCriticalOrderState({ tenantId, order: staged.order });
-            committedStaged = { ...staged, tables: [], comandas: [] };
+            const localRelease = (rows: any[]) => rows.map((row: any) => ({
+              ...row, status: 'free', currentOrder: null, linkedTo: null,
+            }));
+            let durableTables: any[] = [];
+            let durableComandas: any[] = [];
+            if (db) {
+              const [tableResult, comandaResult] = await Promise.all([
+                db.from('tables').select('id, status, current_order, linked_to').eq('tenant_id', tenantId).eq('current_order', String(staged.order.id)),
+                db.from('comandas').select('id, status, current_order, linked_to').eq('tenant_id', tenantId).eq('current_order', String(staged.order.id)),
+              ]);
+              if (tableResult.error) throw tableResult.error;
+              if (comandaResult.error) throw comandaResult.error;
+              durableTables = (tableResult.data || []).map((row: any) => ({
+                id: row.id, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: row.current_order,
+              }));
+              durableComandas = (comandaResult.data || []).map((row: any) => ({
+                id: row.id, status: 'free', currentOrder: null, linkedTo: null, expectedCurrentOrder: row.current_order,
+              }));
+            }
+            await commitCriticalOrderState({
+              tenantId,
+              order: staged.order,
+              tables: durableTables,
+              comandas: durableComandas,
+            });
+            committedStaged = {
+              ...staged,
+              tables: localRelease(staged.tables || []),
+              comandas: localRelease(staged.comandas || []),
+            };
           } else {
             throw error;
           }
