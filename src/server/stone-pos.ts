@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cancelStoneOrder, closeStoneOrder, createStonePosOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
+import { cancelStoneOrder, closeStoneOrder, createStonePosOrder, getStoneOrder, StoneApiError, type StoneFetchOptions, type StonePosOrderInput } from './stone-api.ts';
 import type { StonePosRequest, SupabaseStonePosStore } from './stone-pos-store.ts';
 
 export class StonePosError extends Error {
@@ -130,5 +130,37 @@ export class StonePosService {
     } catch {
       throw new StonePosError('STONE_POS_CLOSE_PERSISTENCE_UNKNOWN', 503);
     }
+  }
+
+  async inspectOrphan(accountId: string, externalOrderId: string): Promise<Record<string, unknown>> {
+    const payload = await getStoneOrder(accountId, externalOrderId, this.options);
+    const status = String(payload?.status || '').toLowerCase();
+    const closed = payload?.closed === true;
+    const state = closed && status === 'canceled' ? 'canceled'
+      : closed && status === 'paid' ? 'paid'
+      : ['paid', 'authorized', 'captured'].includes(status) ? 'paid'
+      : ['canceled', 'cancelled', 'refunded'].includes(status) ? 'canceled'
+      : 'pending';
+    return {
+      externalOrderId,
+      state,
+      status: payload?.status ?? null,
+      closed,
+      amount: payload?.amount ?? null,
+      createdAt: payload?.created_at ?? payload?.createdAt ?? null,
+    };
+  }
+
+  async cancelOrphan(accountId: string, externalOrderId: string): Promise<Record<string, unknown>> {
+    const current = await this.inspectOrphan(accountId, externalOrderId);
+    if (current.state === 'paid') throw new StonePosError('STONE_ORPHAN_ALREADY_PAID', 409);
+    if (current.state === 'canceled') return current;
+    const canceled = await cancelStoneOrder(accountId, externalOrderId, this.options);
+    return {
+      ...current,
+      state: 'canceled',
+      status: canceled?.status ?? 'canceled',
+      closed: canceled?.closed === true,
+    };
   }
 }

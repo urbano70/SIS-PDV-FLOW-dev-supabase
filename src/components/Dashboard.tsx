@@ -1281,6 +1281,10 @@ export default function Dashboard({
   const [stoneOperationsFilter, setStoneOperationsFilter] = useState<'all' | 'pending' | 'paid' | 'canceled' | 'removed'>('all');
   const [stoneSelectedOperationIds, setStoneSelectedOperationIds] = useState<string[]>([]);
   const [stoneBulkClosing, setStoneBulkClosing] = useState(false);
+  const [stoneOrphanIds, setStoneOrphanIds] = useState('');
+  const [stoneOrphanResults, setStoneOrphanResults] = useState<any[]>([]);
+  const [stoneOrphanSelectedIds, setStoneOrphanSelectedIds] = useState<string[]>([]);
+  const [stoneOrphanLoading, setStoneOrphanLoading] = useState(false);
   const generateStoneActivationQr = async () => {
     if (!tenantId) { toast.error('Estabelecimento não identificado.'); return; }
     setStoneActivationLoading(true);
@@ -1314,6 +1318,36 @@ export default function Dashboard({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível listar as operações Stone.');
     } finally { setStoneOperationsLoading(false); }
+  };
+  const parseStoneOrphanIds = () => [...new Set(stoneOrphanIds.split(/[\s,;]+/).map(value => value.trim()).filter(Boolean))];
+  const inspectStoneOrphans = async () => {
+    const orderIds = parseStoneOrphanIds();
+    if (!orderIds.length) { toast.error('Cole pelo menos um ID externo or_...'); return; }
+    setStoneOrphanLoading(true);
+    try {
+      const response = await adminFetch('/api/payments/stone/orphan-orders/inspect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      setStoneOrphanResults(Array.isArray(payload.results) ? payload.results : []);
+      toast.success('Status das Orders consultado.');
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível consultar as Orders.'); }
+    finally { setStoneOrphanLoading(false); }
+  };
+  const cancelSelectedStoneOrphans = async () => {
+    const selected = stoneOrphanResults.filter(result => result.state === 'pending' && result.ok !== false && stoneOrphanSelectedIds.includes(String(result.externalOrderId))).map(result => String(result.externalOrderId));
+    if (!selected.length) { toast.error('Nenhuma Order pendente disponível para cancelamento.'); return; }
+    if (!window.confirm(`Cancelar estas ${selected.length} Order(s) pendente(s)?\n\n${selected.join('\n')}\n\nOrders pagas não serão alteradas.`)) return;
+    setStoneOrphanLoading(true);
+    try {
+      const response = await adminFetch('/api/payments/stone/orphan-orders/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderIds: selected }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      setStoneOrphanResults(Array.isArray(payload.results) ? payload.results : []);
+      setStoneOrphanSelectedIds([]);
+      await loadStoneOperations();
+      toast.success('Processamento concluído. A lista foi atualizada.');
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível cancelar as Orders.'); }
+    finally { setStoneOrphanLoading(false); }
   };
   const cancelStoneOperation = async (orderId: string) => {
     if (!window.confirm('Cancelar esta cobrança pendente? Ela não poderá mais ser paga na maquininha.')) return;
@@ -8181,6 +8215,24 @@ export default function Dashboard({
                     </div>
                   </div>;
                 })()}
+                <div className="rounded-xl border border-red-200 bg-red-50/60 p-3 space-y-2">
+                  <div>
+                    <p className="text-[8px] font-bold">Orders Stone órfãs</p>
+                    <p className="text-[7px] leading-tight opacity-70">Cole IDs externos <code>or_...</code> que aparecem na Stone, mas não no FechaConta. A consulta classifica cada Order antes de qualquer ação.</p>
+                  </div>
+                  <textarea value={stoneOrphanIds} onChange={event => setStoneOrphanIds(event.target.value)} placeholder="or_1NLozdotLc2egAW5\nor_..." rows={3} className="w-full resize-y rounded-lg border border-red-200 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:border-red-400" />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onClick={() => void inspectStoneOrphans()} disabled={stoneOrphanLoading} className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[7px] font-bold text-white disabled:opacity-50">{stoneOrphanLoading ? 'Processando...' : 'Consultar Orders'}</button>
+                    <button type="button" onClick={() => void cancelSelectedStoneOrphans()} disabled={stoneOrphanLoading || !stoneOrphanSelectedIds.length} className="rounded-lg border border-red-400 px-2.5 py-1.5 text-[7px] font-bold text-red-700 disabled:opacity-40">Cancelar pendentes selecionadas</button>
+                    <span className="text-[6.5px] opacity-60">Pagas, canceladas e inexistentes são protegidas.</span>
+                  </div>
+                  {!!stoneOrphanResults.length && <div className="space-y-1 border-t border-red-200 pt-2">{stoneOrphanResults.map(result => {
+                    const state = String(result.state || 'error');
+                    const label = state === 'pending' ? 'Pendente' : state === 'paid' ? 'Paga — bloqueada' : state === 'canceled' ? 'Cancelada' : state === 'not_found' ? 'Inexistente' : 'Erro';
+                    const id = String(result.externalOrderId);
+                    return <div key={id} className="flex items-center justify-between gap-2 rounded-lg border border-red-100 bg-white px-2 py-1.5 text-[7px]">{state === 'pending' && result.ok !== false && <input type="checkbox" aria-label={`Selecionar ${id}`} checked={stoneOrphanSelectedIds.includes(id)} onChange={() => setStoneOrphanSelectedIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])} className="accent-red-600" />}<code className="min-w-0 flex-1 truncate">{id}</code><span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${state === 'pending' ? 'bg-amber-100 text-amber-800' : state === 'paid' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{label}</span></div>;
+                  })}</div>}
+                </div>
                 <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 space-y-2">
                   <div>
                     <p className="text-[8px] font-bold">Ativação do terminal por QR Code</p>

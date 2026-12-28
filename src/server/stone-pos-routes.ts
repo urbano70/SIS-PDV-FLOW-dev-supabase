@@ -6,10 +6,12 @@ import type { StonePosRequest } from './stone-pos-store.ts';
 export interface StonePosRoutesDeps {
   authorize(req: Request, res: Response): Promise<{ tenantId: string; userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' } | null>;
   service: StonePosService | null;
+  accountId(tenantId: string): Promise<string | null>;
   options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }, orderId?: string): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; terminalSelectionRequired?: boolean; terminalChoices?: Array<{ id: string; name: string; serial: string; waiterName?: string }>; missing: string[] }>;
   prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit'; terminalId?: string }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
   /** Atualiza o bloqueio visual e de lançamento da mesa após uma mudança durável. */
   onRequestStateChanged?(tenantId: string, request: StonePosRequest): Promise<void> | void;
+  onOrphanAction?(tenantId: string, orderId: string, action: 'inspected' | 'canceled', result: Record<string, unknown>): Promise<void> | void;
 }
 const reference = (value: unknown): value is string => typeof value === 'string' && value.length <= 128 && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value);
 const errorCode = (error: any): string => {
@@ -32,6 +34,11 @@ const fail = (res: Response, error: unknown) => {
   }
   return res.status(status).json(payload);
 };
+const orphanIds = (body: any): string[] | null => {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.orderIds) || body.orderIds.length < 1 || body.orderIds.length > 200) return null;
+  const ids = [...new Set(body.orderIds.map((value: unknown) => typeof value === 'string' ? value.trim() : '').filter((value: string) => /^or_[A-Za-z0-9_-]{1,120}$/.test(value)))];
+  return ids.length === body.orderIds.length ? ids : null;
+};
 
 export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): void {
   app.get('/api/payments/stone/options', async (req, res) => {
@@ -50,6 +57,48 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
       const requests = await deps.service.store.list(auth.tenantId, rawLimit);
       return res.json({ requests: requests.map(publicStonePosRequest) });
     } catch (error) { return fail(res, error); }
+  });
+  app.post('/api/payments/stone/orphan-orders/inspect', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (auth.role && !['admin', 'cashier'].includes(auth.role)) return res.status(403).json({ error: 'STONE_ORPHAN_ADMIN_REQUIRED' });
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    const orderIds = orphanIds(req.body);
+    if (!orderIds) return res.status(400).json({ error: 'STONE_ORPHAN_ORDER_IDS_INVALID' });
+    const accountId = await deps.accountId(auth.tenantId);
+    if (!accountId) return res.status(503).json({ error: 'STONE_ACCOUNT_TENANT_BINDING' });
+    const results: Array<Record<string, unknown>> = [];
+    for (const orderId of orderIds) {
+      try {
+        const result = await deps.service.inspectOrphan(accountId, orderId);
+        await deps.onOrphanAction?.(auth.tenantId, orderId, 'inspected', result);
+        results.push({ ...result, ok: true });
+      } catch (error) {
+        const code = errorCode(error);
+        results.push({ externalOrderId: orderId, state: error instanceof StoneApiError && error.status === 404 ? 'not_found' : 'error', ok: false, error: code, ...(error instanceof StoneApiError ? { message: error.message } : {}) });
+      }
+    }
+    return res.json({ results });
+  });
+  app.post('/api/payments/stone/orphan-orders/cancel', async (req, res) => {
+    const auth = await deps.authorize(req, res); if (!auth) return;
+    if (auth.role && !['admin', 'cashier'].includes(auth.role)) return res.status(403).json({ error: 'STONE_ORPHAN_ADMIN_REQUIRED' });
+    if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
+    const orderIds = orphanIds(req.body);
+    if (!orderIds) return res.status(400).json({ error: 'STONE_ORPHAN_ORDER_IDS_INVALID' });
+    const accountId = await deps.accountId(auth.tenantId);
+    if (!accountId) return res.status(503).json({ error: 'STONE_ACCOUNT_TENANT_BINDING' });
+    const results: Array<Record<string, unknown>> = [];
+    for (const orderId of orderIds) {
+      try {
+        const result = await deps.service.cancelOrphan(accountId, orderId);
+        await deps.onOrphanAction?.(auth.tenantId, orderId, 'canceled', result);
+        results.push({ ...result, ok: true });
+      } catch (error) {
+        const code = errorCode(error);
+        results.push({ externalOrderId: orderId, state: code === 'STONE_ORPHAN_ALREADY_PAID' ? 'paid' : 'error', ok: false, error: code, ...(error instanceof StoneApiError ? { message: error.message } : {}) });
+      }
+    }
+    return res.json({ results });
   });
   app.get('/api/payments/stone/orders/:orderId', async (req, res) => {
     const auth = await deps.authorize(req, res); if (!auth) return;
