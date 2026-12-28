@@ -8834,10 +8834,16 @@ Enviado via FechaConta · fechaconta.app
         throw Object.assign(new Error('STONE_FISCAL_FAILED'), { code: 'STONE_FISCAL_FAILED', ambiguous: status >= 500 || body?.pendente === true || body?.status === 'RESULTADO_DESCONHECIDO' });
       },
       closeStoneOrder: async (attempt, event) => {
-        await closeStoneOrder(event.accountId, event.orderId);
+        // A tentativa é a fonte canônica dos identificadores usados para criar
+        // a Order. O webhook pode trazer aliases/variações desses campos; usar
+        // os valores persistidos evita fechar uma Order diferente ou não fechar
+        // nada mesmo depois de o pagamento já ter sido aplicado localmente.
+        const accountId = attempt.accountId || event.accountId;
+        const externalOrderId = attempt.externalOrderId || event.orderId;
+        await closeStoneOrder(accountId, externalOrderId);
         // O fechamento remoto precisa refletir na lista local para que a
         // cobrança paga deixe de aparecer como pendente de remoção.
-        await stonePosService?.closeByExternalOrderId(attempt.tenantId, event.orderId);
+        await stonePosService?.closeByExternalOrderId(attempt.tenantId, externalOrderId);
       },
     };
     let stopping = false; let running: Promise<void> | null = null;
