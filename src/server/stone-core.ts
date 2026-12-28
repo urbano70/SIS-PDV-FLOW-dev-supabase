@@ -28,6 +28,7 @@ export interface StoneMetadata {
   initiatorTransactionKey?: string | null;
   installmentQuantity?: number | null;
   installmentType?: string | null;
+  endToEndId?: string | null;
 }
 
 export interface StoneEvent {
@@ -248,6 +249,7 @@ const normalizedMetadata = (value: unknown): StoneMetadata => {
     initiatorTransactionKey: nonEmpty(alias(raw, 'initiator_transaction_key', 'initiatorTransactionKey')),
     installmentQuantity: parsedInstallment === null || !Number.isFinite(parsedInstallment) ? null : parsedInstallment,
     installmentType: nonEmpty(alias(raw, 'installment_type', 'installmentType')),
+    endToEndId: nonEmpty(alias(raw, 'end_to_end_id', 'endToEndId', 'e2e_id', 'e2eId')),
   };
 };
 

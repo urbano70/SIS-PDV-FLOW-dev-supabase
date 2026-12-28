@@ -9045,6 +9045,30 @@ export default function Dashboard({
                           <FileText className="text-[#141414]" size={16} />
                           <h3 className="font-serif italic text-base leading-none">Configurações de Emissão</h3>
                         </div>
+                        <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 mb-4">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="text-blue-700 text-sm">ⓘ</span>
+                            <p className="text-xs font-black uppercase tracking-wide text-blue-700">Pagamento eletrônico Stone</p>
+                          </div>
+                          <p className="text-xs text-[#141414]/65 leading-relaxed mb-3">
+                            Informe o CNPJ oficial da adquirente ou instituição de pagamento indicado pela Stone. Não informe o CNPJ do restaurante, StoneCode, serial da maquininha ou Account ID.
+                          </p>
+                          <div className="flex flex-col gap-1">
+                            <label className="text-xs font-semibold uppercase text-[#141414]/50">CNPJ da adquirente Stone</label>
+                            <input
+                              type="text"
+                              value={cfg.stoneAcquirerCnpj || ''}
+                              onChange={e => upd('stoneAcquirerCnpj', e.target.value)}
+                              placeholder="00.000.000/0000-00"
+                              inputMode="numeric"
+                              maxLength={18}
+                              className="border border-[#141414]/15 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-blue-300"
+                            />
+                            <p className="text-[11px] text-[#141414]/45 leading-tight">
+                              Esse dado é obrigatório para emitir automaticamente NFC-e/NF-e de pagamentos Stone em cartão, débito ou Pix.
+                            </p>
+                          </div>
+                        </div>
                         <div className="mb-4">
                           <label className="text-xs font-semibold uppercase text-[#141414]/50 mb-1.5 block">Emissão Automática de NFC-e</label>
                           <select value={cfg.emissaoNfce || 'desativado'} onChange={e => upd('emissaoNfce', e.target.value)}

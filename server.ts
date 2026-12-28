@@ -5449,8 +5449,57 @@ Enviado via FechaConta · fechaconta.app
   // POST /api/fiscal/nfce/:orderId
   // Trusted internal callers reuse this service; the HTTP wrapper below keeps
   // the existing admin authorization, without an invented internal token.
+  const fiscalPaymentCode = (method: unknown): string => {
+    const normalized = String(method ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s-]+/g, '_');
+    if (['credito', 'credit', 'credit_card', 'card_credit', 'cartao_credito'].includes(normalized)) return '03';
+    if (['debito', 'debit', 'debit_card', 'card_debit', 'cartao_debito'].includes(normalized)) return '04';
+    if (['pix', 'instant', 'instant_payment'].includes(normalized)) return '17';
+    if (['dinheiro', 'cash'].includes(normalized)) return '01';
+    return T_PAG.outros;
+  };
+
+  const fiscalBrandCode = (brand: unknown): string => {
+    const normalized = String(brand ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_-]+/g, '');
+    if (normalized.includes('visa')) return '01';
+    if (normalized.includes('master')) return '02';
+    if (normalized.includes('amex') || normalized.includes('americanexpress')) return '03';
+    if (normalized.includes('elo')) return '06';
+    if (normalized.includes('hiper')) return '07';
+    if (normalized.includes('cabal')) return '08';
+    if (normalized.includes('sorocred')) return '09';
+    return '99';
+  };
+
+  const dateOnly = (value: unknown): string | undefined => {
+    const date = new Date(String(value ?? ''));
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 10);
+  };
+
+  const stoneFiscalPayments = (order: any, fiscalConfig: any): PagamentoNota[] => {
+    const entries = (Array.isArray(order?.paymentLog) ? order.paymentLog : [])
+      .filter((entry: any) => String(entry?.provider ?? '').toUpperCase() === 'STONE_CONNECT')
+      .filter((entry: any) => String(entry?.type ?? '').toLowerCase() !== 'refund' && Number(entry?.amount) > 0);
+    return entries.map((entry: any) => {
+      const tPag = fiscalPaymentCode(entry.method);
+      const isPix = tPag === '17';
+      return {
+        tPag,
+        vPag: Number(entry.amount),
+        dPag: dateOnly(entry.timestamp),
+        tpIntegra: '1',
+        // Só usar CNPJ da adquirente quando cadastrado explicitamente.
+        CNPJ: fiscalConfig?.stoneAcquirerCnpj ? String(fiscalConfig.stoneAcquirerCnpj).replace(/\D/g, '') : undefined,
+        cAut: entry.authorization ? String(entry.authorization) : undefined,
+        tBand: tPag === '17' ? '99' : fiscalBrandCode(entry.brand),
+        CNPJReceb: String(fiscalConfig.cnpj).replace(/\D/g, ''),
+        idTermPag: entry.terminalSerial ? String(entry.terminalSerial) : undefined,
+        endToEndId: isPix && entry.endToEndId ? String(entry.endToEndId) : undefined,
+      } as PagamentoNota;
+    });
+  };
+
   async function issueNfceForOrder(orderId: string, input: any, res: any) {
-    const { tenantId, pagamento, cpfConsumidor, consolidarItem, asyncMode, valorOverride } = input as { tenantId: string; pagamento: string; cpfConsumidor?: string; consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string }; asyncMode?: boolean; valorOverride?: number };
+    const { tenantId, pagamento, cpfConsumidor, consolidarItem, asyncMode, valorOverride, integratedPayment } = input as { tenantId: string; pagamento: string; cpfConsumidor?: string; consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string }; asyncMode?: boolean; valorOverride?: number; integratedPayment?: boolean };
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
 
     // Carregar configuração fiscal
@@ -5568,7 +5617,17 @@ Enviado via FechaConta · fechaconta.app
     // Montar pagamento
     const tPag = T_PAG[pagamento] || T_PAG.outros;
     console.log(`[NFC-e] orderId=${orderId} pagamento_recebido="${pagamento}" → tPag="${tPag}"`);
-    const pagamentos: PagamentoNota[] = [{ tPag, vPag: total }];
+    const stonePayments = integratedPayment ? stoneFiscalPayments(order, fiscalConfig) : [];
+    if (integratedPayment && stonePayments.length === 0) {
+      return res.status(422).json({ error: 'Pagamento Stone confirmado, mas os dados não foram encontrados no paymentLog.' });
+    }
+    const acquirerCnpj = String(fiscalConfig.stoneAcquirerCnpj ?? '').replace(/\D/g, '');
+    if (integratedPayment && stonePayments.some(payment => ['03', '04', '17'].includes(payment.tPag)) && !/^\d{14}$/.test(acquirerCnpj)) {
+      return res.status(422).json({ error: 'Configure o CNPJ real da adquirente Stone em Configurações → Fiscal antes da emissão automática.' });
+    }
+    const pagamentos: PagamentoNota[] = stonePayments.length > 0
+      ? stonePayments
+      : [{ tPag, vPag: total }];
 
     // Montar emitente
     const emitente: EstabelecimentoFiscal = {
@@ -8750,7 +8809,7 @@ Enviado via FechaConta · fechaconta.app
         let status = 200; let body: any;
         const capture: any = { status: (value: number) => { status = value; return capture; }, json: (value: any) => { body = value; return capture; } };
         const fiscalMethod = ({ credit_card: 'credito', debit_card: 'debito', cash: 'dinheiro', pix: 'pix' } as Record<string, string>)[method || ''] || 'outros';
-        await issueNfceForOrder(orderId, { tenantId, pagamento: fiscalMethod, asyncMode: false }, capture);
+        await issueNfceForOrder(orderId, { tenantId, pagamento: fiscalMethod, asyncMode: false, integratedPayment: true }, capture);
         if ((status === 409 && body?.chaveAcesso) || (status === 200 && ['AUTORIZADO', 'AUTORIZADO_COM_ALERTA'].includes(body?.status))) {
           await loadTenantIfNeeded(tenantId);
           const st = getState(tenantId);

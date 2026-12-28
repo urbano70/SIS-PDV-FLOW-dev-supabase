@@ -104,10 +104,15 @@ export interface ItemNota {
 export interface PagamentoNota {
   tPag: string;    // código tabela SEFAZ: '01' dinheiro, '03' cartão crédito, '04' débito, '17' pix...
   vPag: number;
+  dPag?: string;   // data do pagamento, YYYY-MM-DD
   tpIntegra?: '1' | '2';  // 1=integrado, 2=não integrado
+  CNPJ?: string;   // CNPJ da instituição de pagamento/adquirente
   cAut?: string;
+  tBand?: string;  // código oficial da bandeira
   CNPJReceb?: string;
   idTermPag?: string;
+  CNPJPag?: string;
+  UFPag?: string;
   endToEndId?: string;    // Pix
   xPag?: string;          // descrição quando tPag='99'
 }
