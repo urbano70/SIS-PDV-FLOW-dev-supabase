@@ -4743,6 +4743,16 @@ Enviado via FechaConta · fechaconta.app
   registerStonePosRoutes(app, {
     authorize: (req, res) => authorizeStonePosRequest(req, res),
     service: stonePosService,
+    accountId: async (tenantId) => withTenantCommand(tenantId, async () => {
+      await loadTenantIfNeeded(tenantId);
+      const config = resolveStonePosConfig(tenantId, getState(tenantId).pizzariaConfig, { role: 'admin' });
+      return config.missing.includes('STONE_ACCOUNT_TENANT_BINDING') || config.missing.includes('STONE_ACCOUNT_AMBIGUOUS') ? null : config.accountId;
+    }),
+    onOrphanAction: async (tenantId, orderId, action, result) => {
+      writeAudit(tenantId, `stone_orphan_${action}`, 'ADM',
+        `${action === 'canceled' ? 'Cancelada' : 'Consultada'} Order Stone órfã ${orderId}`,
+        { externalOrderId: orderId, action, ...result });
+    },
     options: async (tenantId, operator, orderId) => withTenantCommand(tenantId, async () => {
       await loadTenantIfNeeded(tenantId);
       const st = getState(tenantId);
