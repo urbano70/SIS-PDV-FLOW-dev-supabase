@@ -4750,7 +4750,7 @@ Enviado via FechaConta · fechaconta.app
     }),
     onOrphanAction: async (tenantId, orderId, action, result) => {
       writeAudit(tenantId, `stone_orphan_${action}`, 'ADM',
-        `${action === 'canceled' ? 'Cancelada' : 'Consultada'} Order Stone órfã ${orderId}`,
+        `${action === 'canceled' ? 'Cancelada' : action === 'closed' ? 'Removida da maquininha' : 'Consultada'} Order Stone órfã ${orderId}`,
         { externalOrderId: orderId, action, ...result });
     },
     options: async (tenantId, operator, orderId) => withTenantCommand(tenantId, async () => {
@@ -8833,8 +8833,11 @@ Enviado via FechaConta · fechaconta.app
         }
         throw Object.assign(new Error('STONE_FISCAL_FAILED'), { code: 'STONE_FISCAL_FAILED', ambiguous: status >= 500 || body?.pendente === true || body?.status === 'RESULTADO_DESCONHECIDO' });
       },
-      closeStoneOrder: async (_attempt, event) => {
+      closeStoneOrder: async (attempt, event) => {
         await closeStoneOrder(event.accountId, event.orderId);
+        // O fechamento remoto precisa refletir na lista local para que a
+        // cobrança paga deixe de aparecer como pendente de remoção.
+        await stonePosService?.closeByExternalOrderId(attempt.tenantId, event.orderId);
       },
     };
     let stopping = false; let running: Promise<void> | null = null;
