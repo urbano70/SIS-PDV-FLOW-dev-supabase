@@ -1,10 +1,25 @@
+const normalizedStoneAccount = (value: unknown): string => {
+  const account = typeof value === 'string' ? value.trim() : '';
+  return /^acc_[A-Za-z0-9_-]+$/.test(account) ? account.toLowerCase() : '';
+};
+
+function mappedStoneValue(mappings: unknown, accountId: string): unknown {
+  if (!mappings || typeof mappings !== 'object' || Array.isArray(mappings)) return undefined;
+  const normalized = normalizedStoneAccount(accountId);
+  if (!normalized) return undefined;
+  const entry = Object.entries(mappings as Record<string, unknown>)
+    .find(([key]) => normalizedStoneAccount(key) === normalized);
+  return entry?.[1];
+}
+
 export function stoneAccountBelongsToTenant(accountId: string, tenantId: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (!accountId || !tenantId || tenantId === 'default') return false;
+  const normalizedAccount = normalizedStoneAccount(accountId);
+  if (!normalizedAccount || !tenantId || tenantId === 'default') return false;
   try {
     const mappings = env.STONE_ACCOUNT_TENANTS_JSON ? JSON.parse(env.STONE_ACCOUNT_TENANTS_JSON) : {};
-    if (mappings && typeof mappings === 'object' && !Array.isArray(mappings) && mappings[accountId] === tenantId) return true;
+    if (mappedStoneValue(mappings, normalizedAccount) === tenantId) return true;
   } catch { return false; }
-  return env.STONE_ACCOUNT_ID === accountId && env.STONE_TENANT_ID === tenantId;
+  return normalizedStoneAccount(env.STONE_ACCOUNT_ID) === normalizedAccount && env.STONE_TENANT_ID === tenantId;
 }
 
 export interface StonePosConfig {
@@ -64,7 +79,7 @@ export function resolveStonePosConfig(
     const mappings = JSON.parse(env.STONE_ACCOUNT_TENANTS_JSON || '{}');
     if (mappings && typeof mappings === 'object' && !Array.isArray(mappings)) {
       for (const [account, tenant] of Object.entries(mappings)) {
-        if (tenant === tenantId && tenantId && tenantId !== 'default') accounts.add(account);
+        if (tenant === tenantId && tenantId && tenantId !== 'default' && normalizedStoneAccount(account)) accounts.add(account.trim());
       }
     }
   } catch { /* Fail closed below; never use a browser-supplied Account. */ }
