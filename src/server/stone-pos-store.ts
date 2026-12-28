@@ -215,6 +215,15 @@ export class SupabaseStonePosStore {
     if (!row) throw new Error('STONE_POS_CLOSE_EMPTY');
     return mapRequest(row);
   }
+
+  async closeByExternalOrderId(tenantId: string, externalOrderId: string): Promise<StonePosRequest | null> {
+    const value = await rpcValue(this.db, 'stone_pos_close_by_external_order', {
+      p_tenant_id: required(tenantId, 'STONE_POS_TENANT_REQUIRED'),
+      p_external_order_id: required(externalOrderId, 'STONE_POS_EXTERNAL_ORDER_REQUIRED'),
+    });
+    const row = jsonObject(value);
+    return row ? mapRequest(row) : null;
+  }
 }
 
 export const createSupabaseStonePosStore = (db: SupabaseLike): SupabaseStonePosStore =>

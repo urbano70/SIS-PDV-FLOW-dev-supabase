@@ -17,7 +17,7 @@ export type StonePosPrepared = StonePosOrderInput & {
   waiterId?: string;
   waiterName?: string;
 };
-export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel' | 'close'>;
+export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel' | 'close' | 'closeByExternalOrderId'>;
 
 export function publicStonePosRequest(request: StonePosRequest): StonePosPublicRequest {
   const stale = request.state === 'SENDING' && Date.now() - Date.parse(request.createdAt) > 45_000;
@@ -132,6 +132,10 @@ export class StonePosService {
     }
   }
 
+  async closeByExternalOrderId(tenantId: string, externalOrderId: string): Promise<StonePosRequest | null> {
+    return this.store.closeByExternalOrderId(tenantId, externalOrderId);
+  }
+
   async inspectOrphan(accountId: string, externalOrderId: string): Promise<Record<string, unknown>> {
     const payload = await getStoneOrder(accountId, externalOrderId, this.options);
     const status = String(payload?.status || '').toLowerCase();
@@ -162,5 +166,13 @@ export class StonePosService {
       status: canceled?.status ?? 'canceled',
       closed: canceled?.closed === true,
     };
+  }
+
+  async closeOrphan(accountId: string, externalOrderId: string): Promise<Record<string, unknown>> {
+    const current = await this.inspectOrphan(accountId, externalOrderId);
+    if (current.state !== 'paid') throw new StonePosError('STONE_ORPHAN_PAYMENT_NOT_PAID', 409);
+    if (current.closed) return { ...current, state: 'removed' };
+    const closed = await closeStoneOrder(accountId, externalOrderId, this.options);
+    return { ...current, state: 'removed', status: closed?.status ?? 'paid', closed: closed?.closed === true };
   }
 }
