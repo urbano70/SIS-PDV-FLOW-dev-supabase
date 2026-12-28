@@ -3598,6 +3598,7 @@ export default function Dashboard({
       const terminal = data.terminalName || data.terminalSerial || 'Stone';
       const waiter = data.waiterName ? ` · Garçom: ${data.waiterName}` : '';
       if (status === 'PAID' && data.paymentFinalized) {
+        setPaymentIntentOrderId(current => String(current) === String(data.orderId) ? null : current);
         toast.success(`Pagamento Stone realizado · ${terminal}${waiter}. A mesa foi liberada e o pedido finalizado.`, { duration: 8000 });
       } else if (status === 'CANCELED' || status === 'CANCELLED' || status === 'FAILED') {
         toast.info(`Cobrança Stone cancelada ou falhou · ${terminal}${waiter}. A mesa foi desbloqueada para novos lançamentos.`, { duration: 8000 });
