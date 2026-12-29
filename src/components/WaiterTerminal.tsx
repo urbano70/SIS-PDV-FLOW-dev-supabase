@@ -1079,7 +1079,10 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
 
   const pendingAmount = React.useMemo(() => {
     if (!currentOrder) return 0;
-    const activeItems = (currentOrder.items || []).filter((i: any) => !i.removed && !i.paid);
+    // Itens pagos por convidado podem ter `paid=true`, mas o mesmo valor
+    // também está no paymentLog. Calcular apenas itens não pagos e depois
+    // descontar o log duplica a baixa e bloqueia a próxima cobrança.
+    const activeItems = (currentOrder.items || []).filter((i: any) => !i.removed);
     const itemsTotal = activeItems.reduce((acc: number, i: any) => {
       let price = i.price;
       if (i.discount) {
@@ -1093,10 +1096,9 @@ export default function WaiterTerminal({ tables, comandas, orders, menu, pizzaFl
       if ((currentOrder as any).discountType === 'percentage') finalTotal *= (1 - (currentOrder as any).discount / 100);
       else finalTotal = Math.max(0, finalTotal - (currentOrder as any).discount);
     }
-    const existingPartialPaid = (currentOrder.paymentLog || [])
-      .filter((p: any) => p.type === 'partial')
+    const paid = (currentOrder.paymentLog || [])
       .reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0);
-    return Math.max(0, finalTotal - existingPartialPaid);
+    return Math.max(0, finalTotal - paid);
   }, [currentOrder]);
   const paymentInProgress = String(currentOrder?.paymentStatus || '').toUpperCase() === 'STONE_PENDING' ||
     (!!currentOrder && String(currentOrder.id) === String(paymentIntentOrderId));
