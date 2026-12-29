@@ -74,15 +74,20 @@ export function resolveStonePosConfig(
     operator = {};
   }
   const accounts = new Set<string>();
-  if (env.STONE_ACCOUNT_ID && stoneAccountBelongsToTenant(env.STONE_ACCOUNT_ID, tenantId, env)) accounts.add(env.STONE_ACCOUNT_ID);
   try {
     const mappings = JSON.parse(env.STONE_ACCOUNT_TENANTS_JSON || '{}');
     if (mappings && typeof mappings === 'object' && !Array.isArray(mappings)) {
       for (const [account, tenant] of Object.entries(mappings)) {
-        if (tenant === tenantId && tenantId && tenantId !== 'default' && normalizedStoneAccount(account)) accounts.add(account.trim());
+        if (tenant === tenantId && tenantId && tenantId !== 'default' && normalizedStoneAccount(account)) accounts.add(normalizedStoneAccount(account));
       }
     }
   } catch { /* Fail closed below; never use a browser-supplied Account. */ }
+  // A managed database credential takes precedence over the legacy single-
+  // account variable. This prevents a stale EasyPanel Account from creating
+  // a false ambiguity after an establishment is migrated to the admin store.
+  if (accounts.size === 0 && env.STONE_ACCOUNT_ID && stoneAccountBelongsToTenant(env.STONE_ACCOUNT_ID, tenantId, env)) {
+    accounts.add(normalizedStoneAccount(env.STONE_ACCOUNT_ID));
+  }
   const missing: string[] = [];
   const accountId = accounts.size === 1 ? [...accounts][0] : '';
   if (!accountId) missing.push(accounts.size > 1 ? 'STONE_ACCOUNT_AMBIGUOUS' : 'STONE_ACCOUNT_TENANT_BINDING');
