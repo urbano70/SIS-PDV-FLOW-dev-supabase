@@ -4579,23 +4579,22 @@ Enviado via FechaConta · fechaconta.app
   // Credenciais Stone são sempre manipuladas no backend. A chave nunca é
   // devolvida ao cliente; o tenant aceito é exclusivamente o user id
   // autenticado pelo Supabase Auth.
-  const stoneAccountStore = !USE_POSTGRES && db ? new StoneAccountStore(db) : null;
+  const stoneAccountStore = new StoneAccountStore(
+    !USE_POSTGRES ? db : null,
+    USE_POSTGRES ? getPgPool() : null,
+  );
   const stoneCredentialTenant = (req: any) => String(req.body?.tenantId || req.query?.tenantId || '').trim();
   const authorizeStoneCredentialAdmin = async (req: any, res: any) => {
     const tenantId = stoneCredentialTenant(req);
     const authorization = await requireAdminHttp(req, res, tenantId ? [tenantId] : []);
     if (!authorization) return null;
-    if (!stoneAccountStore) {
-      res.status(503).json({ error: 'Cadastro de credenciais Stone indisponível' });
-      return null;
-    }
     return { authorization, tenantId };
   };
   app.get('/api/admin/stone-accounts', async (req, res) => {
     const context = await authorizeStoneCredentialAdmin(req, res);
     if (!context) return;
     try {
-      res.json({ accounts: await stoneAccountStore!.list(context.tenantId) });
+      res.json({ accounts: await stoneAccountStore.list(context.tenantId) });
     } catch (error) {
       console.error('[stone-accounts] list failed', error);
       res.status(500).json({ error: 'Não foi possível listar as credenciais Stone' });
@@ -4606,7 +4605,7 @@ Enviado via FechaConta · fechaconta.app
     if (!context) return;
     try {
       const body = req.body || {};
-      const account = await stoneAccountStore!.upsert({
+      const account = await stoneAccountStore.upsert({
         tenantId: context.tenantId,
         establishmentName: body.establishmentName,
         accountId: body.accountId,
@@ -4630,7 +4629,7 @@ Enviado via FechaConta · fechaconta.app
         res.status(400).json({ error: 'active deve ser booleano' });
         return;
       }
-      res.json({ account: await stoneAccountStore!.setActive(context.tenantId, req.body.active) });
+      res.json({ account: await stoneAccountStore.setActive(context.tenantId, req.body.active) });
     } catch (error) {
       console.error('[stone-accounts] activation failed', error);
       res.status(500).json({ error: 'Não foi possível alterar o status da credencial Stone' });
@@ -4640,22 +4639,20 @@ Enviado via FechaConta · fechaconta.app
     const context = await authorizeStoneCredentialAdmin(req, res);
     if (!context) return;
     try {
-      await stoneAccountStore!.remove(context.tenantId);
+      await stoneAccountStore.remove(context.tenantId);
       res.status(204).end();
     } catch (error) {
       console.error('[stone-accounts] delete failed', error);
       res.status(500).json({ error: 'Não foi possível remover a credencial Stone' });
     }
   });
-  if (stoneAccountStore) {
-    try {
-      await stoneAccountStore.reloadEnvironment();
-      console.log('[stone-accounts] credenciais ativas carregadas no runtime');
-    } catch (error: any) {
-      // A migration/configuração pode ainda não existir em um deploy antigo;
-      // nesse caso as variáveis legadas continuam funcionando como fallback.
-      console.warn('[stone-accounts] não foi possível carregar credenciais do banco:', error?.message || error);
-    }
+  try {
+    await stoneAccountStore.reloadEnvironment();
+    console.log('[stone-accounts] credenciais ativas carregadas no runtime');
+  } catch (error: any) {
+    // A migration/configuração pode ainda não existir em um deploy antigo;
+    // nesse caso as variáveis legadas continuam funcionando como fallback.
+    console.warn('[stone-accounts] não foi possível carregar credenciais do banco:', error?.message || error);
   }
 
   const stonePosStore = !USE_POSTGRES && db ? new SupabaseStonePosStore(db) : null;
