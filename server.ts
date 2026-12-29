@@ -4915,11 +4915,12 @@ Enviado via FechaConta · fechaconta.app
       const terminal = resolveStoneTerminalContext(st, request.terminalSerial);
       const active = ['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(state) && !['PAID', 'REFUNDED'].includes(paymentStatus);
       const nextPaymentStatus = active ? 'STONE_PENDING' : paymentStatus === 'PAID' ? 'PAID' : null;
-      if (order.paymentStatus === nextPaymentStatus) return;
-      const stagedOrder = JSON.parse(JSON.stringify(order));
-      stagedOrder.paymentStatus = nextPaymentStatus;
-      await commitCriticalOrderState({ tenantId, order: stagedOrder });
-      replaceStagedOrderState(st, { order: stagedOrder });
+      if (order.paymentStatus !== nextPaymentStatus) {
+        const stagedOrder = JSON.parse(JSON.stringify(order));
+        stagedOrder.paymentStatus = nextPaymentStatus;
+        await commitCriticalOrderState({ tenantId, order: stagedOrder });
+        replaceStagedOrderState(st, { order: stagedOrder });
+      }
       const room = `tenant:${tenantId}`;
       io.to(room).emit('update_orders', st.orders);
       io.to(room).emit('update_tables', st.tables);

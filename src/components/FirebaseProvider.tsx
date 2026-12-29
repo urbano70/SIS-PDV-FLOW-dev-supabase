@@ -266,6 +266,25 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       setOrders(data);
       persistPatch({ orders: data });
     };
+    const handleStonePaymentUpdated = (data: any) => {
+      if (!current() || !readyRef.current || !data?.orderId) return;
+      const status = String(data.status || '').toUpperCase();
+      const paymentStatus = data.paymentFinalized || status === 'PAID'
+        ? 'PAID'
+        : status === 'IN_PROGRESS'
+          ? 'STONE_PENDING'
+          : status === 'CANCELED'
+            ? null
+            : undefined;
+      if (paymentStatus === undefined) return;
+      setOrders(prev => {
+        const next = prev.map(order => String(order.id) === String(data.orderId)
+          ? { ...order, paymentStatus }
+          : order);
+        persistPatch({ orders: next });
+        return next;
+      });
+    };
     const handleUpdateTables = (data: Table[]) => {
       if (!current() || !readyRef.current || !Array.isArray(data)) return;
       setTables(data);
@@ -721,6 +740,7 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
 
     socket.on('init_data', handleInitData);
     socket.on('update_orders', handleUpdateOrders);
+    socket.on('stone_payment_updated', handleStonePaymentUpdated);
     socket.on('update_tables', handleUpdateTables);
     socket.on('update_comandas', handleUpdateComandas);
     socket.on('update_cash_register', handleUpdateCashRegister);
@@ -757,6 +777,7 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
       clearHandshakeTimeout();
       socket.off('init_data', handleInitData);
       socket.off('update_orders', handleUpdateOrders);
+      socket.off('stone_payment_updated', handleStonePaymentUpdated);
       socket.off('update_tables', handleUpdateTables);
       socket.off('update_comandas', handleUpdateComandas);
       socket.off('update_cash_register', handleUpdateCashRegister);
