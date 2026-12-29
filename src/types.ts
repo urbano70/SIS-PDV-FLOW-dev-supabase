@@ -109,6 +109,7 @@ export interface Order {
   tableId: number;
   items: PizzaItem[];
   status: 'pending' | 'preparing' | 'ready' | 'aguardando_baixa' | 'finalizada';
+  paymentFinalized?: boolean;
   timestamp: string; // ISO string
   waiterId: string;
   waiterName?: string;

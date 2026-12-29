@@ -4936,7 +4936,10 @@ Enviado via FechaConta · fechaconta.app
       io.to(room).emit('stone_payment_updated', {
         orderId: String(request.orderId),
         status: active ? 'IN_PROGRESS' : state === 'CANCELED' ? 'CANCELED' : paymentStatus || state,
-        paymentFinalized: paymentStatus === 'PAID',
+        // A operação Stone pode estar PAID mesmo quando o pedido ainda tem
+        // saldo de outros convidados. Só o estado durável do pedido autoriza
+        // liberar a mesa e exibir “pedido finalizado”.
+        paymentFinalized: order.paymentFinalized === true,
         terminalId: terminal.terminalId,
         terminalName: terminal.terminalName,
         terminalSerial: terminal.terminalSerial,
