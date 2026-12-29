@@ -173,7 +173,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   // Only 'partial' payments need deduction — 'items' payments already mark items as paid: true,
   // removing them from activeItems, so subtracting their amount again would double-count.
   const existingPartialPaid = useMemo(() =>
-    (order.paymentLog || []).filter(p => p.type === 'partial').reduce((acc, p) => acc + p.amount, 0),
+    (order.paymentLog || []).filter(p => p.type === 'partial' && p.guestItemsReconciled !== true).reduce((acc, p) => acc + p.amount, 0),
     [order.paymentLog]
   );
 
@@ -401,7 +401,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     // Se o valor recebido cobre o total, avança direto para confirmação
     setTimeout(() => {
       const newTotalPaid = Number(amountDue.toFixed(2));
-      if (newTotalPaid >= finalSelectedTotal - existingPartialPaid - 0.01) {
+      if (newTotalPaid >= finalSelectedTotal - 0.01) {
         setIsConfirming(true);
       }
     }, 50);
@@ -584,7 +584,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     if (data.status === 'approved') {
       setInfiniteTapResult({ nsu: data.nsu, aut: data.aut, cardBrand: data.cardBrand });
       setInfiniteTapStep('confirmed');
-      const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+      const amount = isSplitPayment ? splitAmount : finalSelectedTotal;
       void submitPayment(isSplitPayment ? {} : selectedItems, amount, 'InfiniteTap')
         .catch(e => setErrorMessage(e?.message || 'Erro ao confirmar pagamento InfiniteTap.'));
     } else {
@@ -597,7 +597,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   const handleGeneratePixQR = async () => {
     if (!pixHandle) { setErrorMessage('Configure o InfiniteTag (handle) nas Configurações → InfiniteTap.'); return; }
     if (!pixApiKey) { setErrorMessage('Configure a Chave de API InfinitePay nas Configurações → PIX.'); return; }
-    const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    const amountReais = isSplitPayment ? splitAmount : finalSelectedTotal;
     const amountCents = toBRL(amountReais);
     if (amountCents < 100) { setErrorMessage('Valor mínimo para PIX é R$ 1,00.'); setTimeout(() => setErrorMessage(null), 3000); return; }
     pixOrderIdRef.current = createOrderRequestId('pix');
@@ -615,7 +615,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   };
 
   const handlePixConfirm = async () => {
-    const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    const amount = isSplitPayment ? splitAmount : finalSelectedTotal;
     await submitPayment(isSplitPayment ? {} : selectedItems, amount, 'PIX');
   };
 
@@ -625,7 +625,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     const handler = (data: { orderId: string }) => {
       if (data.orderId !== pixOrderIdRef.current) return;
       setPixStep('confirmed');
-      const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+      const amount = isSplitPayment ? splitAmount : finalSelectedTotal;
       void submitPayment(isSplitPayment ? {} : selectedItems, amount, 'PIX')
         .catch(e => setErrorMessage(e?.message || 'Erro ao confirmar pagamento PIX.'));
     };
@@ -635,7 +635,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
 
   const handleOpenInfiniteTap = () => {
-    const amountReais = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    const amountReais = isSplitPayment ? splitAmount : finalSelectedTotal;
     const amountCents = toBRL(amountReais);
     if (amountCents < 100) {
       setErrorMessage('Valor mínimo para InfiniteTap é R$ 1,00.');
@@ -661,7 +661,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   };
 
   const handleInfiniteTapConfirm = async () => {
-    const amount = isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid);
+    const amount = isSplitPayment ? splitAmount : finalSelectedTotal;
     await submitPayment(isSplitPayment ? {} : selectedItems, amount, 'InfiniteTap');
   };
 
@@ -1188,7 +1188,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         )}
                         <div className="flex justify-between items-center space-x-4 pt-1 border-t border-[#141414]/5">
                           <span className="text-[10px] uppercase font-bold text-green-600">Restante:</span>
-                          <span className="text-2xl font-bold text-green-600">R$ {Math.max(0, finalSelectedTotal - existingPartialPaid).toFixed(2)}</span>
+                          <span className="text-2xl font-bold text-green-600">R$ {finalSelectedTotal.toFixed(2)}</span>
                         </div>
                       </div>
                     ) : (
@@ -1297,7 +1297,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         {isSplitPayment ? (
                           <p className="text-3xl font-bold leading-none text-blue-600">R$ {splitAmount.toFixed(2)}</p>
                         ) : existingPartialPaid > 0 ? (
-                          <p className="text-3xl font-bold leading-none text-green-600">R$ {Math.max(0, finalSelectedTotal - existingPartialPaid).toFixed(2)}</p>
+                          <p className="text-3xl font-bold leading-none text-green-600">R$ {finalSelectedTotal.toFixed(2)}</p>
                         ) : order.discount ? (
                           <>
                             <p className="text-xl font-bold leading-none line-through opacity-30">R$ {selectedTotal.toFixed(2)}</p>
@@ -1533,7 +1533,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     <StonePaymentPanel
                       isOpen={isOpen && step === 'methods'}
                       orderId={order.id}
-                      amountCents={toBRL(isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid))}
+                      amountCents={toBRL(isSplitPayment ? splitAmount : finalSelectedTotal)}
                       payerName={guestFilter.trim() || payerName.trim() || undefined}
                       selectedItems={isSplitPayment ? undefined : selectedItems}
                       orderFinalized={order.paymentFinalized === true || order.status === 'finalizada'}
