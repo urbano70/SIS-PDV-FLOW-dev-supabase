@@ -610,6 +610,7 @@ const OrderDetails = ({
   const [discountingItemId, setDiscountingItemId] = React.useState<string | null>(null);
   const [discountInput, setDiscountInput] = React.useState('');
   const [discountType, setDiscountType] = React.useState<'percentage' | 'value'>('percentage');
+  const [showPaymentDetails, setShowPaymentDetails] = React.useState(false);
   const targetId = isComandaSelected ? selectedComandaId : selectedTableId;
   if (!targetId) return (
     <div className="bg-white/50 border-2 border-dashed border-[#141414]/10 rounded-2xl p-10 text-center opacity-30 flex-1 flex flex-col justify-center">
@@ -780,13 +781,14 @@ const OrderDetails = ({
       
       {/* Guest mode panel */}
       {guestModeActive && (
-        <div className="mx-6 mb-3 bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2 shrink-0">
-          <p className="text-[10px] font-bold uppercase text-indigo-600 tracking-widest">Convidados</p>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="mx-6 mb-2 bg-indigo-50/80 border border-indigo-200 rounded-xl px-2.5 py-1.5 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[9px] font-black uppercase text-indigo-600 tracking-wider shrink-0">Convidados</span>
+            <div className="flex flex-wrap items-center gap-1 min-w-0 flex-1">
             {guestList.map(g => (
-              <span key={g} className="flex items-center gap-1 bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+              <span key={g} className="flex items-center gap-1 bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">
                 {g}
-                <button onClick={() => {
+                <button type="button" aria-label={`Remover convidado ${g}`} onClick={() => {
                   const updated = guestList.filter(x => x !== g);
                   setGuestList(updated);
                   if (activeOrder) socket.emit('set_order_guests', { orderId: activeOrder.id, guests: updated });
@@ -794,21 +796,21 @@ const OrderDetails = ({
                 }} className="opacity-70 hover:opacity-100"><X size={9} /></button>
               </span>
             ))}
-            {guestList.length === 0 && <p className="text-[10px] text-indigo-400 italic">Nenhum convidado ainda.</p>}
-          </div>
-          <div className="flex gap-2">
+            {guestList.length === 0 && <span className="text-[9px] text-indigo-400 italic">Nenhum convidado ainda.</span>}
+            </div>
             <input
               value={newGuestName}
               onChange={e => setNewGuestName(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { addGuestToList(newGuestName); setNewGuestName(''); } }}
               placeholder="Nome do convidado..."
-              className="flex-1 text-xs px-2 py-1.5 border border-indigo-200 rounded-lg focus:outline-none focus:border-indigo-500"
+              className="w-32 shrink-0 text-[10px] px-2 py-1 border border-indigo-200 rounded-lg focus:outline-none focus:border-indigo-500 bg-white/80"
             />
             <button
+              type="button"
               onClick={() => { addGuestToList(newGuestName); setNewGuestName(''); }}
-              className="bg-indigo-600 text-white px-2 py-1.5 rounded-lg text-xs font-bold hover:bg-indigo-700 flex items-center gap-1"
+              className="bg-indigo-600 text-white px-2 py-1 rounded-lg text-[10px] font-bold hover:bg-indigo-700 flex items-center gap-1 shrink-0"
             >
-              <UserPlus size={12} /> Add
+              <UserPlus size={11} /> Add
             </button>
           </div>
         </div>
@@ -1059,7 +1061,7 @@ const OrderDetails = ({
                 </span>
               </div>
               {(activeOrder.paymentLog || []).length > 0 && (
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1 mt-1">
                   {(() => {
                     const payments = (activeOrder.paymentLog || []) as any[];
                     const totalPaid = payments.reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0);
@@ -1070,35 +1072,39 @@ const OrderDetails = ({
                     }, {});
                     return (
                       <>
-                        <div className="flex justify-between items-center text-blue-600">
-                          <span className="text-xs uppercase font-bold">Total pago</span>
+                        <button type="button" onClick={() => setShowPaymentDetails(value => !value)} className="w-full flex justify-between items-center text-blue-600 rounded-lg px-2 py-1 hover:bg-blue-50 transition-colors" aria-expanded={showPaymentDetails}>
+                          <span className="flex items-center gap-1.5 text-xs uppercase font-bold"><ChevronRight size={13} className={`transition-transform ${showPaymentDetails ? 'rotate-90' : ''}`} /> Total pago <span className="text-[9px] normal-case font-semibold opacity-50">({payments.length} {payments.length === 1 ? 'pagamento' : 'pagamentos'})</span></span>
                           <span className="text-base font-bold">- R$ {totalPaid.toFixed(2)}</span>
-                        </div>
+                        </button>
+                        {showPaymentDetails && (
+                          <div className="flex flex-col gap-1">
                         <div className="rounded-lg bg-blue-50/70 border border-blue-100 px-2 py-1">
                           <span className="text-[9px] uppercase font-bold text-blue-700">Divisão por modalidade</span>
                           <div className="flex flex-wrap gap-x-3 gap-y-0.5">
                             {Object.entries(byMethod).map(([method, amount]) => (
                               <span key={method} className="text-[10px] font-semibold text-blue-800">
-                                {method}: R$ {amount.toFixed(2)}
+                                {method}: R$ {(amount as number).toFixed(2)}
                               </span>
                             ))}
                           </div>
                         </div>
+                        {(activeOrder.paymentLog as any[]).map((p: any, idx: number) => (
+                          <div key={idx} className="flex justify-between items-center pl-2 border-l-2 border-blue-200">
+                            <div className="flex flex-col">
+                              <span className="text-[9px] font-semibold text-blue-700">Parte {idx + 1} · {p.method || 'Não informado'}</span>
+                              {p.payer && <span className="text-[8px] text-[#141414]/50">{p.payer}</span>}
+                              {p.terminalName && <span className="text-[8px] text-[#141414]/50">Maquininha: {p.terminalName}</span>}
+                              {p.waiterName && <span className="text-[8px] text-[#141414]/50">Garçom: {p.waiterName}</span>}
+                              {p.timestamp && <span className="text-[8px] text-[#141414]/50">Data/hora: {new Date(p.timestamp).toLocaleString('pt-BR')}</span>}
+                            </div>
+                            <span className="text-[10px] font-bold text-blue-600">- R$ {Number(p.amount || 0).toFixed(2)}</span>
+                          </div>
+                        ))}
+                          </div>
+                        )}
                       </>
                     );
                   })()}
-                  {(activeOrder.paymentLog as any[]).map((p: any, idx: number) => (
-                    <div key={idx} className="flex justify-between items-center pl-2 border-l-2 border-blue-200">
-                      <div className="flex flex-col">
-                        <span className="text-[9px] font-semibold text-blue-700">Parte {idx + 1} · {p.method || 'Não informado'}</span>
-                        {p.payer && <span className="text-[8px] text-[#141414]/50">{p.payer}</span>}
-                        {p.terminalName && <span className="text-[8px] text-[#141414]/50">Maquininha: {p.terminalName}</span>}
-                        {p.waiterName && <span className="text-[8px] text-[#141414]/50">Garçom: {p.waiterName}</span>}
-                        {p.timestamp && <span className="text-[8px] text-[#141414]/50">Data/hora: {new Date(p.timestamp).toLocaleString('pt-BR')}</span>}
-                      </div>
-                      <span className="text-[10px] font-bold text-blue-600">- R$ {Number(p.amount || 0).toFixed(2)}</span>
-                    </div>
-                  ))}
                 </div>
               )}
               <div className="flex justify-between items-center pt-2 border-t border-dashed border-[#141414]/10">
