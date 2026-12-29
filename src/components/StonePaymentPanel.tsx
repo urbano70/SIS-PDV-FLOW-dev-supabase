@@ -20,6 +20,7 @@ import {
 export interface StonePaymentPanelProps {
   isOpen: boolean;
   orderId: string | number;
+  amountCents: number;
   tenantId?: string;
   stoneConnectEnabled: boolean;
   canMutate: () => boolean;
@@ -331,6 +332,7 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
     try {
       const created = await createStonePosOrder(orderId, {
         requestId,
+        amountCents,
         ...(visibleOptions.mode === 'direct' ? { paymentMethod: directMethod } : {}),
         ...(selectedTerminalId ? { terminalId: selectedTerminalId } : {}),
       }, { signal: controller.signal });
@@ -391,14 +393,14 @@ export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConn
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight text-stone-800">Stone Connect</p>
-            <p className="text-[9px] leading-tight text-stone-500">Cobrança integral pelo saldo atual da comanda</p>
+            <p className="text-[9px] leading-tight text-stone-500">Cobrança pelo valor selecionado e saldo pendente</p>
           </div>
         </div>
         {visibleOptions && <span className="rounded-full bg-stone-200 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-stone-600">{visibleOptions.mode}</span>}
       </div>
 
       <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] leading-snug text-amber-900">
-        Não altere nem divida o valor no POS. O valor integral atual e o vínculo da comanda são calculados no servidor.
+        Não altere o valor no POS. O valor selecionado e o saldo pendente são calculados pelo sistema e validados no servidor.
       </p>
 
       {isLoading && <p className="mt-2 text-[10px] font-bold text-stone-500">Consultando opções e último pedido Stone…</p>}

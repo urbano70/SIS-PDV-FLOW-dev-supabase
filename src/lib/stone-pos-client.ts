@@ -38,6 +38,7 @@ export interface CreateStonePosOrderInput {
   requestId: string;
   paymentMethod?: StonePaymentMethod;
   terminalId?: string;
+  amountCents: number;
 }
 
 export class StonePosHttpError extends Error {
@@ -201,7 +202,10 @@ export async function createStonePosOrder(
     throw new StonePosHttpError('STONE_INVALID_REQUEST', 0, 'Forma de pagamento Stone inválida.');
   }
 
-  const body: Record<string, string> = { orderId: normalizedOrderId, requestId };
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new StonePosHttpError('STONE_INVALID_AMOUNT', 0, 'Valor Stone inválido.');
+  }
+  const body: Record<string, string> = { orderId: normalizedOrderId, requestId, amountCents: String(input.amountCents) };
   if (input.paymentMethod) body.paymentMethod = input.paymentMethod;
   if (input.terminalId?.trim()) body.terminalId = input.terminalId.trim();
 

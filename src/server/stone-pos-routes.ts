@@ -8,7 +8,7 @@ export interface StonePosRoutesDeps {
   service: StonePosService | null;
   accountId(tenantId: string): Promise<string | null>;
   options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }, orderId?: string): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; terminalSelectionRequired?: boolean; terminalChoices?: Array<{ id: string; name: string; serial: string; waiterName?: string }>; missing: string[] }>;
-  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit'; terminalId?: string }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
+  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit'; terminalId?: string; amountCents?: number }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
   /** Atualiza o bloqueio visual e de lançamento da mesa após uma mudança durável. */
   onRequestStateChanged?(tenantId: string, request: StonePosRequest): Promise<void> | void;
   onOrphanAction?(tenantId: string, orderId: string, action: 'inspected' | 'canceled' | 'closed', result: Record<string, unknown>): Promise<void> | void;
@@ -136,12 +136,13 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod', 'terminalId'].includes(key)) ||
+        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod', 'terminalId', 'amountCents'].includes(key)) ||
         !reference(body.orderId) || !reference(body.requestId) ||
-        (body.paymentMethod !== undefined && !['credit', 'debit'].includes(body.paymentMethod))) {
+        (body.paymentMethod !== undefined && !['credit', 'debit'].includes(body.paymentMethod)) ||
+        (body.amountCents !== undefined && (!Number.isSafeInteger(body.amountCents) || body.amountCents <= 0))) {
       return res.status(400).json({ error: 'STONE_POS_INPUT_INVALID' });
     }
-    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit', terminalId: typeof body.terminalId === 'string' ? body.terminalId.trim() : undefined };
+    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit', terminalId: typeof body.terminalId === 'string' ? body.terminalId.trim() : undefined, ...(body.amountCents !== undefined ? { amountCents: body.amountCents } : {}) };
     try {
       // Successful/ambiguous retries remain readable even if the webhook has since closed the sale.
       const previous = await deps.service.store.getByRequestId(auth.tenantId, input.requestId);
