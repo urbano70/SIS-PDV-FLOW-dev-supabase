@@ -117,7 +117,7 @@ export interface Order {
   discount?: number;
   discountType?: 'percentage' | 'value';
   partialPayments?: { amount: number, method: string, timestamp: string }[];
-  paymentLog?: { amount: number, method: string, timestamp: string, type: 'partial' | 'items', payer?: string }[];
+  paymentLog?: { amount: number, method: string, timestamp: string, type: 'partial' | 'items' | 'full', payer?: string, provider?: string, guestItemsReconciled?: boolean, requestId?: string }[];
   deliveryLog?: DeliveryRecord[];
   guests?: string[];
 }

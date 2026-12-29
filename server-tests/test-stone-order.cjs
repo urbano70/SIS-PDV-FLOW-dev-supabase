@@ -45,6 +45,19 @@ function testMultipleStonePartsSameCharge() {
   const duplicate = mod.stageStonePaid({ ...st, orders: [second.order] }, attempt, { ...paidEvent(), amountCents: 700, transactionId: 'tran-b', externalEventId: 'hook-b' });
   assert.equal(duplicate.alreadyApplied, true); assert.equal(duplicate.order.paymentLog.length, 2);
 }
+function testGuestPaymentContext() {
+  const st = state();
+  st.orders[0].items[0].guestName = 'João';
+  st.orders[0].items[1].guestName = 'Maria';
+  const guestAttempt = { ...attempt, metadata: { payerName: 'João', selectedItems: { 'i-1': 1 } } };
+  const result = mod.stageStonePaid(st, guestAttempt, { ...paidEvent(), amountCents: 1000 });
+  assert.equal(result.fullyPaid, false);
+  assert.equal(result.order.paymentLog[0].payer, 'João');
+  assert.equal(result.order.paymentLog[0].guestItemsReconciled, true);
+  assert.equal(result.order.items.find(i => i.id === 'i-1').paid, true);
+  assert.equal(result.order.items.find(i => i.id === 'i-2').paid, false);
+  assert.equal(result.order.paymentLog[0].amount, 10);
+}
 function testRejectsExcessAndInactive() {
   assert.throws(() => mod.stageStonePaid(state(), attempt, { ...paidEvent(), amountCents: 1401 }), e => e.code === 'STONE_PAYMENT_EXCESS');
   const st = state(); st.orders[0].status = 'finalizada';
@@ -58,5 +71,5 @@ function testRefundOnlyAnnotates() {
   assert.equal(refund.order.paymentLog[0].refunded, true); assert.equal(refund.order.paymentLog[0].refunds[0].amount, 14);
   const again = mod.stageStoneRefunded({ ...st, orders: [refund.order] }, attempt, paidEvent('refunded')); assert.equal(again.alreadyApplied, true);
 }
-testPaidExactAndCopy(); testDuplicateAndPartial(); testMultipleStonePartsSameCharge(); testRejectsExcessAndInactive(); testRefundOnlyAnnotates();
+testPaidExactAndCopy(); testDuplicateAndPartial(); testMultipleStonePartsSameCharge(); testGuestPaymentContext(); testRejectsExcessAndInactive(); testRefundOnlyAnnotates();
 console.log('test-stone-order: ok');

@@ -1522,6 +1522,8 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       isOpen={isOpen && step === 'methods'}
                       orderId={order.id}
                       amountCents={toBRL(isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid))}
+                      payerName={guestFilter.trim() || payerName.trim() || undefined}
+                      selectedItems={isSplitPayment ? undefined : selectedItems}
                       tenantId={tenantId}
                       stoneConnectEnabled={stoneConnectEnabled}
                       canMutate={canMutate}
