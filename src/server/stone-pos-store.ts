@@ -39,6 +39,7 @@ type StonePosReserveInput = {
   terminalSerial: string;
   mode: StonePosMode;
   paymentMethod: StonePosPaymentMethod;
+  metadata?: Record<string, unknown>;
 };
 
 type StonePosFinishInput = {
@@ -144,6 +145,7 @@ export class SupabaseStonePosStore {
       p_terminal_serial: terminalSerial,
       p_mode: input.mode,
       p_payment_method: input.paymentMethod,
+      p_metadata: input.metadata || {},
     });
     const result = jsonObject(value);
     const row = jsonObject(result?.request);

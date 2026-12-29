@@ -8,7 +8,7 @@ export interface StonePosRoutesDeps {
   service: StonePosService | null;
   accountId(tenantId: string): Promise<string | null>;
   options(tenantId: string, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }, orderId?: string): Promise<{ enabled: boolean; configured: boolean; mode: 'listed' | 'direct'; terminalConfigured: boolean; terminalSelectionRequired?: boolean; terminalChoices?: Array<{ id: string; name: string; serial: string; waiterName?: string }>; missing: string[] }>;
-  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit'; terminalId?: string; amountCents?: number }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
+  prepare(tenantId: string, input: { orderId: string; requestId: string; paymentMethod: 'credit' | 'debit'; terminalId?: string; amountCents?: number; payerName?: string; selectedItems?: Record<string, number> }, operator?: { userId?: string; role?: 'waiter' | 'delivery' | 'cashier' | 'admin' }): Promise<StonePosPrepared>;
   /** Atualiza o bloqueio visual e de lançamento da mesa após uma mudança durável. */
   onRequestStateChanged?(tenantId: string, request: StonePosRequest): Promise<void> | void;
   onOrphanAction?(tenantId: string, orderId: string, action: 'inspected' | 'canceled' | 'closed', result: Record<string, unknown>): Promise<void> | void;
@@ -36,8 +36,14 @@ const fail = (res: Response, error: unknown) => {
 };
 const orphanIds = (body: any): string[] | null => {
   if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.orderIds) || body.orderIds.length < 1 || body.orderIds.length > 200) return null;
-  const ids = [...new Set(body.orderIds.map((value: unknown) => typeof value === 'string' ? value.trim() : '').filter((value: string) => /^or_[A-Za-z0-9_-]{1,120}$/.test(value)))];
+  const ids: string[] = [...new Set<string>(body.orderIds.map((value: unknown) => typeof value === 'string' ? value.trim() : '').filter((value: string) => /^or_[A-Za-z0-9_-]{1,120}$/.test(value)))];
   return ids.length === body.orderIds.length ? ids : null;
+};
+const selectedItemsValue = (value: unknown): value is Record<string, number> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return entries.length <= 100 && entries.every(([key, itemQuantity]) =>
+    reference(key) && typeof itemQuantity === 'number' && Number.isSafeInteger(itemQuantity) && itemQuantity > 0);
 };
 
 export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): void {
@@ -136,13 +142,15 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
     if (!deps.service) return res.status(503).json({ error: 'STONE_STORE_UNAVAILABLE' });
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod', 'terminalId', 'amountCents'].includes(key)) ||
+        Object.keys(body).some(key => !['orderId', 'requestId', 'paymentMethod', 'terminalId', 'amountCents', 'payerName', 'selectedItems'].includes(key)) ||
         !reference(body.orderId) || !reference(body.requestId) ||
         (body.paymentMethod !== undefined && !['credit', 'debit'].includes(body.paymentMethod)) ||
-        (body.amountCents !== undefined && (!Number.isSafeInteger(body.amountCents) || body.amountCents <= 0))) {
+        (body.amountCents !== undefined && (!Number.isSafeInteger(body.amountCents) || body.amountCents <= 0)) ||
+        (body.payerName !== undefined && !reference(body.payerName)) ||
+        (body.selectedItems !== undefined && !selectedItemsValue(body.selectedItems))) {
       return res.status(400).json({ error: 'STONE_POS_INPUT_INVALID' });
     }
-    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit', terminalId: typeof body.terminalId === 'string' ? body.terminalId.trim() : undefined, ...(body.amountCents !== undefined ? { amountCents: body.amountCents } : {}) };
+    const input = { orderId: body.orderId.trim(), requestId: body.requestId.trim(), paymentMethod: body.paymentMethod || 'credit', terminalId: typeof body.terminalId === 'string' ? body.terminalId.trim() : undefined, ...(body.amountCents !== undefined ? { amountCents: body.amountCents } : {}), ...(body.payerName !== undefined ? { payerName: body.payerName.trim().slice(0, 80) } : {}), ...(body.selectedItems !== undefined ? { selectedItems: body.selectedItems as Record<string, number> } : {}) };
     try {
       // Successful/ambiguous retries remain readable even if the webhook has since closed the sale.
       const previous = await deps.service.store.getByRequestId(auth.tenantId, input.requestId);
@@ -189,7 +197,7 @@ export function registerStonePosRoutes(app: Express, deps: StonePosRoutesDeps): 
         body.orderIds.some((value: unknown) => !reference(value))) {
       return res.status(400).json({ error: 'STONE_POS_ORDER_IDS_INVALID' });
     }
-    const orderIds = [...new Set(body.orderIds.map((value: string) => value.trim()))];
+    const orderIds: string[] = [...new Set<string>(body.orderIds.map((value: string) => value.trim()))];
     const requests: unknown[] = [];
     const errors: Array<{ orderId: string; error: string; message?: string }> = [];
     for (const orderId of orderIds) {

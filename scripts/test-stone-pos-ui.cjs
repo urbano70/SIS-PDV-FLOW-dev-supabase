@@ -98,11 +98,16 @@ globalThis.__stoneAdminFetch = async (input, init = {}) => {
   });
   assert.deepEqual(directRead, publicRequest, 'GET também aceita o request público direto');
 
-  const first = await api.createStonePosOrder('order-1', { requestId: 'request-fixed-1', amountCents: 1234 });
+  const first = await api.createStonePosOrder('order-1', {
+    requestId: 'request-fixed-1', amountCents: 1234, payerName: 'João', selectedItems: { 'item-1': 1 },
+  });
   assert.equal(first.id, publicRequest.id);
   const post = calls.find(call => call.init.method === 'POST');
   assert.equal(post.input, '/api/payments/stone/orders');
-  assert.deepEqual(JSON.parse(post.init.body), { orderId: 'order-1', requestId: 'request-fixed-1', amountCents: 1234 });
+  assert.deepEqual(JSON.parse(post.init.body), {
+    orderId: 'order-1', requestId: 'request-fixed-1', amountCents: 1234,
+    payerName: 'João', selectedItems: { 'item-1': 1 },
+  });
   assert.equal(post.init.headers.Authorization, undefined, 'o helper não fabrica Bearer; adminFetch injeta a sessão');
 
   await api.createStonePosOrder('order-1', { requestId: 'request-direct-1', paymentMethod: 'debit', amountCents: 1234 });

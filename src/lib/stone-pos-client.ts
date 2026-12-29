@@ -39,6 +39,8 @@ export interface CreateStonePosOrderInput {
   paymentMethod?: StonePaymentMethod;
   terminalId?: string;
   amountCents: number;
+  payerName?: string;
+  selectedItems?: Record<string, number>;
 }
 
 export class StonePosHttpError extends Error {
@@ -205,9 +207,11 @@ export async function createStonePosOrder(
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
     throw new StonePosHttpError('STONE_INVALID_AMOUNT', 0, 'Valor Stone inválido.');
   }
-  const body: Record<string, string | number> = { orderId: normalizedOrderId, requestId, amountCents: input.amountCents };
+  const body: Record<string, string | number | Record<string, number>> = { orderId: normalizedOrderId, requestId, amountCents: input.amountCents };
   if (input.paymentMethod) body.paymentMethod = input.paymentMethod;
   if (input.terminalId?.trim()) body.terminalId = input.terminalId.trim();
+  if (input.payerName?.trim()) body.payerName = input.payerName.trim().slice(0, 80);
+  if (input.selectedItems && Object.keys(input.selectedItems).length > 0) body.selectedItems = input.selectedItems;
 
   const fetcher = getFetcher(options);
   let response: Response;

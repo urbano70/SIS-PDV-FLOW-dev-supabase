@@ -4905,6 +4905,8 @@ Enviado via FechaConta · fechaconta.app
         paymentMethod: input.paymentMethod, serviceRefererName: config.serviceRefererName,
         terminalId: config.terminalId, terminalName: config.terminalName,
         waiterId: config.terminalWaiterId || undefined, waiterName: String(waiter?.name || '').trim() || undefined,
+        payerName: String(input.payerName || '').trim().slice(0, 80) || undefined,
+        selectedItems: input.selectedItems && Object.keys(input.selectedItems).length > 0 ? input.selectedItems : undefined,
         displayName: await buildStoneDisplayName(tenantId, order, amountCents),
         customerName: String(st.pizzariaConfig?.establishmentName || 'Cliente presencial').slice(0, 64),
       };

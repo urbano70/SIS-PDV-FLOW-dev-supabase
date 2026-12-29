@@ -95,6 +95,7 @@ function stonePaymentMethodLabel(value: unknown): string {
 }
 function stonePayment(attempt: StoneAttempt, event: StoneEvent, requestId: string): any {
   const meta = metadataOf(event);
+  const attemptMeta = attempt?.metadata && typeof attempt.metadata === 'object' ? attempt.metadata : {};
   const raw = meta && typeof meta === 'object' ? meta : {};
   // A tentativa é criada com a modalidade escolhida no envio para a Stone.
   // Alguns webhooks charge.paid não repetem esse campo; nesse caso, usar a
@@ -118,7 +119,43 @@ function stonePayment(attempt: StoneAttempt, event: StoneEvent, requestId: strin
     transactionRef: text(event?.metadata?.initiatorTransactionKey ?? raw.initiator_transaction_key ??
       raw.initiatorTransactionKey ?? event?.transactionId) || undefined,
   };
+  const payer = text(attemptMeta.payerName);
+  if (payer) p.payer = payer.slice(0, 80);
   return Object.fromEntries(Object.entries(p).filter(([, value]) => value !== undefined));
+}
+
+function applyGuestItems(order: any, attempt: StoneAttempt): { payerName?: string; reconciled: boolean } {
+  const metadata = attempt?.metadata && typeof attempt.metadata === 'object' ? attempt.metadata : {};
+  const payerName = text(metadata.payerName).slice(0, 80) || undefined;
+  const selected = metadata.selectedItems && typeof metadata.selectedItems === 'object' && !Array.isArray(metadata.selectedItems)
+    ? metadata.selectedItems as Record<string, unknown> : null;
+  if (!selected || Object.keys(selected).length === 0) return { payerName, reconciled: false };
+
+  const items = Array.isArray(order.items) ? order.items : [];
+  for (const [itemId, rawQty] of Object.entries(selected)) {
+    const item = items.find((candidate: any) => same(candidate?.id, itemId));
+    const payQty = Number(rawQty);
+    const currentQty = Number(item?.quantity) || 1;
+    if (!item || item.removed || item.paid || !Number.isSafeInteger(payQty) || payQty <= 0 || payQty > currentQty) {
+      return { payerName, reconciled: false };
+    }
+  }
+  for (const [itemId, rawQty] of Object.entries(selected)) {
+    const itemIndex = items.findIndex((candidate: any) => same(candidate?.id, itemId));
+    const item = items[itemIndex];
+    const payQty = Number(rawQty);
+    const currentQty = Number(item.quantity) || 1;
+    if (payQty < currentQty) {
+      const unitPrice = (Number(item.price) || 0) / currentQty;
+      items.push({ ...item, id: `${String(item.id)}-stone-paid-${text(attempt.id).slice(-12)}`, quantity: payQty, price: unitPrice * payQty, paid: true });
+      item.quantity = currentQty - payQty;
+      item.price = unitPrice * (currentQty - payQty);
+    } else {
+      item.paid = true;
+    }
+  }
+  order.items = items;
+  return { payerName, reconciled: true };
 }
 function matchingEntities(entities: any[], orderId: string): any[] {
   return (Array.isArray(entities) ? entities : []).filter((e: any) => same(e?.currentOrder, orderId)).map((e: any) => ({
@@ -140,7 +177,12 @@ export function stageStonePaid(st: any, attempt: StoneAttempt, event: StoneEvent
   const requestId = stonePaymentRequestId(event);
   const existing = next.paymentLog.find((p: any) => paymentMatch(p, requestId, text(event?.chargeId)));
   if (!existing) ensureActive(source);
-  if (!existing) next.paymentLog.push(stonePayment(attempt, event, requestId));
+  const guestPayment = !existing ? applyGuestItems(next, attempt) : { payerName: undefined, reconciled: false };
+  if (!existing) {
+    const payment = stonePayment(attempt, event, requestId);
+    if (guestPayment.reconciled) payment.guestItemsReconciled = true;
+    next.paymentLog.push(payment);
+  }
   const expected = orderTotalCents(next); const actual = paidCents(next);
   if (actual > expected) throw new StoneOrderError('STONE_PAYMENT_EXCESS', 'Pagamento Stone excede o total exato.', 409, { expected, actual });
   if (actual !== expected) {

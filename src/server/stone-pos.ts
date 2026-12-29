@@ -16,6 +16,8 @@ export type StonePosPrepared = StonePosOrderInput & {
   terminalName?: string;
   waiterId?: string;
   waiterName?: string;
+  payerName?: string;
+  selectedItems?: Record<string, number>;
 };
 export type StonePosStore = Pick<SupabaseStonePosStore, 'list' | 'reserve' | 'finish' | 'getLatest' | 'getByRequestId' | 'cancel' | 'close' | 'closeByExternalOrderId'>;
 
@@ -46,6 +48,10 @@ export class StonePosService {
       tenantId: input.tenantId, orderId: input.orderId, accountId: input.accountId,
       amountCents: input.amountCents, requestId: input.requestId, fingerprint: stonePosFingerprint(input),
       terminalSerial: input.terminalSerial, mode: input.mode, paymentMethod: input.paymentMethod,
+      metadata: {
+        ...(input.payerName ? { payerName: input.payerName } : {}),
+        ...(input.selectedItems ? { selectedItems: input.selectedItems } : {}),
+      },
     });
     if (!reserved.shouldSend) return { request: reserved.request, created: false };
     let externalOrderId: string;
