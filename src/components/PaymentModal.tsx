@@ -211,7 +211,19 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   );
 
   const finalOrderTotal = useMemo(() => applyOrderDiscount(orderTotal), [applyOrderDiscount, orderTotal]);
-  const remainingOrderTotal = useMemo(() => Math.max(0, finalOrderTotal - existingPartialPaid), [finalOrderTotal, existingPartialPaid]);
+  // A cobrança por convidado marca os itens pagos e também registra o valor
+  // no paymentLog. Para decidir se o modal ainda pode abrir, não podemos usar
+  // apenas activeItems nem somente pagamentos `partial`: isso fazia o modal
+  // fechar imediatamente quando ainda havia outro convidado pendente.
+  const remainingOrderTotal = useMemo(() => {
+    const allActiveItemsTotal = order.items
+      .filter(i => !i.removed)
+      .reduce((acc, item) => acc + calculateItemPrice(item), 0);
+    const finalTotal = applyOrderDiscount(allActiveItemsTotal);
+    const paidTotal = (order.paymentLog || [])
+      .reduce((acc, payment) => acc + Number(payment.amount || 0), 0);
+    return Math.max(0, finalTotal - paidTotal);
+  }, [applyOrderDiscount, calculateItemPrice, order.items, order.paymentLog]);
 
   const selectedTotal = useMemo(() => {
     if (isSplitPayment) return splitAmount;
