@@ -1524,6 +1524,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       amountCents={toBRL(isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid))}
                       payerName={guestFilter.trim() || payerName.trim() || undefined}
                       selectedItems={isSplitPayment ? undefined : selectedItems}
+                      orderFinalized={order.paymentFinalized === true || order.status === 'finalizada'}
                       tenantId={tenantId}
                       stoneConnectEnabled={stoneConnectEnabled}
                       canMutate={canMutate}
@@ -1534,9 +1535,11 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         setErrorMessage(null);
                         // O polling do POS pode confirmar a liquidação mesmo
                         // quando o socket/webhook ainda não chegou ao browser.
-                        // PAID neste endpoint representa a cobrança total; o
-                        // modal não deve permanecer aberto nesse estado.
-                        if (String(request.paymentStatus || '').toUpperCase() === 'PAID') {
+                        // PAID representa a cobrança Stone individual. O
+                        // pedido só pode fechar quando o backend confirmar a
+                        // quitação total; caso contrário, o próximo convidado
+                        // deve poder iniciar outra cobrança nesta mesa.
+                        if ((order.paymentFinalized === true || order.status === 'finalizada') && String(request.paymentStatus || '').toUpperCase() === 'PAID') {
                           onCloseRef.current();
                         }
                       }}

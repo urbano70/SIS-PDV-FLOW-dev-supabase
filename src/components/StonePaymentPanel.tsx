@@ -23,6 +23,7 @@ export interface StonePaymentPanelProps {
   amountCents: number;
   payerName?: string;
   selectedItems?: Record<string, number>;
+  orderFinalized?: boolean;
   tenantId?: string;
   stoneConnectEnabled: boolean;
   canMutate: () => boolean;
@@ -130,7 +131,7 @@ function statusPresentation(request: StonePosPublicRequest): { label: string; de
   return { label: 'AWAITING_PAYMENT · Aguardando pagamento', detail: 'Selecione a comanda na máquina, ou conclua crédito/débito direto em 1 parcela.', className: 'border-blue-300 bg-blue-50 text-blue-800' };
 }
 
-export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerName, selectedItems, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose, onPaymentSettled }: StonePaymentPanelProps) {
+export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerName, selectedItems, orderFinalized = false, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose, onPaymentSettled }: StonePaymentPanelProps) {
   const scopeKey = `${tenantId || 'unknown'}:${String(orderId)}`;
   const [options, setOptions] = useState<StonePosOptions | null>(null);
   const [request, setRequest] = useState<StonePosPublicRequest | null>(null);
@@ -158,7 +159,20 @@ export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerN
     if (!request || !isStonePaymentSettled(request.paymentStatus) || settledRequestIdRef.current === request.id) return;
     settledRequestIdRef.current = request.id;
     onPaymentSettled?.(request);
-  }, [onPaymentSettled, request]);
+    // PAID é o estado da operação Stone. Em pagamento por convidado, o
+    // pedido continua aberto e precisa aceitar uma nova operação para o
+    // próximo convidado. Só preserve a operação encerrada quando o pedido
+    // inteiro foi finalizado.
+    if (request.paymentStatus.trim().toUpperCase() === 'PAID' && !orderFinalized) {
+      requestIdRef.current = null;
+      forgetStoneRequestId(tenantId, orderId);
+      requestRef.current = null;
+      setRequest(null);
+      setTransportUncertain(false);
+      setPollingExpired(false);
+      settledRequestIdRef.current = null;
+    }
+  }, [onPaymentSettled, orderFinalized, orderId, request, tenantId]);
 
   useEffect(() => {
     requestScopeRef.current = scopeKey;

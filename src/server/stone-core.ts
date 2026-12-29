@@ -541,12 +541,15 @@ export const processStoneWebhook = async (
     await store.finishWebhook({ id: lease.id, status, error: payment.reason || 'STONE_PAYMENT_EFFECT_FAILED' });
     return { status, reason: payment.reason || 'STONE_PAYMENT_EFFECT_FAILED', tenantId: attempt.tenantId, attemptId: attempt.id };
   }
-  if (event.kind === STONE_REFUNDED || payment.result?.fullyPaid !== true) {
+  if (event.kind === STONE_REFUNDED) {
     await store.finishWebhook({ id: lease.id, status: 'applied' });
     return { status: 'applied', tenantId: attempt.tenantId, attemptId: attempt.id };
   }
 
-  // Close the provider order immediately after the payment is confirmed.
+  // Close this provider operation immediately after it is confirmed.
+  // `fullyPaid` refers to the local restaurant order, not to this individual
+  // Stone operation. A guest payment may be partial for the restaurant order
+  // and must still disappear from the terminal so the next guest can pay.
   const close = await runStoneEffectOnce(
     store,
     {
