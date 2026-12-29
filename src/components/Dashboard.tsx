@@ -1742,7 +1742,11 @@ export default function Dashboard({
   const detailAllItemsRemoved = !!(detailActiveOrder && (detailActiveOrder.items || []).length > 0 && (detailActiveOrder.items || []).every((i: any) => i.removed || i.paid) && detailActiveOrder.status !== 'finalizada');
   const detailPendingAmount = React.useMemo(() => {
     if (!detailActiveOrder?.items) return 0;
-    const activeItems = detailActiveOrder.items.filter((i: any) => !i.removed && !i.paid);
+    // O item pode estar marcado como pago após uma cobrança por convidado,
+    // enquanto o paymentLog também registra o valor recebido. Não remova o
+    // item e subtraia o log ao mesmo tempo, pois isso duplica a dedução e pode
+    // desabilitar Pagar mesmo existindo saldo de outro convidado.
+    const activeItems = detailActiveOrder.items.filter((i: any) => !i.removed);
     let total = activeItems.reduce((acc: number, i: any) => {
       let price = i.price;
       if (i.discount) price = i.discountType === 'percentage' ? price * (1 - i.discount / 100) : Math.max(0, price - i.discount);
@@ -1751,7 +1755,7 @@ export default function Dashboard({
     if (detailActiveOrder.discount) {
       total = detailActiveOrder.discountType === 'percentage' ? total * (1 - detailActiveOrder.discount / 100) : Math.max(0, total - detailActiveOrder.discount);
     }
-    const paid = (detailActiveOrder.paymentLog || []).filter((p: any) => p.type === 'partial').reduce((acc: number, p: any) => acc + p.amount, 0);
+    const paid = (detailActiveOrder.paymentLog || []).reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0);
     return Math.max(0, total - paid);
   }, [detailActiveOrder]);
   React.useEffect(() => {
@@ -4866,19 +4870,41 @@ export default function Dashboard({
                   const guestNames = Array.from(new Set((detailActiveOrder.items || [])
                     .filter((i: any) => !i.removed && i.guestName)
                     .map((i: any) => String(i.guestName))));
-                  return <div className="fixed inset-0 z-[120] bg-black/40 flex items-center justify-center p-4" onClick={() => setSummaryGuestModalOpen(false)}>
-                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5" onClick={e => e.stopPropagation()}>
-                      <h3 className="font-serif italic text-lg font-bold">Resumo do pedido</h3>
-                      <p className="text-xs text-[#141414]/55 mt-1 mb-4">Existem itens vinculados a convidados. Escolha o que deseja imprimir.</p>
-                      <button onClick={() => { setSummaryGuestModalOpen(false); printOrderSummary(); }} className="w-full text-left px-4 py-3 rounded-xl border border-[#141414]/15 hover:bg-gray-50 font-bold text-sm">Listar tudo</button>
-                      <div className="mt-4 border-t border-[#141414]/10 pt-3">
-                        <p className="text-xs font-bold uppercase text-[#141414]/55 mb-2">Apenas convidado</p>
-                        <div className="space-y-2 max-h-40 overflow-y-auto">
-                          {guestNames.map(name => <label key={name} className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={summarySelectedGuests.includes(name)} onChange={e => setSummarySelectedGuests(current => e.target.checked ? [...current, name] : current.filter(item => item !== name))} />{name}</label>)}
+                  return <div className="fixed inset-0 z-[120] bg-[#141414]/60 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSummaryGuestModalOpen(false)}>
+                    <div className="bg-[#fafaf7] rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden border border-white/70" onClick={e => e.stopPropagation()}>
+                      <div className="bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 px-5 pt-5 pb-6 text-white relative overflow-hidden">
+                        <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
+                        <div className="absolute right-8 -bottom-12 h-24 w-24 rounded-full bg-violet-300/15" />
+                        <div className="relative flex items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2 text-indigo-100 text-[10px] font-black uppercase tracking-[0.18em]"><Receipt size={13} /> Impressão do pedido</div>
+                            <h3 className="font-serif italic text-2xl font-bold mt-2">Resumo do pedido</h3>
+                            <p className="text-xs text-indigo-100/90 mt-1 leading-relaxed">Escolha como deseja imprimir os itens desta mesa.</p>
+                          </div>
+                          <button type="button" aria-label="Fechar" onClick={() => setSummaryGuestModalOpen(false)} className="rounded-full p-2 text-white/75 hover:bg-white/15 hover:text-white transition-colors"><X size={17} /></button>
                         </div>
-                        <button disabled={summarySelectedGuests.length === 0} onClick={() => { setSummaryGuestModalOpen(false); printOrderSummary(summarySelectedGuests); }} className="w-full mt-4 py-2.5 rounded-xl bg-[#141414] text-white font-bold text-sm disabled:opacity-30">Imprimir selecionados</button>
                       </div>
-                      <button onClick={() => setSummaryGuestModalOpen(false)} className="w-full mt-2 py-2 text-xs text-[#141414]/50">Cancelar</button>
+                      <div className="p-5">
+                        <button onClick={() => { setSummaryGuestModalOpen(false); printOrderSummary(); }} className="group w-full flex items-center justify-between text-left px-4 py-4 rounded-2xl border border-indigo-100 bg-white hover:border-indigo-300 hover:bg-indigo-50/60 transition-all shadow-sm">
+                          <span><span className="block font-black text-sm text-[#141414]">Listar tudo</span><span className="block text-[11px] text-[#141414]/50 mt-0.5">Resumo completo do pedido</span></span>
+                          <ChevronRight size={19} className="text-indigo-500 transition-transform group-hover:translate-x-1" />
+                        </button>
+                        <div className="flex items-center gap-3 my-5"><div className="h-px flex-1 bg-[#141414]/10" /><span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#141414]/40">ou escolha convidados</span><div className="h-px flex-1 bg-[#141414]/10" /></div>
+                        <div className="flex items-center justify-between mb-2"><p className="text-xs font-black uppercase tracking-wider text-[#141414]/60">Apenas convidado</p><span className="rounded-full bg-indigo-100 px-2 py-1 text-[10px] font-black text-indigo-700">{summarySelectedGuests.length}/{guestNames.length}</span></div>
+                        <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                          {guestNames.map(name => {
+                            const selected = summarySelectedGuests.includes(name);
+                            return <label key={name} className={`flex items-center gap-3 rounded-2xl border px-3 py-3 cursor-pointer transition-all ${selected ? 'border-indigo-400 bg-indigo-50 shadow-sm' : 'border-[#141414]/10 bg-white hover:border-indigo-200 hover:bg-indigo-50/40'}`}>
+                              <input type="checkbox" checked={selected} onChange={e => setSummarySelectedGuests(current => e.target.checked ? [...current, name] : current.filter(item => item !== name))} className="sr-only" />
+                              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 transition-colors ${selected ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-[#141414]/20 bg-white'}`}>{selected && <CheckCircle size={15} />}</span>
+                              <span className={`flex-1 text-sm font-bold ${selected ? 'text-indigo-800' : 'text-[#141414]/80'}`}>{name}</span>
+                              <UserPlus size={16} className={selected ? 'text-indigo-500' : 'text-[#141414]/25'} />
+                            </label>;
+                          })}
+                        </div>
+                        <button disabled={summarySelectedGuests.length === 0} onClick={() => { setSummaryGuestModalOpen(false); printOrderSummary(summarySelectedGuests); }} className="w-full mt-5 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-sm shadow-lg shadow-indigo-200 transition-all disabled:bg-[#141414]/15 disabled:text-[#141414]/30 disabled:shadow-none">Imprimir selecionados</button>
+                        <button onClick={() => setSummaryGuestModalOpen(false)} className="w-full mt-2 py-2 text-xs font-bold text-[#141414]/45 hover:text-[#141414]/75 transition-colors">Cancelar</button>
+                      </div>
                     </div>
                   </div>;
                 })()}
