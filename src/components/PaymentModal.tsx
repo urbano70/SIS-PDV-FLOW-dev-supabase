@@ -1521,6 +1521,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     <StonePaymentPanel
                       isOpen={isOpen && step === 'methods'}
                       orderId={order.id}
+                      amountCents={toBRL(isSplitPayment ? splitAmount : Math.max(0, finalSelectedTotal - existingPartialPaid))}
                       tenantId={tenantId}
                       stoneConnectEnabled={stoneConnectEnabled}
                       canMutate={canMutate}

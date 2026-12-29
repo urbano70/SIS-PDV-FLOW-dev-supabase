@@ -269,11 +269,11 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     const handleStonePaymentUpdated = (data: any) => {
       if (!current() || !readyRef.current || !data?.orderId) return;
       const status = String(data.status || '').toUpperCase();
-      const paymentStatus = data.paymentFinalized || status === 'PAID'
+      const paymentStatus = data.paymentFinalized === true
         ? 'PAID'
         : status === 'IN_PROGRESS'
           ? 'STONE_PENDING'
-          : status === 'CANCELED'
+          : status === 'PAID' || status === 'CANCELED'
             ? null
             : undefined;
       if (paymentStatus === undefined) return;

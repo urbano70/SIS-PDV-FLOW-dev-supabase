@@ -4891,7 +4891,11 @@ Enviado via FechaConta · fechaconta.app
         });
       }
       if (config.missing.length) throw new StonePosError('STONE_POS_CONFIGURATION_INCOMPLETE', 503);
-      const amountCents = getStoneOrderBalanceCents(order);
+      const balanceCents = getStoneOrderBalanceCents(order);
+      const amountCents = input.amountCents === undefined ? balanceCents : input.amountCents;
+      if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > balanceCents) {
+        throw new StonePosError('STONE_AMOUNT_INVALID', 422);
+      }
       const waiter = config.terminalWaiterId
         ? st.waiters.find((candidate: any) => String(candidate?.id || '') === config.terminalWaiterId)
         : null;
@@ -4914,7 +4918,9 @@ Enviado via FechaConta · fechaconta.app
       const paymentStatus = String(request.paymentStatus || '').toUpperCase();
       const terminal = resolveStoneTerminalContext(st, request.terminalSerial);
       const active = ['SENDING', 'AWAITING_PAYMENT', 'UNKNOWN'].includes(state) && !['PAID', 'REFUNDED'].includes(paymentStatus);
-      const nextPaymentStatus = active ? 'STONE_PENDING' : paymentStatus === 'PAID' ? 'PAID' : null;
+      const nextPaymentStatus = active ? 'STONE_PENDING' : paymentStatus === 'PAID'
+        ? (order.paymentFinalized === true ? 'PAID' : null)
+        : null;
       if (order.paymentStatus !== nextPaymentStatus) {
         const stagedOrder = JSON.parse(JSON.stringify(order));
         stagedOrder.paymentStatus = nextPaymentStatus;
