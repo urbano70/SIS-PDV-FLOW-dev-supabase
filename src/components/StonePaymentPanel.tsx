@@ -128,7 +128,7 @@ function statusPresentation(request: StonePosPublicRequest): { label: string; de
   return { label: 'AWAITING_PAYMENT · Aguardando pagamento', detail: 'Selecione a comanda na máquina, ou conclua crédito/débito direto em 1 parcela.', className: 'border-blue-300 bg-blue-50 text-blue-800' };
 }
 
-export default function StonePaymentPanel({ isOpen, orderId, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose, onPaymentSettled }: StonePaymentPanelProps) {
+export default function StonePaymentPanel({ isOpen, orderId, amountCents, tenantId, stoneConnectEnabled, canMutate, canMutateMessage = 'A conexão administrativa ainda não está sincronizada.', onBeforeClose, onPaymentSettled }: StonePaymentPanelProps) {
   const scopeKey = `${tenantId || 'unknown'}:${String(orderId)}`;
   const [options, setOptions] = useState<StonePosOptions | null>(null);
   const [request, setRequest] = useState<StonePosPublicRequest | null>(null);

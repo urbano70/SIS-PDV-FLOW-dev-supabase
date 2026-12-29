@@ -35,7 +35,7 @@ assert.match(dashboardSource, /stoneTerminalSerial/);
 assert.match(dashboardSource, /\^\[A-Za-z0-9_-\]\{1,128\}\$/);
 assert.match(dashboardSource, /stoneOrderMode \?\? 'listed'/);
 assert.match(modalSource, /stoneConnectEnabled/);
-assert.match(panelSource, /getStoneOptions\(\)/);
+assert.match(panelSource, /getStoneOptions\(/);
 assert.match(panelSource, /getStoneOrder\(orderId\)/);
 assert.match(panelSource, /POST is only reached by/);
 assert.match(panelSource, /O POS físico exige a Account\/chave de produção destinada à homologação pela Stone/);
@@ -79,23 +79,35 @@ globalThis.__stoneAdminFetch = async (input, init = {}) => {
 
 (async () => {
   const options = await api.getStoneOptions();
-  assert.deepEqual(options, { enabled: true, configured: true, mode: 'listed', terminalConfigured: true, missing: [] });
+  assert.deepEqual(options, {
+    enabled: true,
+    configured: true,
+    mode: 'listed',
+    terminalConfigured: true,
+    terminalSelectionRequired: false,
+    terminalChoices: [],
+    payerLabel: undefined,
+    terminalName: undefined,
+    terminalSerial: undefined,
+    terminalWaiterName: undefined,
+    missing: [],
+  });
   assert.equal(await api.getStoneOrder('order-1'), null);
   const directRead = await api.getStoneOrder('order-1', {
     fetcher: async () => new Response(JSON.stringify(publicRequest), { status: 200 }),
   });
   assert.deepEqual(directRead, publicRequest, 'GET também aceita o request público direto');
 
-  const first = await api.createStonePosOrder('order-1', { requestId: 'request-fixed-1' });
+  const first = await api.createStonePosOrder('order-1', { requestId: 'request-fixed-1', amountCents: 1234 });
   assert.equal(first.id, publicRequest.id);
   const post = calls.find(call => call.init.method === 'POST');
   assert.equal(post.input, '/api/payments/stone/orders');
-  assert.deepEqual(JSON.parse(post.init.body), { orderId: 'order-1', requestId: 'request-fixed-1' });
+  assert.deepEqual(JSON.parse(post.init.body), { orderId: 'order-1', requestId: 'request-fixed-1', amountCents: 1234 });
   assert.equal(post.init.headers.Authorization, undefined, 'o helper não fabrica Bearer; adminFetch injeta a sessão');
 
-  await api.createStonePosOrder('order-1', { requestId: 'request-direct-1', paymentMethod: 'debit' });
+  await api.createStonePosOrder('order-1', { requestId: 'request-direct-1', paymentMethod: 'debit', amountCents: 1234 });
   const directPost = calls.filter(call => call.init.method === 'POST').at(-1);
-  assert.deepEqual(JSON.parse(directPost.init.body), { orderId: 'order-1', requestId: 'request-direct-1', paymentMethod: 'debit' });
+  assert.deepEqual(JSON.parse(directPost.init.body), { orderId: 'order-1', requestId: 'request-direct-1', paymentMethod: 'debit', amountCents: 1234 });
 
   // A browser timeout is transport-unknown. The helper performs no automatic
   // replay; an explicit caller retry can reuse the same idempotency key.
@@ -105,7 +117,7 @@ globalThis.__stoneAdminFetch = async (input, init = {}) => {
     return new Response(JSON.stringify({ request: null }), { status: 200 });
   };
   await assert.rejects(
-    () => api.createStonePosOrder('order-1', { requestId: 'request-fixed-1' }),
+    () => api.createStonePosOrder('order-1', { requestId: 'request-fixed-1', amountCents: 1234 }),
     error => error.code === 'STONE_TIMEOUT' && error.transport === true,
   );
   const timeoutPostCount = calls.filter(call => call.init.method === 'POST').length;
@@ -114,7 +126,7 @@ globalThis.__stoneAdminFetch = async (input, init = {}) => {
 
   globalThis.__stoneAdminFetch = async () => new Response(JSON.stringify({ error: 'STONE_CASH_REGISTER_CLOSED' }), { status: 409 });
   await assert.rejects(
-    () => api.createStonePosOrder('order-1', { requestId: 'request-fixed-1' }),
+    () => api.createStonePosOrder('order-1', { requestId: 'request-fixed-1', amountCents: 1234 }),
     error => error.code === 'STONE_CASH_REGISTER_CLOSED' && error.message === 'STONE_CASH_REGISTER_CLOSED',
   );
 
