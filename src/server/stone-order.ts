@@ -97,12 +97,15 @@ function stonePayment(attempt: StoneAttempt, event: StoneEvent, requestId: strin
   const meta = metadataOf(event);
   const attemptMeta = attempt?.metadata && typeof attempt.metadata === 'object' ? attempt.metadata : {};
   const raw = meta && typeof meta === 'object' ? meta : {};
+  const selectedItems = attemptMeta.selectedItems && typeof attemptMeta.selectedItems === 'object' && !Array.isArray(attemptMeta.selectedItems)
+    ? attemptMeta.selectedItems : null;
   // A tentativa é criada com a modalidade escolhida no envio para a Stone.
   // Alguns webhooks charge.paid não repetem esse campo; nesse caso, usar a
   // tentativa é mais confiável do que exibir dinheiro ou uma modalidade falsa.
   const resolvedPaymentMethod = text(event.paymentMethod) || text(attempt.paymentMethod);
   const p: any = {
-    amount: amountCents(event) / 100, method: stonePaymentMethodLabel(resolvedPaymentMethod), type: 'partial',
+    amount: amountCents(event) / 100, method: stonePaymentMethodLabel(resolvedPaymentMethod),
+    type: selectedItems && Object.keys(selectedItems).length > 0 ? 'items' : 'partial',
     paymentMethod: resolvedPaymentMethod || undefined,
     timestamp: text(event.paidAt) || text(event?.createdAt) || new Date().toISOString(), requestId,
     provider: 'STONE_CONNECT', externalChargeId: text(event?.chargeId) || undefined,
