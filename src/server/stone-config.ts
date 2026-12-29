@@ -100,8 +100,9 @@ export function resolveStonePosConfig(
   const waiterTerminal = operator.userId ? terminals.find((terminal) => terminal.waiterId === operator.userId) : undefined;
   const roleDefault = operator.role && operator.role !== 'admin' ? terminals.find((terminal) => terminal.role === operator.role) : undefined;
   const explicitTerminal = operator.terminalId ? terminals.find((terminal) => terminal.id === operator.terminalId) : undefined;
+  const adminSingleTerminal = operator.role === 'admin' && terminals.length === 1 ? terminals[0] : undefined;
   const legacySerial = typeof config.stoneTerminalSerial === 'string' ? config.stoneTerminalSerial.trim() : '';
-  const selected = explicitTerminal || assigned || waiterTerminal || roleDefault;
+  const selected = explicitTerminal || assigned || waiterTerminal || roleDefault || adminSingleTerminal;
   // Com múltiplos terminais cadastrados, ausência de associação deve bloquear
   // a cobrança em vez de encaminhá-la silenciosamente para o terminal antigo.
   const terminalSerial = selected?.serial || (terminals.length === 0 && validSerial(legacySerial) ? legacySerial : '');
@@ -117,8 +118,9 @@ export function resolveStonePosConfig(
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(serviceRefererName)) missing.push('STONE_SERVICE_REFERER_NAME');
   let key: unknown;
   try {
-    key = env.STONE_ACCOUNT_KEYS_JSON ? JSON.parse(env.STONE_ACCOUNT_KEYS_JSON)[accountId]
-      : env.STONE_ACCOUNT_ID === accountId ? env.STONE_SECRET_KEY : null;
+    const keyMappings = env.STONE_ACCOUNT_KEYS_JSON ? JSON.parse(env.STONE_ACCOUNT_KEYS_JSON) : null;
+    key = mappedStoneValue(keyMappings, accountId)
+      ?? (normalizedStoneAccount(env.STONE_ACCOUNT_ID) === accountId ? env.STONE_SECRET_KEY : null);
   } catch { /* Invalid map remains unconfigured. */ }
   if (typeof key !== 'string' || !/^sk_[A-Za-z0-9_-]+$/.test(key.trim())) missing.push('STONE_SECRET_KEY');
   else if (/^sk_test_/i.test(key.trim())) missing.push('STONE_POS_PRODUCTION_KEY');
