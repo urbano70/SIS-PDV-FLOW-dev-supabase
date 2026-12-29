@@ -1286,6 +1286,51 @@ export default function Dashboard({
   const [stoneOrphanSelectedIds, setStoneOrphanSelectedIds] = useState<string[]>([]);
   const [stoneOrphanSelectedPaidIds, setStoneOrphanSelectedPaidIds] = useState<string[]>([]);
   const [stoneOrphanLoading, setStoneOrphanLoading] = useState(false);
+  const [stoneCredential, setStoneCredential] = useState<any | null>(null);
+  const [stoneCredentialLoading, setStoneCredentialLoading] = useState(false);
+  const [stoneCredentialSaving, setStoneCredentialSaving] = useState(false);
+  const [stoneEstablishmentName, setStoneEstablishmentName] = useState('');
+  const [stoneAccountId, setStoneAccountId] = useState('');
+  const [stoneSecretKey, setStoneSecretKey] = useState('');
+
+  const loadStoneCredential = async () => {
+    if (!tenantId) return;
+    setStoneCredentialLoading(true);
+    try {
+      const response = await adminFetch(`/api/admin/stone-accounts?tenantId=${encodeURIComponent(tenantId)}`);
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Falha ao consultar credencial');
+      const data = await response.json();
+      const account = Array.isArray(data.accounts) ? data.accounts[0] : null;
+      setStoneCredential(account);
+      if (account) { setStoneEstablishmentName(account.establishmentName || ''); setStoneAccountId(account.accountId || ''); }
+    } catch (error: any) { toast.error(error?.message || 'Não foi possível consultar a credencial Stone.'); }
+    finally { setStoneCredentialLoading(false); }
+  };
+
+  const saveStoneCredential = async () => {
+    if (!tenantId || !stoneEstablishmentName.trim() || !stoneAccountId.trim() || !stoneSecretKey.trim()) {
+      toast.error('Preencha estabelecimento, Account Stone e chave secreta.'); return;
+    }
+    setStoneCredentialSaving(true);
+    try {
+      const response = await adminFetch('/api/admin/stone-accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId, establishmentName: stoneEstablishmentName, accountId: stoneAccountId, secretKey: stoneSecretKey }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Não foi possível salvar a credencial Stone.');
+      setStoneCredential(data.account); setStoneSecretKey('');
+      toast.success('Credencial Stone salva com segurança.');
+    } catch (error: any) { toast.error(error?.message || 'Falha ao salvar credencial Stone.'); }
+    finally { setStoneCredentialSaving(false); }
+  };
+
+  const removeStoneCredential = async () => {
+    if (!tenantId || !window.confirm('Remover a credencial Stone deste estabelecimento?')) return;
+    try {
+      const response = await adminFetch(`/api/admin/stone-accounts?tenantId=${encodeURIComponent(tenantId)}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Não foi possível remover a credencial.');
+      setStoneCredential(null); setStoneSecretKey(''); toast.success('Credencial Stone removida.');
+    } catch (error: any) { toast.error(error?.message || 'Falha ao remover credencial Stone.'); }
+  };
+  useEffect(() => { void loadStoneCredential(); }, [tenantId]);
   const generateStoneActivationQr = async () => {
     if (!tenantId) { toast.error('Estabelecimento não identificado.'); return; }
     setStoneActivationLoading(true);
@@ -8131,6 +8176,25 @@ export default function Dashboard({
                 <div className="flex items-center gap-2">
                   <CreditCard className="text-[#141414]" size={13} />
                   <h3 className="font-serif italic text-sm leading-none">Pagamento Stone</h3>
+                </div>
+                <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-2.5 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[8px] font-bold">Credencial Stone deste estabelecimento</p>
+                      <p className="text-[6.5px] leading-tight opacity-60">A chave é enviada somente ao backend e armazenada criptografada. Ela nunca é exibida novamente.</p>
+                    </div>
+                    <button type="button" onClick={() => void loadStoneCredential()} disabled={stoneCredentialLoading} className="rounded-lg border border-blue-300 px-2 py-1 text-[7px] font-bold text-blue-700 disabled:opacity-50">{stoneCredentialLoading ? 'Consultando...' : 'Atualizar'}</button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
+                    <label className="text-[6.5px] font-bold uppercase opacity-50">Estabelecimento<input value={stoneEstablishmentName} onChange={e => setStoneEstablishmentName(e.target.value)} placeholder="Nome do estabelecimento" className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-2 py-1.5 text-[8px] font-medium outline-none focus:ring-1 focus:ring-blue-400" /></label>
+                    <label className="text-[6.5px] font-bold uppercase opacity-50">Tenant<input value={tenantId} readOnly className="mt-1 w-full rounded-lg border border-blue-200 bg-blue-100 px-2 py-1.5 text-[8px] font-mono opacity-70 outline-none" /></label>
+                    <label className="text-[6.5px] font-bold uppercase opacity-50">Account Stone<input value={stoneAccountId} onChange={e => setStoneAccountId(e.target.value)} placeholder="acc_..." autoComplete="off" className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:ring-1 focus:ring-blue-400" /></label>
+                    <label className="text-[6.5px] font-bold uppercase opacity-50">Chave secreta {stoneCredential && <span className="normal-case font-medium text-green-700">(informe novamente para trocar)</span>}<input type="password" value={stoneSecretKey} onChange={e => setStoneSecretKey(e.target.value)} placeholder="sk_..." autoComplete="new-password" className="mt-1 w-full rounded-lg border border-blue-200 bg-white px-2 py-1.5 text-[8px] font-mono outline-none focus:ring-1 focus:ring-blue-400" /></label>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[7px] opacity-60">{stoneCredential ? `Configurada · ${stoneCredential.accountId} · ${stoneCredential.establishmentName}` : 'Nenhuma credencial cadastrada neste tenant.'}</p>
+                    <div className="flex gap-1.5"><button type="button" onClick={() => void saveStoneCredential()} disabled={stoneCredentialSaving || !stoneSecretKey.trim()} className="rounded-lg bg-blue-700 px-2.5 py-1.5 text-[7px] font-bold text-white disabled:opacity-40">{stoneCredentialSaving ? 'Salvando...' : stoneCredential ? 'Trocar chave e salvar' : 'Salvar credencial'}</button>{stoneCredential && <><button type="button" onClick={async () => { try { const response = await adminFetch(`/api/admin/stone-accounts?tenantId=${encodeURIComponent(tenantId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tenantId, active: !stoneCredential.active }) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || 'Falha ao alterar status'); setStoneCredential(data.account); toast.success(data.account.active ? 'Credencial ativada.' : 'Credencial desativada.'); } catch (error: any) { toast.error(error?.message || 'Falha ao alterar status da credencial.'); } }} className="rounded-lg border border-amber-300 px-2.5 py-1.5 text-[7px] font-bold text-amber-800">{stoneCredential.active ? 'Desativar' : 'Ativar'}</button><button type="button" onClick={() => void removeStoneCredential()} className="rounded-lg border border-red-300 px-2.5 py-1.5 text-[7px] font-bold text-red-700">Remover</button></>}</div>
+                  </div>
                 </div>
                 <div className="flex items-center justify-between rounded-lg border border-[#141414]/8 bg-[#fafafa] px-2.5 py-2">
                   <div>
