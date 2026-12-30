@@ -160,3 +160,12 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] 24 renderizações reais com hooks simulados, controle/callbacks reais, pais Dashboard/garçom, troca de modo, totais e teclado aprovados. Regressões de convidados, Stone UI, comandos, recuperação do provider e 79+24 cenários fiscais aprovados. Revisão focal aprovada; build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado.
 - [x] Atualizar PRD DASH-09/PAY-01/PAY-02 e mapa. Sem backend/migração/escrita em produção ou operação financeira real; preservar dados, reset de deploy desabilitado e e-mail fiscal adiado. PR/merge autorizados; resultado registrado na entrega final.
 - [ ] Conferir publicação automática e funcionamento na sessão real do Dashboard e app do garçom. Não acionar nem monitorar Easypanel manualmente.
+
+## Modal de pagamento proporcional — 30/12/2026
+
+- [x] Compactar a etapa de métodos em desktop (672px), preservando largura da seleção de itens; reduzir cabeçalho, margens, ícones, bordas e cartões. Dinheiro em linha, sem botão alto; Pagador/Finalizar alinhados em desktop e empilhados em celular.
+- [x] Botões Stone com largura proporcional no desktop e total no celular, área de toque mínima de 44px, avisos e estados preservados. Sem mudanças de callbacks/disabled/payloads, valores, all/cash_stone, permissões ou integrações.
+- [x] Teste de layout com 6 cenários do modal e 7 estados Stone; 18 capturas e medições locais em larguras1366/390/320, sem overflow horizontal e com rodapé acessível. Revisão focal independente aprovada.
+- [x] Regressões de visibilidade24, convidados, Stone UI, comandos e fiscal79+24 aprovadas; build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. PRD PAY-01/02/09 e mapa atualizados.
+- [x] Sem banco real, cobrança/estorno/nota ou hardware real; dados preservados, reset de deploy desabilitado e e-mail fiscal adiado. Resultado do PR/merge registrado na entrega final.
+- [ ] Conferir publicação automática e a tela na sessão real; não acionar nem monitorar Easypanel manualmente.
