@@ -40,6 +40,10 @@ interface PaymentState {
 }
 
 export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete, onApplyDiscount, infiniteTapEnabled, infiniteTapHandle, infiniteTapDocument, pixEnabled, pixHandle, pixApiKey, tenantId = 'default', stoneConnectEnabled = false, paymentDisplayMode = 'all', canMutate = () => false, canMutateMessage }: PaymentModalProps) {
+  const showPaymentMethods = paymentDisplayMode !== 'cash_stone';
+  const PAYMENT_METHODS: PaymentMethod[] = showPaymentMethods
+    ? ['Crédito', 'Débito', 'PIX', 'Dinheiro']
+    : ['Dinheiro'];
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
   const stoneBeforeCloseRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -242,8 +246,8 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   );
 
   const totalPaid = useMemo(() =>
-    (Object.values(payments) as PaymentState[]).filter(p => p.enabled).reduce((acc, p) => acc + p.amount, 0),
-    [payments]
+    (Object.values(payments) as PaymentState[]).filter(p => p.enabled && (showPaymentMethods || p.method === 'Dinheiro')).reduce((acc, p) => acc + p.amount, 0),
+    [payments, showPaymentMethods]
   );
 
   const returnToGuestSelection = useCallback(() => {
@@ -303,6 +307,20 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     }
   }, [isOpen, order.id]); // onClose excluded — stabilized via onCloseRef to avoid stale closure re-runs
 
+  useEffect(() => {
+    setKbdMethodIdx(0);
+    if (showPaymentMethods) return;
+    // Clear only unsent manual choices. Never cancel Stone or an external
+    // PIX/InfiniteTap payment already sent; their confirmation listeners remain.
+    setPayments(prev => ({
+      ...prev,
+      'Crédito': { ...prev['Crédito'], enabled: false, amount: 0 },
+      'Débito': { ...prev['Débito'], enabled: false, amount: 0 },
+      'PIX': { ...prev['PIX'], enabled: false, amount: 0 },
+    }));
+    setIsConfirming(false);
+  }, [showPaymentMethods]);
+
   const toggleItem = (item: PizzaItem) => {
     if (existingPartialPaid > 0) return; // Forced selection when partial payment exists
     if (selectedItems[item.id] !== undefined) {
@@ -344,6 +362,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   };
 
   const handlePaymentToggle = (method: PaymentMethod) => {
+    if (!PAYMENT_METHODS.includes(method)) return;
     if (method === 'Dinheiro') {
       const isEnabling = !payments['Dinheiro'].enabled;
       if (isEnabling) {
@@ -515,7 +534,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
   const handleFinishPayment = async () => {
     if (isSubmittingRef.current) return;
-    const method = (Object.keys(payments) as PaymentMethod[]).find(m => payments[m].enabled && payments[m].amount > 0);
+    const method = PAYMENT_METHODS.find(m => payments[m].enabled && payments[m].amount > 0);
 
     if (isSplitPayment) {
       if (remaining > 0.01 && totalPaid > 0) {
@@ -620,6 +639,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
   }, !!(isOpen && infiniteTapEnabled && infiniteTapStep === 'waiting'));
 
   const handleGeneratePixQR = async () => {
+    if (!showPaymentMethods) return;
     if (!pixHandle) { setErrorMessage('Configure o InfiniteTag (handle) nas Configurações → InfiniteTap.'); return; }
     if (!pixApiKey) { setErrorMessage('Configure a Chave de API InfinitePay nas Configurações → PIX.'); return; }
     const amountReais = isSplitPayment ? splitAmount : finalSelectedTotal;
@@ -660,6 +680,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
 
   const handleOpenInfiniteTap = () => {
+    if (!showPaymentMethods) return;
     const amountReais = isSplitPayment ? splitAmount : finalSelectedTotal;
     const amountCents = toBRL(amountReais);
     if (amountCents < 100) {
@@ -692,13 +713,13 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
   const confirmFinal = async () => {
     if (isSubmittingRef.current) return;
-    const method = (Object.keys(payments) as PaymentMethod[]).find(m => payments[m].enabled && payments[m].amount > 0);
+    const method = PAYMENT_METHODS.find(m => payments[m].enabled && payments[m].amount > 0);
+    if (!method || totalPaid <= 0) {
+      setErrorMessage('Selecione uma forma de pagamento disponível e informe o valor pago.');
+      return;
+    }
     await submitPayment(isSplitPayment ? {} : selectedItems, totalPaid, method);
   };
-
-  const PAYMENT_METHODS: PaymentMethod[] = paymentDisplayMode === 'cash_stone'
-    ? ['Dinheiro']
-    : ['Crédito', 'Débito', 'PIX', 'Dinheiro'];
 
   // Keyboard navigation handler for the payment flow
   useEffect(() => {
@@ -738,7 +759,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
       // step === 'methods'
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
-        const cols = 4;
+        const cols = PAYMENT_METHODS.length;
         const delta = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
         setKbdMethodIdx(prev => (prev + delta + cols) % cols);
         return;
@@ -751,13 +772,13 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
           return;
         }
         // Toggle the highlighted payment method then focus Finalizar
-        handlePaymentToggle(PAYMENT_METHODS[kbdMethodIdx]);
+        handlePaymentToggle(PAYMENT_METHODS[kbdMethodIdx % PAYMENT_METHODS.length]);
         setTimeout(() => finalizarBtnRef.current?.focus(), 50);
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [isOpen, step, isConfirming, kbdMethodIdx, isCashModalOpen, isSplitModalOpen, isDiscountModalOpen]);
+  }, [isOpen, step, isConfirming, kbdMethodIdx, isCashModalOpen, isSplitModalOpen, isDiscountModalOpen, showPaymentMethods, payments]);
 
   if (!isOpen) return null;
 
@@ -1341,8 +1362,8 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     <span className="font-serif italic text-sm uppercase tracking-wide opacity-60">Formas de Pagamento</span>
                   </div>
 
-                  <div className="pt-3 grid grid-cols-2 md:grid-cols-4 gap-2.5">
-                    {(['Crédito', 'Débito', 'PIX', 'Dinheiro'] as PaymentMethod[]).map((method, methodIdx) => {
+                  <div className={`pt-3 grid gap-2.5 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1'}`}>
+                    {PAYMENT_METHODS.map((method, methodIdx) => {
                       const Icon = method === 'Crédito' || method === 'Débito' ? CreditCard : method === 'PIX' ? QrCode : Banknote;
                       const state = payments[method];
                       const isKbdActive = kbdMethodIdx === methodIdx && step === 'methods';
@@ -1420,7 +1441,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     })}
                   </div>
 
-                  {pixEnabled && (
+                  {showPaymentMethods && pixEnabled && (
                     <div className="mt-3 pt-3 border-t border-[#141414]/5">
                       <span className="text-[9px] uppercase font-bold opacity-30 tracking-widest">ou pague com pix</span>
                       <div className={`mt-2 p-3 rounded-2xl border-2 transition-all ${pixStep === 'waiting' ? 'border-teal-500 bg-teal-50 shadow-md' : pixStep === 'confirmed' ? 'border-green-500 bg-green-50' : 'border-teal-200 bg-teal-50/40 hover:border-teal-400 hover:bg-teal-50/70'}`}>
@@ -1493,7 +1514,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     </div>
                   )}
 
-                  {infiniteTapEnabled && (
+                  {showPaymentMethods && infiniteTapEnabled && (
                     <div className="mt-3 pt-3 border-t border-[#141414]/5">
                       <span className="text-[9px] uppercase font-bold opacity-30 tracking-widest">ou pague com app</span>
                       <div className={`mt-2 p-3 rounded-2xl border-2 transition-all ${infiniteTapStep === 'waiting' ? 'border-orange-500 bg-orange-50 shadow-md' : 'border-orange-200 bg-orange-50/40 hover:border-orange-400 hover:bg-orange-50/70'}`}>
