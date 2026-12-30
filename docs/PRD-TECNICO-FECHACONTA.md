@@ -5147,3 +5147,55 @@ Agora: pizza multissabor com borda e preço do servidor; bebidas com copos/gelo/
 Validação local: `node server-tests/test-stone-terminal-v2.cjs` aprovado (10 cenários); `test-stone-terminal-routes.cjs` aprovado (o cenário de pizza agora espera 400 `STONE_PIZZA_FLAVORS_INVALID` sem sabores); `test-stone-terminal-payments-sql.mjs` aprovado (8 cenários, inclui itens e pagador em `request_params`); regressões `test-stone-api`, `test-stone-core`, `test-stone-http`, `test-stone-order`, `test-stone-pos`, `test-stone-pos-flow` e `test-stone-pos-store-sql` aprovadas. `test-persistence-races`, `test-server-race-flows`, `test-table-reset` e `test-waiter-auth` falham igualmente na base. TypeScript: baseline 32, atual 32, zero novos. `npm run build` aprovado.
 
 Sem migração nova. Nenhuma operação real.
+
+## Módulo SLUG-01 — Subdomínios por Estabelecimento
+
+### Visão geral
+
+Cada estabelecimento cadastrado recebe automaticamente um subdomínio no formato `<slug>.fechaconta.app`. O slug é gerado a partir do `establishment_name` salvo no perfil (ex: "Bella Massa Pizzaria" → `bellamassa`). A infraestrutura DNS usa um único registro `A *.fechaconta.app → <IP do VPS>`, e o Traefik/EasyPanel cuida do SSL wildcard via Let's Encrypt.
+
+### Tabela `tenant_slugs`
+
+| Coluna | Tipo | Descrição |
+|---|---|---|
+| `slug` | TEXT PK | Subdomínio normalizado (só a-z, 0-9, começa com letra, max 40 chars) |
+| `tenant_id` | TEXT UNIQUE | UUID do usuário Supabase Auth do estabelecimento |
+| `created_at` | TIMESTAMPTZ | — |
+| `updated_at` | TIMESTAMPTZ | — |
+
+RLS: leitura pública (`SELECT`), escrita só pelo `service_role`.
+
+**Migration:** `migrations/tenant_slugs.sql` — aplicar após merge no Supabase SQL Editor.
+
+### Geração do slug
+
+- Disparada quando `POST /api/establishment/profile` salva com sucesso e `establishment_name` está preenchido.
+- Função `ensureTenantSlug(tenantId, name)` em `server.ts`: idempotente, não sobrescreve slug existente.
+- Lógica em `src/lib/tenant-slug.ts`: remove acentos, filtra não-alfanumérico, trunca em 40 chars; em caso de colisão tenta `bellamassa2`, `bellamassa3`, etc.
+
+### Endpoints novos
+
+| Método | Rota | Auth | Descrição |
+|---|---|---|---|
+| GET | `/api/slug/:slug` | público | Resolve slug → `{ tenantId }` |
+| GET | `/api/admin/my-slug` | JWT tenant | Retorna `{ slug, domain }` do tenant autenticado |
+
+### Frontend
+
+- **`src/main.tsx`**: antes de renderizar qualquer componente detecta se `window.location.hostname` é `<slug>.fechaconta.app`. Se sim, renderiza `EstabelecimentoPage` em vez do `App` normal.
+- **`src/pages/EstabelecimentoPage.tsx`**: página pública completa com logo, nome, cardápio acordeão, sem nenhuma funcionalidade de back-office. Chama `/api/slug/:slug` → `/api/tenant-info/:tenantId` + `/api/menu/:tenantId`.
+- Variável de ambiente opcional: `VITE_APP_DOMAIN` (default: `fechaconta.app`).
+
+### CORS
+
+O `server.ts` aceita origens do tipo `*.fechaconta.app` (via `APP_DOMAIN` env var) além das origens de desenvolvimento já configuradas.
+
+### Configuração necessária no VPS (EasyPanel / Traefik)
+
+1. Criar registro DNS `A` wildcard: `*.fechaconta.app → <IP do VPS>`.
+2. No EasyPanel, configurar o serviço para aceitar `*.fechaconta.app` e habilitar SSL wildcard via Let's Encrypt DNS Challenge.
+3. Variável de ambiente `APP_DOMAIN=fechaconta.app` (já é o default).
+
+### Regressões
+
+Nenhuma — a detecção de subdomínio só ocorre quando `hostname.endsWith('.fechaconta.app')`; em localhost ou no domínio raiz o `App` normal é renderizado.
