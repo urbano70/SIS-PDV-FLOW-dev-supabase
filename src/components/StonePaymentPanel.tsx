@@ -529,7 +529,7 @@ export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerN
               </button>
             )}
             {!visibleRequest ? (
-              <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} className="flex-1 rounded-xl bg-stone-800 px-2 py-2 text-[9px] font-bold text-white disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} aria-busy={isSubmitting} className="flex-1 rounded-xl bg-stone-800 px-2 py-2 text-[9px] font-bold text-white transition-opacity disabled:cursor-wait disabled:opacity-40">
                 {isSubmitting ? 'Enviando…' : visibleOptions?.mode === 'listed' ? 'Enviar para a Stone' : 'Enviar crédito/débito'}
               </button>
             ) : visibleRequest.state === 'FAILED' ? (

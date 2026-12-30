@@ -44,6 +44,15 @@ export class StonePosService {
   constructor(readonly store: StonePosStore, private readonly options: StoneFetchOptions = {}) {}
 
   async send(input: StonePosPrepared): Promise<{ request: StonePosRequest; created: boolean }> {
+    // Em pagamentos por convidado, o pedido local continua aberto após uma
+    // operação PAID. Antes de criar a próxima Order, garanta que a Order
+    // anterior já foi fechada remotamente e marcada como removida do POS.
+    // Isso evita STONE_POS_ORDER_PAYMENT_ACTIVE_OR_FINALIZED quando o webhook
+    // de fechamento ainda está sendo processado em paralelo.
+    const previous = await this.store.getLatest(input.tenantId, input.orderId);
+    if (previous && previous.paymentStatus.toUpperCase() === 'PAID' && previous.externalOrderId && !previous.posClosedAt) {
+      await this.close(input.tenantId, input.orderId);
+    }
     const reserved = await this.store.reserve({
       tenantId: input.tenantId, orderId: input.orderId, accountId: input.accountId,
       amountCents: input.amountCents, requestId: input.requestId, fingerprint: stonePosFingerprint(input),
