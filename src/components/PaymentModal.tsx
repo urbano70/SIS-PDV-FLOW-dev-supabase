@@ -451,13 +451,24 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     setStep('methods');
   };
 
+  const resolvePaymentPayer = (items: Record<string, number>): string | undefined => {
+    if (payerName.trim()) return payerName.trim();
+    if (!guestFilter.trim()) return undefined;
+    const selectedIds = Object.keys(items).filter(id => items[id] > 0);
+    // Only persist the explicit guest selection when every paid item belongs to it.
+    // Split amounts, "Todos" and mixed selections must not imply a guest by value.
+    return selectedIds.length > 0 && selectedIds.every(id =>
+      activeItems.some(item => item.id === id && item.guestName === guestFilter)
+    ) ? guestFilter.trim() : undefined;
+  };
+
   const paymentIntent = (items: Record<string, number>, amount: number, method?: PaymentMethod) =>
     JSON.stringify({
       orderId: String(order.id),
       items,
       amount: Number(amount.toFixed(2)),
       method: method || null,
-      payerName: payerName.trim(),
+      payerName: resolvePaymentPayer(items) || '',
     });
 
   const submitPayment = async (
@@ -476,7 +487,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const result = await onPaymentComplete(items, amount, method, payerName || undefined, requestId || undefined);
+      const result = await onPaymentComplete(items, amount, method, resolvePaymentPayer(items), requestId || undefined);
       // undefined is intentionally treated as success for the synchronous
       // WaiterTerminal-era callback contract; only false means rejection.
       if (result === false) {
@@ -1548,7 +1559,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       isOpen={isOpen && step === 'methods'}
                       orderId={order.id}
                       amountCents={toBRL(isSplitPayment ? splitAmount : finalSelectedTotal)}
-                      payerName={guestFilter.trim() || payerName.trim() || undefined}
+                      payerName={resolvePaymentPayer(isSplitPayment ? {} : selectedItems)}
                       selectedItems={isSplitPayment ? undefined : selectedItems}
                       orderFinalized={order.paymentFinalized === true || order.status === 'finalizada'}
                       tenantId={tenantId}
