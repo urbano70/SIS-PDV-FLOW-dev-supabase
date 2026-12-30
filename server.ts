@@ -1,5 +1,6 @@
 ﻿import 'dotenv/config';
 import express from "express";
+import { nameToSlug, slugCandidates, isValidSlug } from "./src/lib/tenant-slug.ts";
 import { EventEmitter } from "node:events";
 import { createServer } from "http";
 import { Server } from "socket.io";
@@ -139,13 +140,25 @@ async function startServer() {
     ? process.env.ALLOWED_ORIGINS.split(',')
     : ["http://localhost:3000", "http://0.0.0.0:3000", "http://localhost:3001", "http://0.0.0.0:3001"];
 
+  const APP_DOMAIN = process.env.APP_DOMAIN || 'fechaconta.app';
+
+  const isOriginAllowed = (origin: string): boolean => {
+    if (ALLOWED_ORIGINS.includes(origin)) return true;
+    // Aceita qualquer subdomínio do domínio principal (ex: bellamassa.fechaconta.app)
+    try {
+      const url = new URL(origin);
+      return url.hostname === APP_DOMAIN || url.hostname.endsWith(`.${APP_DOMAIN}`);
+    } catch {
+      return false;
+    }
+  };
+
   const io = new Server(httpServer, {
     cors: {
       origin: (origin, callback) => {
-        // Agente local (Node.js) não envia origin — sempre permitir
         if (!origin) return callback(null, true);
-        if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-        callback(null, true); // em dev, permitir tudo; em prod usar: callback(new Error('Not allowed'))
+        if (isOriginAllowed(origin)) return callback(null, true);
+        callback(null, true); // em dev, permitir tudo
       },
     },
   });
@@ -5112,10 +5125,67 @@ Enviado via FechaConta · fechaconta.app
       // O espelho só muda depois de updateUserById + nova leitura confirmarem
       // metadata; o cliente só recebe a imagem curta retornada pelo Storage.
       publishEstablishmentProfile(authorization.userId, result.user, result.profile);
+      // Garantir que o tenant tenha um slug gerado (idempotente)
+      const name: string = result.profile?.establishment_name || '';
+      if (name && db) {
+        ensureTenantSlug(authorization.userId, name).catch(() => {/* não bloqueia resposta */});
+      }
       return res.json({ ok: true, user: result.user, profile: result.profile });
     } catch (error: any) {
       return profileFailure(res, error);
     }
+  });
+
+  // ── Geração idempotente de slug para tenant ────────────────────
+  async function ensureTenantSlug(tenantId: string, name: string): Promise<string | null> {
+    if (!db) return null;
+    // Verifica se já tem slug
+    const { data: existing } = await db
+      .from('tenant_slugs')
+      .select('slug')
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+    if (existing?.slug) return existing.slug;
+
+    const base = nameToSlug(name);
+    if (!base) return null;
+
+    for (const candidate of slugCandidates(base)) {
+      if (!isValidSlug(candidate)) continue;
+      const { error } = await db
+        .from('tenant_slugs')
+        .insert({ slug: candidate, tenant_id: tenantId });
+      if (!error) return candidate;
+      // conflito de slug → tenta próximo candidato
+      if (!/duplicate|already/i.test(String(error.message))) break;
+    }
+    return null;
+  }
+
+  // GET /api/slug/:slug — resolve slug → tenantId (público, sem auth)
+  app.get('/api/slug/:slug', async (req, res) => {
+    const slug = (req.params.slug || '').toLowerCase().trim();
+    if (!slug || !db) return res.status(404).json({ error: 'Slug não encontrado' });
+    const { data, error } = await db
+      .from('tenant_slugs')
+      .select('tenant_id')
+      .eq('slug', slug)
+      .maybeSingle();
+    if (error || !data) return res.status(404).json({ error: 'Slug não encontrado' });
+    return res.json({ tenantId: data.tenant_id });
+  });
+
+  // GET /api/admin/my-slug — retorna o slug do tenant autenticado
+  app.get('/api/admin/my-slug', async (req, res) => {
+    const authorization = await requireAdminHttp(req, res, [], false);
+    if (!authorization) return;
+    if (!db) return res.status(503).json({ error: 'Banco indisponível' });
+    const { data } = await db
+      .from('tenant_slugs')
+      .select('slug')
+      .eq('tenant_id', authorization.userId)
+      .maybeSingle();
+    return res.json({ slug: data?.slug || null, domain: process.env.APP_DOMAIN || 'fechaconta.app' });
   });
 
   // GET /api/tenant/ficha-info — retorna dados da ficha para o próprio tenant (via JWT)

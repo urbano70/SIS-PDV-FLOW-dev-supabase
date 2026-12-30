@@ -1,18 +1,28 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import EstabelecimentoPage from './pages/EstabelecimentoPage.tsx';
 import './index.css';
 import { applyDisplayScale } from './lib/displayScale';
 
-// Atualizações e recarregamentos são controlados pelo botão do UpdateBanner.
-// Trocar o service worker em outra aba não deve interromper uma operação aqui.
+// Detecta se a aplicação está rodando em um subdomínio de estabelecimento.
+// Ex: bellamassa.fechaconta.app → slug = "bellamassa"
+function detectSubdomainSlug(): string | null {
+  const hostname = window.location.hostname;
+  const appDomain = import.meta.env.VITE_APP_DOMAIN || 'fechaconta.app';
+  if (hostname === appDomain || hostname === `www.${appDomain}`) return null;
+  if (!hostname.endsWith(`.${appDomain}`)) return null;
+  const sub = hostname.slice(0, hostname.length - appDomain.length - 1);
+  if (!sub || sub === 'www') return null;
+  return sub;
+}
 
-// A escala preserva a altura útil: 100vh sozinho seria ampliado pelo zoom e
-// cortaria os totais/ações abaixo da janela, já que o documento não rola.
 applyDisplayScale();
+
+const slug = detectSubdomainSlug();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {slug ? <EstabelecimentoPage slug={slug} /> : <App />}
   </StrictMode>,
 );
