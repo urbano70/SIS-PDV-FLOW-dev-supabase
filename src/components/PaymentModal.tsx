@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { PizzaItem, Order } from '../types';
-import { X, Check, CreditCard, Banknote, QrCode, Wallet, Users, Smartphone } from 'lucide-react';
+import { X, ArrowLeft, Check, CreditCard, Banknote, QrCode, Wallet, Users, Smartphone } from 'lucide-react';
 import { buildInfiniteTapUrl, openInfiniteTap, toBRL } from '../lib/infinitetap';
 import { createPixCharge } from '../lib/infinitepay-pix';
 import { useDeepLink } from '../hooks/useDeepLink';
@@ -245,6 +245,20 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
     (Object.values(payments) as PaymentState[]).filter(p => p.enabled).reduce((acc, p) => acc + p.amount, 0),
     [payments]
   );
+
+  const returnToGuestSelection = useCallback(() => {
+    const nextSelectedItems: Record<string, number> = {};
+    activeItems.forEach(item => {
+      nextSelectedItems[item.id] = item.quantity || 1;
+    });
+    setStonePaymentSettled(false);
+    setErrorMessage(null);
+    setGuestFilter('');
+    setIsSplitPayment(false);
+    setSplitAmount(0);
+    setSelectedItems(nextSelectedItems);
+    setStep('selection');
+  }, [activeItems]);
 
   const remaining = useMemo(() =>
     Math.max(0, finalSelectedTotal - (isSplitPayment ? 0 : existingPartialPaid) - totalPaid),
@@ -1588,12 +1602,18 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
                   <button
                     ref={finalizarBtnRef}
-                    onClick={() => { void handleFinishPayment().catch(error => setErrorMessage(error?.message || 'Pagamento não confirmado. Confira o pedido antes de tentar novamente.')); }}
-                    disabled={isSubmitting || stonePaymentSettled || pixStep === 'loading' || pixStep === 'waiting'}
+                    onClick={() => {
+                      if (stonePaymentSettled) {
+                        returnToGuestSelection();
+                        return;
+                      }
+                      void handleFinishPayment().catch(error => setErrorMessage(error?.message || 'Pagamento não confirmado. Confira o pedido antes de tentar novamente.'));
+                    }}
+                    disabled={isSubmitting || pixStep === 'loading' || pixStep === 'waiting'}
                     className="w-full bg-[#141414] text-[#E4E3E0] py-3.5 rounded-2xl font-bold text-lg shadow-xl active:scale-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-40 disabled:cursor-wait"
                   >
-                    <Check size={20} />
-                    <span>{isSubmitting ? 'Enviando...' : stonePaymentSettled ? 'Pagamento Stone confirmado' : 'Finalizar Pagamento'}</span>
+                    {stonePaymentSettled ? <ArrowLeft size={20} /> : <Check size={20} />}
+                    <span>{isSubmitting ? 'Enviando...' : stonePaymentSettled ? 'Voltar para seleção de itens e convidados' : 'Finalizar Pagamento'}</span>
                   </button>
                 </div>
               </div>
