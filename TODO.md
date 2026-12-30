@@ -151,3 +151,12 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] Suíte focal: 18 renderizações reais, dois convidados/repetição/legado, 14 seleções, seis metadados Stone, callback e retry aprovados. Cliente de comandos, UI Stone e 79 cenários fiscais + 24 combinações pós-pagamento aprovados. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado.
 - [x] Teste legado `test-order-release-flow.cjs` comparado com main intacta: mesmas falhas preexistentes, sem mudança em servidor/fechamento. Detalhes no PRD e PR. Atualizar ORD-06/07 e mapa nesta entrega; resultado do PR/merge na resposta final.
 - [ ] Conferir publicação automática e a tela na sessão real. Merge não comprova deploy; não acionar ou monitorar Easypanel manualmente.
+
+## Exibir formas de pagamento — 30/12/2026
+
+- [x] Adicionar switch acessível em Configuração da forma de pagamento, reaproveitando `paymentDisplayMode`: `all`/ausente ligado por padrão; `cash_stone` desligado. Respeitar preferência salva, sem flag duplicada ou migração.
+- [x] Mesma UI compartilhada no Dashboard e app do garçom: ligado mantém modalidades atuais; desligado mostra Dinheiro e Stone se habilitada, ocultando Crédito/Débito/PIX e extras InfinitePay/InfiniteTap. Não ativar Stone nem alterar permissões.
+- [x] Grade e teclado usam a mesma lista; limpar somente rascunhos ocultos na troca, preservar Dinheiro e excluir ocultos de totais/confirmação. Manter callbacks de cobranças externas já enviadas, sem cancelamento implícito.
+- [x] 24 renderizações reais com hooks simulados, controle/callbacks reais, pais Dashboard/garçom, troca de modo, totais e teclado aprovados. Regressões de convidados, Stone UI, comandos, recuperação do provider e 79+24 cenários fiscais aprovados. Revisão focal aprovada; build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado.
+- [x] Atualizar PRD DASH-09/PAY-01/PAY-02 e mapa. Sem backend/migração/escrita em produção ou operação financeira real; preservar dados, reset de deploy desabilitado e e-mail fiscal adiado. PR/merge autorizados; resultado registrado na entrega final.
+- [ ] Conferir publicação automática e funcionamento na sessão real do Dashboard e app do garçom. Não acionar nem monitorar Easypanel manualmente.

@@ -1047,6 +1047,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Dados/regras.** Flags observadas: `enabled`, `alertModeEnabled`, `kdsEnabled`, `kdsScanToken`, `waiterCanPay`, `waiterCanCancelItem`, `infiniteTapEnabled`, `infiniteTapHandle`, `infiniteTapDocument`, `cashRegisters` e limites. O default do provider mantém `kdsEnabled`, `parquinhoEnabled`, InfiniteTap e outros desligados [src/components/FirebaseProvider.tsx:L58-L72].
 
+**Exibir formas de pagamento (30/12/2026).** Em Configuração da forma de pagamento, o switch acessível substitui o seletor anterior e reutiliza `paymentDisplayMode`: ligado/ausente = `all`, desligado = `cash_stone`. O estado salvo é preservado; não há segunda flag conflitante. `updatePizzeriaConfig` usa ACK e broadcast persistido do estabelecimento, recebido tanto pelo Dashboard quanto pelo app do garçom via provider. Falha de salvamento não deve aparentar alteração concluída. A preferência não ativa Stone, não muda permissões do garçom e não altera registros financeiros. Comportamento do modal detalhado em PAY-02.
+
 **Falhas/recuperação.** KDS depende de configuração, token e rota; status visual não comprova que KDS esteja online. Se `update_pizzaria_config` falhar, o provider mostra erro e o broadcast authoritative deve prevalecer. Não gerar novo token em cada render; o código só gera ao habilitar sem token.
 
 **Dependências/impactos.** KDS, alertas, WaiterTerminal, pedidos, caixa, Parquinho e pagamentos. Alterar `waiterCanPay`/`waiterCanCancelItem` muda autorização operacional em domínio vizinho; alterar `enabled` muda o cardápio exibido e a montagem de pizzas.
@@ -3241,6 +3243,8 @@ Foram localizados somente os testes unitários/funcionais estáticos específico
 **Estado:** formas básicas e divisão implementadas; desconto implementado para administrador; validação efetiva ocorre no servidor.  
 **Finalidade:** compor o valor a cobrar, permitir pagamento por itens ou por parte da conta, informar troco e aplicar desconto no item/total antes do registro.
 
+**Visibilidade compartilhada (30/12/2026).** `PaymentModal` recebe `paymentDisplayMode` do mesmo `pizzariaConfig` no Dashboard e no WaiterTerminal. `all` ou configuração ausente mantém Crédito/Débito/PIX/Dinheiro e integrações opcionais conforme flags. `cash_stone` exibe apenas Dinheiro e o painel Stone se já habilitado; também oculta PIX InfinitePay e InfiniteTap para cumprir a exibição restrita. A grade e o teclado usam a mesma lista `PAYMENT_METHODS`; o índice é reiniciado na troca e as setas respeitam o tamanho real. Rascunhos locais de modalidades ocultas são desmarcados e zerados, preservando Dinheiro; totais e método de confirmação desconsideram ocultos imediatamente. Cliques antigos não ativam formas ocultas nem iniciam PIX/Tap. Não cancela cobranças externas já enviadas: listeners de confirmação continuam ativos. Preferência de interface, não nova autorização de backend; sem alterar valores, pedidos, histórico, permissões ou emissão fiscal. Testes: `scripts/test-payment-method-visibility.mjs`.
+
 **Entrada e fluxo de formas**
 
 - A tela de métodos oferece `Crédito`, `Débito`, `PIX` e `Dinheiro` (`[src/components/PaymentModal.tsx:L624-L624]`, `[src/components/PaymentModal.tsx:L1264-L1345]`). InfiniteTap é bloco separado, não uma entrada em `payments`.
@@ -5249,3 +5253,17 @@ Nenhuma — a detecção de subdomínio só ocorre quando `hostname.endsWith('.f
 **Limites da regressão legada:** `test-order-release-flow.cjs` apresenta quatro falhas idênticas na main intacta `178b38c` e nesta branch: seleção de item já pago; fixture de `add_item` duplicado sem `isStonePaymentInProgress`; falha de persistência em `add_item`; wrapper de ACK de sucesso. São preexistentes e não foram corrigidas fora do escopo. Não declarar toda a suíte ou lint limpos.
 
 **Preservação e publicação:** sem migração, novas variáveis, escrita no banco real, pagamento/estorno/nota real ou ação manual no Easypanel. `PDV_TEST_RESET_ON_DEPLOY` permanece desabilitado; e-mail fiscal segue adiado. PR e merge autorizados; publicação automática e conferência na sessão real são etapas distintas, não confirmadas pelos testes locais.
+
+## Revisão 30/12/2026 — DASH-09/PAY-01/PAY-02: exibir formas de pagamento
+
+**Referência:** branch `feat/payment-method-visibility-20261230`, base `7fffe69` (PR #741 integrado).
+
+**Diagnóstico:** `PizzeriaConfig.paymentDisplayMode` e suas props no Dashboard/WaiterTerminal já existiam, assim como uma lista condicional para teclado. Entretanto, a grade visual ignorava a preferência e mapeava quatro modalidades fixas; o teclado também mantinha quatro posições. O seletor foi substituído pelo switch acessível **Exibir formas de pagamento**, sem criar uma segunda flag ou mudar o contrato persistido. Configuração ausente/`all` mantém o comportamento padrão; `cash_stone` salvo anteriormente é respeitado.
+
+**Entregue:** renderização e teclado usam `PAYMENT_METHODS`. Ligado: Crédito/Débito/PIX/Dinheiro, além de integrações opcionais conforme suas flags. Desligado: somente Dinheiro e painel/botão Stone se já habilitado, ocultando também PIX InfinitePay/InfiniteTap. O painel Stone mantém payload, valor, seleção de convidados e permissões. A preferência comum vem de `pizzariaConfig`, persistida pelo fluxo existente de ACK/broadcast por estabelecimento e consumida por ambos os pais; não são criadas preferências locais distintas por dispositivo.
+
+**Troca com modal aberto:** zera e desmarca apenas rascunhos locais de Crédito/Débito/PIX, preservando Dinheiro; totais e confirmação excluem ocultos imediatamente. Reinicia seleção de teclado, usa o tamanho real da lista e protege índice antigo. Guardas impedem acionar forma oculta ou iniciar PIX/InfiniteTap após a troca. Não cancela pagamentos já enviados a terceiros: seus listeners continuam ativos para reconhecer confirmações. É preferência de apresentação, não nova restrição de autorização no servidor nem cancelamento de cobrança.
+
+**Validação local:** `scripts/test-payment-method-visibility.mjs` aprovado, 24 renderizações do componente real com hooks/serviços simulados (modo ausente/all/cash_stone × Stone/PIX/Tap ligados/desligados), props reais de Dashboard/garçom, switch e payload de atualização, preservação de outras configurações, limpeza de rascunhos, totais, confirmação e teclado. `test-history-payment-guests.mjs`, `test-stone-pos-ui.cjs`, `test-order-command-client.cjs` e `test-provider-auth-recovery.cjs` aprovados; regressão fiscal com 79 cenários + 24 combinações pós-pagamento aprovada. Revisão focal independente sem achados materiais. `npm run build` aprovado; TypeScript baseline fresca e branch com os mesmos 52 diagnósticos, zero novos, saída2 legado — não declarar lint limpo.
+
+**Preservação/limites:** sem alterações de servidor, schema, variáveis ou APIs; sem banco real, cobrança, nota ou terminal físico nos testes. Pedidos, pagamentos, históricos e dados existentes preservados. Reset de deploy desabilitado; e-mail fiscal adiado. PR/merge autorizados, deploy automático habitual sem ação ou monitoramento do Easypanel. Publicação e validação na sessão real não foram confirmadas.

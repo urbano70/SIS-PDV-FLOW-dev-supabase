@@ -8079,14 +8079,27 @@ export default function Dashboard({
                   <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 px-2.5 py-2.5">
                     <p className="text-[8px] font-bold leading-none">Configuração da forma de pagamento</p>
                     <p className="text-[6.5px] opacity-50 leading-tight mt-0.5 mb-1.5">Define as opções exibidas no Dashboard e no app do garçom.</p>
-                    <select
-                      value={pizzariaConfig.paymentDisplayMode || 'all'}
-                      onChange={e => updatePizzeriaConfig({ ...pizzariaConfig, paymentDisplayMode: e.target.value as 'all' | 'cash_stone' })}
-                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-[8px] font-bold outline-none focus:ring-1 focus:ring-indigo-400"
-                    >
-                      <option value="all">Exibir todas as formas de pagamentos</option>
-                      <option value="cash_stone">Exibir apenas dinheiro e Stone</option>
-                    </select>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p id="payment-methods-visibility-label" className="text-[8px] font-bold">Exibir formas de pagamento</p>
+                        <p id="payment-methods-visibility-description" className="text-[6.5px] opacity-60 mt-0.5">
+                          {pizzariaConfig.paymentDisplayMode === 'cash_stone'
+                            ? 'Somente Dinheiro e envio para a Stone, se habilitada.'
+                            : 'Crédito, Débito, PIX e Dinheiro, além da Stone se habilitada.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={pizzariaConfig.paymentDisplayMode !== 'cash_stone'}
+                        aria-labelledby="payment-methods-visibility-label"
+                        aria-describedby="payment-methods-visibility-description"
+                        onClick={() => { void updatePizzeriaConfig({ ...pizzariaConfig, paymentDisplayMode: pizzariaConfig.paymentDisplayMode === 'cash_stone' ? 'all' : 'cash_stone' }); }}
+                        className={`relative w-8 h-[18px] rounded-full transition-colors shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 ${pizzariaConfig.paymentDisplayMode !== 'cash_stone' ? 'bg-green-600' : 'bg-[#141414]/20'}`}
+                      >
+                        <span className={`absolute top-[2px] w-[14px] h-[14px] bg-white rounded-full transition-transform ${pizzariaConfig.paymentDisplayMode !== 'cash_stone' ? 'translate-x-[16px]' : 'translate-x-[2px]'} left-0`} />
+                      </button>
+                    </div>
                   </div>
 
                   {/* KDS */}
