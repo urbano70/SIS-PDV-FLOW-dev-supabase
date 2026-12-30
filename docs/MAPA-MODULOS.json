@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.8-fiscal-all-dialogs",
+    "documentation_revision": "1.9-history-payment-guests",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -308,6 +308,22 @@
           "Publicação do bundle novo e conferência do usuário na sessão real; PR/merge não equivalem a deploy."
         ],
         "public_deploy_observation": "GETs de 2026-12-30T23:15Z: frontend público index-Ew01qqmZ.js e demais JS precacheados não contêm os campos do PR739; buildId fc5e2040-cbcb-44e0-a96a-58f3435f0fbe. Build local de b42842e contém os campos. Origem operacional não conferida; sem acionamento do Easypanel."
+      },
+      {
+        "date": "2026-12-30",
+        "revision": "1.9-history-payment-guests",
+        "code_ref": "fix/history-payment-guests-20261230",
+        "base_commit": "178b38c",
+        "affected_ids": [
+          "ORD-06",
+          "ORD-07"
+        ],
+        "summary": "Histórico contextual exibe modalidade — convidado usando exclusivamente payer registrado. Novos pagamentos manuais transportam nome digitado ou convidado explicitamente filtrado se todos os itens selecionados lhe pertencem; callback e intenção idempotente compartilham o nome. Sem inferência por valor ou preenchimento retroativo. O metadado payerName do painel Stone usa o mesmo resolvedor, preservando amountCents e selectedItems.",
+        "validation": "Suíte focal: 18 renderizações reais, 14 seleções, seis metadados Stone, dois convidados/legado e callback/idempotência aprovados. Cliente de comandos, UI Stone e 79 cenários fiscais + 24 combinações pós-pagamento aprovados. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. Teste legado de fechamento tem quatro falhas idênticas à main178b38c, documentadas no PRD; sem escrita em produção.",
+        "migrations": [],
+        "pending_config": [
+          "Deploy automático e conferência na sessão real não comprovados pelo merge. Registros antigos sem payer continuam sem nome."
+        ]
       }
     ]
   },
@@ -4722,7 +4738,7 @@
           "id": "ORD-06",
           "name": "Histórico de hoje e pedidos finalizados",
           "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Ficha técnica do módulo; campos compartilhados são herdados do domínio. Código atual deve ser relido antes da implementação.",
+          "scope_note": "Ficha técnica do módulo; campos compartilhados são herdados do domínio. Código atual deve ser relido antes da implementação. Revisão 30/12/2026: Pagamento no histórico contextual usa apenas paymentLog[].payer ao lado da modalidade, sem duplicar abaixo; preservar badges, valores e histórico antigo sem payer.",
           "ui_entrypoints": [
             "src/components/POS.tsx",
             "src/components/Dashboard.tsx",
@@ -4827,22 +4843,26 @@
             "server-tests/test-order-command.cjs",
             "server-tests/test-persistence-races.cjs",
             "server-tests/test-server-race-flows.cjs",
-            "server-tests/test-table-reset.cjs"
+            "server-tests/test-table-reset.cjs",
+            "scripts/test-history-payment-guests.mjs"
           ],
           "test_status": "não executados neste levantamento",
           "change_guardrails": [
             "Usar commitCriticalOrderState para qualquer mutação que altere pedido e mesa/comanda.",
             "Preservar paymentLog, deliveryLog, itens e pedidos históricos.",
             "Usar requestId/expected_current_order e não retry automático cego.",
-            "Alterar estados exige revisar caixa, estoque, KDS, impressão, fiscal e público."
+            "Alterar estados exige revisar caixa, estoque, KDS, impressão, fiscal e público.",
+            "Não inferir convidado pelo valor ou ordem de itens; não reescrever paymentLog antigo sem payer."
           ],
-          "technical_spec_markdown": "**Finalidade.** Permitir consultar a conta encerrada/itens do dia sem apagar pedidos e pagamentos.\n\n**Entrada UI.** O ícone `Histórico de Vendas` abre `isHistoryModalOpen` e, no mesmo clique, busca notas fiscais por `/api/fiscal/notes/:tenantId`; a existência de histórico altera a indicação visual [src/components/Dashboard.tsx:L707-L712]. O modal contextual de hoje é aberto pela conta selecionada e titulado `Histórico de Hoje - Mesa/Comanda` [src/components/Dashboard.tsx:L9783-L9788]. O detalhe mantém itens removidos para exibição/contabilidade, enquanto totais operacionais filtram `removed`/`paid` conforme o caso.\n\n**Fluxo/dados.** A lista operacional vem de `orders` já no snapshot; não há um endpoint de histórico de mesas observado neste domínio. O pedido `finalizada`, seu `paymentLog`, flags de remoção, transferência, desconto e itens pagos permanecem na linha JSON da tabela `orders`. `close_table`, baixa e force release mudam status e vínculos; não devem deletar pedido. `reset_system` documenta explicitamente atualização de pedidos ativos para `finalizada`, embora seja ação destrutiva sobre projeções em memória e manual, não deploy [server.ts:L4103-L4143].\n\n**Dependências.** A busca fiscal e emissão pós-pagamento são vizinhas; este PRD não afirma integração fiscal concluída. `handlePaymentComplete` só agenda efeitos fiscais após ACK durável do pagamento, quando configuração fiscal adequada existe [src/components/Dashboard.tsx:L2934-L2964].\n\n**Falhas/recuperação.** Falha na consulta fiscal é absorvida pelo `.catch(() => undefined)` do clique do histórico; o histórico local continua sendo a fonte de pedidos. Falta um contrato explícito de paginação/limite para muitos pedidos no snapshot. Não inferir que o histórico fiscal e o histórico de pedidos têm a mesma retenção.\n\n**Testes/cenários.** Verificar pedido pago permanece visível depois de baixa/force release, pedido antigo com ponteiro final não é alterado por novo `new_order`, itens removidos continuam auditáveis, `paymentLog` não é duplicado em retry, e duas contas com IDs iguais não misturam histórico. A suíte de fluxo contém preservação de `paymentLog`/flags em force release [scripts/test-order-release-flow.cjs:L279-L339].",
+          "technical_spec_markdown": "**Finalidade.** Permitir consultar a conta encerrada/itens do dia sem apagar pedidos e pagamentos.\n\n**Entrada UI.** O ícone `Histórico de Vendas` abre `isHistoryModalOpen` e, no mesmo clique, busca notas fiscais por `/api/fiscal/notes/:tenantId`; a existência de histórico altera a indicação visual [src/components/Dashboard.tsx:L707-L712]. O modal contextual de hoje é aberto pela conta selecionada e titulado `Histórico de Hoje - Mesa/Comanda` [src/components/Dashboard.tsx:L9783-L9788]. O detalhe mantém itens removidos para exibição/contabilidade, enquanto totais operacionais filtram `removed`/`paid` conforme o caso.\n\n**Fluxo/dados.** A lista operacional vem de `orders` já no snapshot; não há um endpoint de histórico de mesas observado neste domínio. O pedido `finalizada`, seu `paymentLog`, flags de remoção, transferência, desconto e itens pagos permanecem na linha JSON da tabela `orders`. `close_table`, baixa e force release mudam status e vínculos; não devem deletar pedido. `reset_system` documenta explicitamente atualização de pedidos ativos para `finalizada`, embora seja ação destrutiva sobre projeções em memória e manual, não deploy [server.ts:L4103-L4143].\n\n**Dependências.** A busca fiscal e emissão pós-pagamento são vizinhas; este PRD não afirma integração fiscal concluída. `handlePaymentComplete` só agenda efeitos fiscais após ACK durável do pagamento, quando configuração fiscal adequada existe [src/components/Dashboard.tsx:L2934-L2964].\n\n**Falhas/recuperação.** Falha na consulta fiscal é absorvida pelo `.catch(() => undefined)` do clique do histórico; o histórico local continua sendo a fonte de pedidos. Falta um contrato explícito de paginação/limite para muitos pedidos no snapshot. Não inferir que o histórico fiscal e o histórico de pedidos têm a mesma retenção.\n\n**Testes/cenários.** Verificar pedido pago permanece visível depois de baixa/force release, pedido antigo com ponteiro final não é alterado por novo `new_order`, itens removidos continuam auditáveis, `paymentLog` não é duplicado em retry, e duas contas com IDs iguais não misturam histórico. A suíte de fluxo contém preservação de `paymentLog`/flags em force release [scripts/test-order-release-flow.cjs:L279-L339].\n\n**Revisão 30/12/2026 — convidado no pagamento.** Pagamento no histórico contextual usa apenas paymentLog[].payer ao lado da modalidade, sem duplicar abaixo; preservar badges, valores e histórico antigo sem payer. Teste focal: `scripts/test-history-payment-guests.mjs`; validação e limites no histórico de revisões do PRD.",
           "local_evidence": [
             "src/components/Dashboard.tsx:L707-L712",
             "src/components/Dashboard.tsx:L9783-L9788",
             "server.ts:L4103-L4143",
             "src/components/Dashboard.tsx:L2934-L2964",
-            "scripts/test-order-release-flow.cjs:L279-L339"
+            "scripts/test-order-release-flow.cjs:L279-L339",
+            "src/components/Dashboard.tsx:paymentGuestName",
+            "scripts/test-history-payment-guests.mjs"
           ],
           "domain_fields_inherited": true
         },
@@ -4850,7 +4870,7 @@
           "id": "ORD-07",
           "name": "Pagamento de itens/valor parcial",
           "status": "implementado_no_codigo_dependente_de_configuracao",
-          "scope_note": "Ficha técnica do módulo; campos compartilhados são herdados do domínio. Código atual deve ser relido antes da implementação.",
+          "scope_note": "Ficha técnica do módulo; campos compartilhados são herdados do domínio. Código atual deve ser relido antes da implementação. Revisão 30/12/2026: Pagador manual: nome digitado tem prioridade; filtro explícito de convidado somente com itens positivos e todos pertencentes ao convidado; não inferir em Todos, seleção mista ou divisão por valor. Callback e intenção usam o mesmo nome. O painel Stone também usa o mesmo resolvedor em payerName, sem alterar amountCents/selectedItems; filtro anterior não atribui convidado a parcial sem itens.",
           "ui_entrypoints": [
             "src/components/POS.tsx",
             "src/components/Dashboard.tsx",
@@ -4955,16 +4975,18 @@
             "server-tests/test-order-command.cjs",
             "server-tests/test-persistence-races.cjs",
             "server-tests/test-server-race-flows.cjs",
-            "server-tests/test-table-reset.cjs"
+            "server-tests/test-table-reset.cjs",
+            "scripts/test-history-payment-guests.mjs"
           ],
           "test_status": "não executados neste levantamento",
           "change_guardrails": [
             "Usar commitCriticalOrderState para qualquer mutação que altere pedido e mesa/comanda.",
             "Preservar paymentLog, deliveryLog, itens e pedidos históricos.",
             "Usar requestId/expected_current_order e não retry automático cego.",
-            "Alterar estados exige revisar caixa, estoque, KDS, impressão, fiscal e público."
+            "Alterar estados exige revisar caixa, estoque, KDS, impressão, fiscal e público.",
+            "Não inferir convidado pelo valor ou ordem de itens; não reescrever paymentLog antigo sem payer."
           ],
-          "technical_spec_markdown": "**Finalidade.** Registrar pagamento por itens ou valor parcial, preservar log de pagamentos e decidir se a conta está aguardando baixa ou pode ser finalizada diretamente.\n\n**Atores/permissões.** Dashboard admin envia `fromAdmin:true` e caixa ativo; waiter pode pagar conforme configuração/terminal e não ganha privilégio de ADM porque o servidor recalcula `isAdminPayment = fromAdmin === true && isAdminForTenant(tenantId)` [server.ts:L3382-L3387]. `onTenantCommand` exige admin/waiter aprovado e sessão atual antes do handler [server.ts:L1606-L1624].\n\n**UI/entrada.** `PaymentModal` chama `handlePaymentComplete`; o handler mapeia o método, exige `canMutate` e caixa, envia `pay_items` com `orderId`, `selectedItems`, `partialAmount`, `paymentMethod`, `payerName`, `fromAdmin`, nome do caixa e `requestId` [src/components/Dashboard.tsx:L2892-L2918]. O modal também contém lock de submissão e desabilita botão, coberto pelo contrato [scripts/test-order-command-client.cjs:L46-L53].\n\n**Fluxo servidor.** `pay_items` carrega tenant, encontra pedido, deduplica por `paymentLog[].requestId`, rejeita finalizado, valida quantidades/itens removidos/pagos, calcula total efetivo e divide item quando pagamento parcial por quantidade [server.ts:L3302-L3379]. Registra `payment` com valor, método, timestamp, tipo (`partial`/`items`), payer, caixa ou garçom; calcula total pago, total de itens e desconto; considera quitado quando arredondado fica dentro de 0,10 do total [server.ts:L3388-L3411].\n\n**Transições.** Pagamento integral ADM -> `finalizada`, entidades -> `free`, sessões públicas invalidadas; pagamento integral de garçom -> `aguardando_baixa`, entidades -> `aguardando_baixa`; parcial -> mantém pedido/mesa ativos [server.ts:L3427-L3459]. A persistência é aguardada antes de substituir estado, emitir snapshots e auditoria [server.ts:L3445-L3454].\n\n**Falhas/recuperação.** Códigos observados: `ORDER_NOT_FOUND`, `ORDER_ALREADY_FINALIZED`, `PAYMENT_AMOUNT_INVALID`, `PAYMENT_QUANTITY_INVALID`; em pedido ausente o servidor envia snapshots antes do ACK falso [server.ts:L3306-L3315, L3341-L3355]. Retry com mesmo `requestId` retorna sucesso `alreadyApplied` sem segundo log [server.ts:L3317-L3321]. O cliente não repete automaticamente em timeout; deve conferir snapshot/estado antes de qualquer nova tentativa [scripts/test-order-command-client.cjs:L129-L142].\n\n**Efeitos colaterais.** Auditoria, estoque re-deduzido quando item foi devolvido por estorno, emissão fiscal posterior, atualização do Dashboard e, no pagamento admin integral, invalidação da sessão de cliente. A emissão fiscal é downstream do ACK; este documento não confirma Stone nem envio de e-mail fiscal.\n\n**Testes/cenários.** O teste de fluxo modela ADM integral, waiter aguardando baixa, parcial sem liberar, pedido finalizado, requestId duplicado e item já pago [scripts/test-order-release-flow.cjs:L341-L405]. O teste de comando verifica `fromAdmin` autenticado, dedupe por requestId e rejeição de finalizado [server-tests/test-order-command.cjs:L190-L199]. Não executado nesta análise.",
+          "technical_spec_markdown": "**Finalidade.** Registrar pagamento por itens ou valor parcial, preservar log de pagamentos e decidir se a conta está aguardando baixa ou pode ser finalizada diretamente.\n\n**Atores/permissões.** Dashboard admin envia `fromAdmin:true` e caixa ativo; waiter pode pagar conforme configuração/terminal e não ganha privilégio de ADM porque o servidor recalcula `isAdminPayment = fromAdmin === true && isAdminForTenant(tenantId)` [server.ts:L3382-L3387]. `onTenantCommand` exige admin/waiter aprovado e sessão atual antes do handler [server.ts:L1606-L1624].\n\n**UI/entrada.** `PaymentModal` chama `handlePaymentComplete`; o handler mapeia o método, exige `canMutate` e caixa, envia `pay_items` com `orderId`, `selectedItems`, `partialAmount`, `paymentMethod`, `payerName`, `fromAdmin`, nome do caixa e `requestId` [src/components/Dashboard.tsx:L2892-L2918]. O modal também contém lock de submissão e desabilita botão, coberto pelo contrato [scripts/test-order-command-client.cjs:L46-L53].\n\n**Fluxo servidor.** `pay_items` carrega tenant, encontra pedido, deduplica por `paymentLog[].requestId`, rejeita finalizado, valida quantidades/itens removidos/pagos, calcula total efetivo e divide item quando pagamento parcial por quantidade [server.ts:L3302-L3379]. Registra `payment` com valor, método, timestamp, tipo (`partial`/`items`), payer, caixa ou garçom; calcula total pago, total de itens e desconto; considera quitado quando arredondado fica dentro de 0,10 do total [server.ts:L3388-L3411].\n\n**Transições.** Pagamento integral ADM -> `finalizada`, entidades -> `free`, sessões públicas invalidadas; pagamento integral de garçom -> `aguardando_baixa`, entidades -> `aguardando_baixa`; parcial -> mantém pedido/mesa ativos [server.ts:L3427-L3459]. A persistência é aguardada antes de substituir estado, emitir snapshots e auditoria [server.ts:L3445-L3454].\n\n**Falhas/recuperação.** Códigos observados: `ORDER_NOT_FOUND`, `ORDER_ALREADY_FINALIZED`, `PAYMENT_AMOUNT_INVALID`, `PAYMENT_QUANTITY_INVALID`; em pedido ausente o servidor envia snapshots antes do ACK falso [server.ts:L3306-L3315, L3341-L3355]. Retry com mesmo `requestId` retorna sucesso `alreadyApplied` sem segundo log [server.ts:L3317-L3321]. O cliente não repete automaticamente em timeout; deve conferir snapshot/estado antes de qualquer nova tentativa [scripts/test-order-command-client.cjs:L129-L142].\n\n**Efeitos colaterais.** Auditoria, estoque re-deduzido quando item foi devolvido por estorno, emissão fiscal posterior, atualização do Dashboard e, no pagamento admin integral, invalidação da sessão de cliente. A emissão fiscal é downstream do ACK; este documento não confirma Stone nem envio de e-mail fiscal.\n\n**Testes/cenários.** O teste de fluxo modela ADM integral, waiter aguardando baixa, parcial sem liberar, pedido finalizado, requestId duplicado e item já pago [scripts/test-order-release-flow.cjs:L341-L405]. O teste de comando verifica `fromAdmin` autenticado, dedupe por requestId e rejeição de finalizado [server-tests/test-order-command.cjs:L190-L199]. Não executado nesta análise.\n\n**Revisão 30/12/2026 — convidado no pagamento.** Pagador manual: nome digitado tem prioridade; filtro explícito de convidado somente com itens positivos e todos pertencentes ao convidado; não inferir em Todos, seleção mista ou divisão por valor. Callback e intenção usam o mesmo nome. Teste focal: `scripts/test-history-payment-guests.mjs`; validação e limites no histórico de revisões do PRD. O painel Stone também usa o mesmo resolvedor em payerName, sem alterar amountCents/selectedItems; filtro anterior não atribui convidado a parcial sem itens.",
           "local_evidence": [
             "server.ts:L3382-L3387",
             "server.ts:L1606-L1624",
@@ -4978,7 +5000,9 @@
             "server.ts:L3317-L3321",
             "scripts/test-order-command-client.cjs:L129-L142",
             "scripts/test-order-release-flow.cjs:L341-L405",
-            "server-tests/test-order-command.cjs:L190-L199"
+            "server-tests/test-order-command.cjs:L190-L199",
+            "src/components/PaymentModal.tsx:resolvePaymentPayer/paymentIntent/submitPayment",
+            "scripts/test-history-payment-guests.mjs"
           ],
           "domain_fields_inherited": true
         },

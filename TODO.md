@@ -142,3 +142,12 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [ ] Confirmar PR e merge desta correção; publicação automática e validação da sessão real são etapas distintas.
 - [x] Build aprovado, três IDs presentes no bundle local, TypeScript baseline52/atual52, zero novos.
 - [x] Conferência pública somente leitura: frontend servido ainda não contém campos do PR #739; registrar diferença no PRD, sem alegar publicação nem acessar/reiniciar Easypanel.
+
+## Convidado ao lado do pagamento no histórico — 30/12/2026
+
+- [x] No Histórico de Hoje — Mesa/Comanda, exibir `forma — convidado/pagador` usando exclusivamente `paymentLog[].payer`, sem repetir o nome abaixo; preservar valor, horário, parcial, caixa, garçom e Stone.
+- [x] Nos novos pagamentos manuais, transportar o nome digitado ou o convidado explicitamente filtrado somente se todos os itens selecionados positivos lhe pertencerem. Sem inferir por valor, seleção mista, Todos ou divisão apenas por valor; preservar callback e requestId idempotente.
+- [x] Não reescrever histórico antigo sem payer, não alterar valores/baixa/servidor, não migrar banco e não apagar dados. Reset de deploy desabilitado; e-mail fiscal adiado.
+- [x] Suíte focal: 18 renderizações reais, dois convidados/repetição/legado, 14 seleções, seis metadados Stone, callback e retry aprovados. Cliente de comandos, UI Stone e 79 cenários fiscais + 24 combinações pós-pagamento aprovados. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado.
+- [x] Teste legado `test-order-release-flow.cjs` comparado com main intacta: mesmas falhas preexistentes, sem mudança em servidor/fechamento. Detalhes no PRD e PR. Atualizar ORD-06/07 e mapa nesta entrega; resultado do PR/merge na resposta final.
+- [ ] Conferir publicação automática e a tela na sessão real. Merge não comprova deploy; não acionar ou monitorar Easypanel manualmente.
