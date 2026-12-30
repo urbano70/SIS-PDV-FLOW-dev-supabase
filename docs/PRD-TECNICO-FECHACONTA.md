@@ -2666,6 +2666,8 @@ Admin escolhe número de mesa na seção “QR Code das Mesas”; o QR é fixo p
 
 **Falhas/recuperação/extensão.** Falha de emissão não desfaz o ACK do pagamento; fica registrada como rejeitada ou pendente. Alterar emissão assíncrona impacta UX, evento socket, reconciliação e impressão. Cuidado: o cliente usa `fetch` simples no endpoint normal em `emitirNfceAuto`, enquanto `adminFetch` é a política segura de APIs privadas; qualquer alteração deve padronizar autenticação sem abrir bypass. **Não verificado em execução.**
 
+**Revisão 30/12/2026 — valor fiscal editável.** Os modais manuais NFC-e e NF-e abrem com o total líquido do pedido e campo `Valor da nota (R$)` sempre editável, independentemente de `permitirEdicaoValorNfce`. Cada abertura reinicializa o campo para o pedido escolhido. A UI aceita ponto ou vírgula e envia `valorOverride` numérico; vazio, zero, negativo, não finito ou precisão acima de duas casas são rejeitados sem emissão. O servidor valida antes de numeração/persistência e rateia os itens fiscais em centavos determinísticos. Total da intenção, pagamento fiscal, XML e snapshot usado pelo DANFE refletem o valor informado, sem atualizar preços/total da venda ou `paymentLog`. Os caminhos sem override mantêm o cálculo anterior. A emissão automática Stone mantém seus pagamentos externos reais e não aceita override manual combinado com `integratedPayment`. A configuração antiga continua controlando apenas a edição no diálogo pós-pagamento; seu valor válido é preservado ao abrir NF-e. Testes locais: `scripts/test-fiscal-editable-value.mjs` (79 cenários dos handlers reais, XML e callbacks/inputs da UI). Sem emissão real ou migração.
+
 <a id="ficha-fisc-04"></a>
 
 #### FISC-04 — Emissão NF-e, destinatário e cadastros auxiliares
@@ -2678,6 +2680,8 @@ Admin escolhe número de mesa na seção “QR Code das Mesas”; o QR é fixo p
 
 **Testes/aceitação.** Recomenda-se: destinatário PF e PJ com campos mínimos; CEP preenche IBGE sem sobrescrever logradouro já digitado; cliente de tenant A nunca aparece em B; duplicata não retransmite; desconto por item e por pedido conserva total XML; DANFE mostra destinatário. **Não verificado em execução nem em fontes externas.**
 
+**Revisão 30/12/2026 — valor fiscal editável.** Os modais manuais NFC-e e NF-e abrem com o total líquido do pedido e campo `Valor da nota (R$)` sempre editável, independentemente de `permitirEdicaoValorNfce`. Cada abertura reinicializa o campo para o pedido escolhido. A UI aceita ponto ou vírgula e envia `valorOverride` numérico; vazio, zero, negativo, não finito ou precisão acima de duas casas são rejeitados sem emissão. O servidor valida antes de numeração/persistência e rateia os itens fiscais em centavos determinísticos. Total da intenção, pagamento fiscal, XML e snapshot usado pelo DANFE refletem o valor informado, sem atualizar preços/total da venda ou `paymentLog`. Os caminhos sem override mantêm o cálculo anterior. A emissão automática Stone mantém seus pagamentos externos reais e não aceita override manual combinado com `integratedPayment`. A configuração antiga continua controlando apenas a edição no diálogo pós-pagamento; seu valor válido é preservado ao abrir NF-e. Testes locais: `scripts/test-fiscal-editable-value.mjs` (79 cenários dos handlers reais, XML e callbacks/inputs da UI). Sem emissão real ou migração.
+
 <a id="ficha-fisc-05"></a>
 
 #### FISC-05 — Contingência NFC-e offline, EPEC e SVC-RS
@@ -2685,6 +2689,8 @@ Admin escolhe número de mesa na seção “QR Code das Mesas”; o QR é fixo p
 **Finalidade de negócio.** Permitir emissão quando a disponibilidade/estratégia fiscal exige contingência, registrando justificativa e início da contingência e mantendo XML/chave para posterior regularização.
 
 **Entrada UI.** O modal `nfceModal` oferece Normal, Offline NFC-e `tpEmis=9`, EPEC NF-e `tpEmis=4` e SVC-RS NF-e `tpEmis=7` (`Dashboard.tsx:12535–12600`). Para contingência, exige `dhCont` e `xJust` com pelo menos 15 caracteres (`12631–12654`), escolhe endpoint em `12657–12673` e apresenta estados `EPEC_AUTORIZADO`, `CONTINGENCIA_PENDENTE_TRANSMISSAO`, `PENDENTE_TRANSMISSAO`, `RESULTADO_DESCONHECIDO` e outros (`12549–12584`).
+
+**Revisão 30/12/2026.** Offline NFC-e, EPEC e SVC-RS recebem e validam o mesmo `valorOverride` do modal, com rateio em centavos e pagamento fiscal coerente. Não ignorar o campo ao trocar o modo. `dhCont`, `xJust`, autenticação, tenant, numeração, estados e serviços de contingência permanecem preservados.
 
 <a id="ficha-fisc-06"></a>
 
@@ -5199,3 +5205,15 @@ O `server.ts` aceita origens do tipo `*.fechaconta.app` (via `APP_DOMAIN` env va
 ### Regressões
 
 Nenhuma — a detecção de subdomínio só ocorre quando `hostname.endsWith('.fechaconta.app')`; em localhost ou no domínio raiz o `App` normal é renderizado.
+
+## Revisão 30/12/2026 — FISC-03/04/05: valor fiscal editável
+
+**Referência:** branch `fix/fiscal-editable-value-20261230`, base `b214401` (main, incluindo SLUG-01 recebido durante a implementação).
+
+**Entregue:** campo de valor preenchido e editável nos modais NFC-e/NF-e; envio do valor para emissão normal e contingências; validação comum em `src/lib/fiscal/amount.ts`; rateio proporcional em centavos, preservando quantidades e classificação fiscal. O valor escolhido compõe o total fiscal, pagamento fiscal, hash, intenção persistida, XML e DANFE por snapshot. Reabrir outro pedido não reaproveita a edição anterior. O diálogo pós-pagamento mantém a configuração existente, rejeita entradas inválidas e transporta a edição válida ao modal NF-e. Não são alterados pedidos, pagamentos efetivos, vendas, históricos, autenticação, isolamento por tenant ou a integração Stone automática.
+
+**Validação local:** `node scripts/test-fiscal-editable-value.mjs` aprovado: 79 cenários de backend, cinco modalidades, valores menores/maiores/inalterados, inválidos antes de efeitos, descontos, consolidado, duplicata, autorização, isolamento, Stone automático, XML e execução dos callbacks/inputs reais da UI, incluindo reabertura e transferência pós-pagamento. `npm run build` aprovado. TypeScript: main atual 52 diagnósticos e branch 52, zero novos, saída 2 por erros preexistentes. A dependência local compartilhada é a mesma nas duas worktrees.
+
+**Regressões:** autorização/data fiscal, limites XML, exportação XML, Stone core/HTTP/order e UI POS aprovados. `test-stone-api.cjs` (expectativa de configuração), `test-stone-pos.cjs` (Account ambígua) e `test-table-reset.cjs` (fixture sem `getDefaultPrinterFormat`) falham igualmente na main `b214401`; não foram corrigidos fora do escopo.
+
+**Implantação e limites:** sem migração, novas variáveis ou alteração no Easypanel. `PDV_TEST_RESET_ON_DEPLOY` permanece desabilitado; envio fiscal por e-mail continua adiado. Nenhum banco real, nota real, pagamento, estorno, certificado ou hardware foi utilizado. PR/merge são a entrega autorizada; deploy é automático, sem acionamento ou monitoramento manual.
