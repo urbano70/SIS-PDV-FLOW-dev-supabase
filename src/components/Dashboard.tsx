@@ -9301,15 +9301,10 @@ export default function Dashboard({
                         </div>
                         <div className="flex items-center justify-between gap-3 py-3 border-t border-[#141414]/10">
                           <div>
-                            <p className="text-sm font-bold text-[#141414]">Permitir edição do valor na emissão</p>
-                            <p className="text-xs text-[#141414]/40 mt-0.5 leading-tight">Exibe campo editável do total na tela de emissão de NFC-e / NF-e.</p>
+                            <p className="text-sm font-bold text-[#141414]">Valor editável na emissão</p>
+                            <p className="text-xs text-[#141414]/40 mt-0.5 leading-tight">Sempre disponível nos modais de NFC-e e NF-e, inclusive após o pagamento. Altera somente a nota, sem modificar a venda ou os pagamentos.</p>
                           </div>
-                          <button
-                            onClick={() => setFiscalConfig((prev: any) => ({ ...(prev || {}), permitirEdicaoValorNfce: !(prev?.permitirEdicaoValorNfce) }))}
-                            className={`relative h-6 w-11 rounded-full transition-colors shrink-0 ${cfg.permitirEdicaoValorNfce ? 'bg-blue-500' : 'bg-[#141414]/20'}`}
-                          >
-                            <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${cfg.permitirEdicaoValorNfce ? 'translate-x-5' : ''}`} />
-                          </button>
+                          <span className="text-xs font-bold text-green-700 shrink-0">Sempre ativo</span>
                         </div>
                         <div className="border-t border-[#141414]/10 pt-3">
                           <label className="text-xs font-semibold uppercase text-[#141414]/50 mb-1 block">Item Consolidado</label>
@@ -13361,6 +13356,9 @@ export default function Dashboard({
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-[700] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
             onKeyDown={e => {
+              // Digitar/corrigir o valor não pode acionar "Não" ou emitir via atalho.
+              const tag = (e.target as HTMLElement)?.tagName;
+              if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
               if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                 e.preventDefault();
                 const delta = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
@@ -13380,22 +13378,20 @@ export default function Dashboard({
               </div>
               <div className="p-4 space-y-3">
                 <div className="bg-gray-50 rounded-lg p-3 text-center">
-                  <p className="text-[8px] text-[#141414]/50 uppercase font-bold mb-0.5">Total do Pedido</p>
-                  {fiscalConfig?.permitirEdicaoValorNfce ? (
-                    <div className="flex items-center justify-center gap-1 mt-0.5">
-                      <span className="text-sm font-bold text-[#141414]/50">R$</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label="Valor da nota (R$)"
-                        value={nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2)}
-                        onChange={e => setNfcePostTotalEdited(e.target.value)}
-                        className="w-28 text-xl font-bold text-[#141414] text-center border-b-2 border-blue-400 bg-transparent focus:outline-none focus:border-blue-600"
-                      />
-                    </div>
-                  ) : (
-                    <p className="text-xl font-bold text-[#141414]">R$ {nfcePostPayment.total.toFixed(2)}</p>
-                  )}
+                  <label htmlFor="nfce-post-fiscal-value" className="text-[10px] text-[#141414]/60 uppercase font-bold block mb-1">Valor da nota (R$)</label>
+                  <input
+                    id="nfce-post-fiscal-value"
+                    type="text"
+                    inputMode="decimal"
+                    value={nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2)}
+                    onChange={e => setNfcePostTotalEdited(e.target.value)}
+                    disabled={nfcePostEmitting}
+                    aria-invalid={parseFiscalAmountInput(nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2)) === null}
+                    aria-describedby="nfce-post-fiscal-value-help"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xl font-bold text-center outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+                  />
+                  <p id="nfce-post-fiscal-value-help" className="text-[10px] text-gray-500 mt-1">Pedido: R$ {nfcePostPayment.total.toFixed(2)}. A edição altera somente a nota, não a venda ou os pagamentos.</p>
+                  {parseFiscalAmountInput(nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2)) === null && <p className="text-[10px] text-red-600 mt-1">Informe um valor maior que zero, com até duas casas decimais.</p>}
                 </div>
                 <p className="text-[9px] text-[#141414]/60 text-center">Deseja emitir NFC-e para este pedido?</p>
                 <div>
@@ -13421,8 +13417,8 @@ export default function Dashboard({
                     className={`flex-1 py-2 rounded-xl border text-[9px] font-bold uppercase hover:bg-gray-50 transition-colors disabled:opacity-50 focus:outline-none ${nfcePostKbdIdx === 0 ? 'border-[#141414]/60 ring-2 ring-[#141414]/30' : 'border-[#141414]/20'}`}>
                     Não
                   </button>
-                  <button data-nfce-btn="1" disabled={nfcePostEmitting} onClick={async () => {
-                    const _override = parseFiscalAmountInput(fiscalConfig?.permitirEdicaoValorNfce ? nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2) : nfcePostPayment.total.toFixed(2));
+                  <button data-nfce-btn="1" disabled={nfcePostEmitting || parseFiscalAmountInput(nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2)) === null} onClick={async () => {
+                    const _override = parseFiscalAmountInput(nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2));
                     if (_override === null) { toast.error('Informe um valor fiscal válido, maior que zero e com até duas casas decimais.'); return; }
                     setNfcePostEmitting(true);
                     await emitirNfceAuto(nfcePostPayment.orderId, nfcePagamento, nfcePostCpf || undefined, nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, _override);
@@ -13444,7 +13440,7 @@ export default function Dashboard({
                     setNfcePostTotalEdited(null);
                     setNfeOrderId(String(nfcePostPayment.orderId));
                     setNfePedidoTotal(nfcePostPayment.total);
-                    setNfeValor(fiscalConfig?.permitirEdicaoValorNfce && nfcePostTotalEdited !== null ? nfcePostTotalEdited : nfcePostPayment.total.toFixed(2));
+                    setNfeValor(nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2));
                     setNfeConsolidar(false);
                     setNfePagamento(nfcePostPayment.method || 'dinheiro');
                     setNfeTipo('pf');

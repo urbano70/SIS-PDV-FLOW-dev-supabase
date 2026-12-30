@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import * as esbuild from 'esbuild';
 import ts from 'typescript';
 import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
@@ -252,4 +253,46 @@ for (const invalid of ['', '0', '-1', '1,2345']) {
     nfcePostTotalEdited: invalid, emitirNfceAuto() { throw new Error('Valor inválido chegou à emissão'); },
   })();
 }
+// Regressão: não extrair só o input; renderizar seu card para exercitar condições de visibilidade.
+assert.doesNotMatch(dashboardSource, /permitirEdicaoValorNfce/, 'Flag legada não deve esconder nem descartar edição manual');
+const postInput = find(uiAst, node => ts.isJsxSelfClosingElement(node) && attribute(node, 'id')?.initializer?.getText(uiAst) === '"nfce-post-fiscal-value"')[0];
+assert.ok(postInput);
+let postCard = postInput.parent;
+while (!ts.isJsxElement(postCard) || postCard.openingElement.tagName.getText(uiAst) !== 'div') postCard = postCard.parent;
+let postChecks = 0;
+for (const fiscalConfig of [null, {}, { permitirEdicaoValorNfce: false }, { permitirEdicaoValorNfce: true }]) {
+  for (const edited of [null, '1,10', '', '0', '-1', '1,2345']) {
+    const context = { ...runtime, fiscalConfig, nfcePostPayment: { orderId: 'ficticio', total: 10, method: 'cartao_debito' },
+      nfcePostTotalEdited: edited, nfcePostEmitting: false, nfcePostCpf: '', socket: { emit() {} } };
+    const card = compile(`() => (${postCard.getText(uiAst)})`, context, true)();
+    const html = renderToStaticMarkup(card);
+    assert.match(html, /id="nfce-post-fiscal-value"/);
+    assert.match(html, /type="text"/);
+    assert.match(html, new RegExp(`value="${edited ?? '10.00'}"`));
+    const disabled = compile(attribute(postNfceButton, 'disabled').initializer.expression.getText(uiAst), context);
+    assert.equal(disabled, parseFiscalAmountInput(edited ?? '10.00') === null);
+    compile(attribute(postNfeButton, 'onClick').initializer.expression.getText(uiAst), context)();
+    assert.equal(uiState.nfeValor, edited ?? '10.00', 'NF-e deve receber a edição independente da flag legada');
+    let emitted = [];
+    await compile(attribute(postNfceButton, 'onClick').initializer.expression.getText(uiAst), { ...context,
+      emitirNfceAuto: async (...args) => { emitted.push(args); },
+    })();
+    const expected = parseFiscalAmountInput(edited ?? '10.00');
+    assert.equal(emitted.length, expected === null ? 0 : 1);
+    if (expected !== null) assert.equal(emitted[0][4], expected);
+    postChecks++;
+  }
+}
+const postDialog = find(uiAst, node => ts.isJsxElement(node) && node.openingElement.tagName.getText(uiAst) === 'motion.div'
+  && attribute(node, 'onKeyDown')?.getText(uiAst).includes('setNfcePostKbdIdx'))[0];
+let prevented = 0, clicked = 0;
+const keyboard = compile(attribute(postDialog, 'onKeyDown').initializer.expression.getText(uiAst), { ...uiBindings,
+  nfcePostKbdIdx: 0, document: { querySelectorAll: () => [{ click() { clicked++; } }] } });
+for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) {
+  for (const key of ['Enter', 'ArrowLeft', 'ArrowRight']) keyboard({ target: { tagName }, key, preventDefault() { prevented++; } });
+}
+assert.equal(prevented, 0); assert.equal(clicked, 0);
+keyboard({ target: { tagName: 'BUTTON' }, key: 'Enter', preventDefault() { prevented++; } });
+assert.equal(clicked, 1, 'Atalho existente continua funcionando fora dos campos');
+console.log(`Pós-pagamento sempre editável: ${postChecks} combinações de configuração/valor, HTML real e teclado aprovados.`);
 console.log(`Valor fiscal editável: ${routeScenarios} cenários de backend aprovados; parser/rateio/XML, campos/callbacks reais, reabertura, pós-pagamento e preservação Stone aprovados.`);
