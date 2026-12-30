@@ -131,5 +131,14 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] Ratear itens fiscais em centavos e usar o valor informado em total, pagamento fiscal, hash, XML e intenção para DANFE, sem mudar venda/pedidos/paymentLog/históricos ou Stone automático.
 - [x] 79 cenários de backend e testes de XML/UI/callbacks/reabertura/pós-pagamento aprovados; regressões fiscais e Stone core/HTTP/order/UI aprovadas. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. Três testes legados falham igualmente na base e foram registrados no PRD.
 - [x] Atualizar FISC-03/04/05 no PRD e mapa; nenhuma migração ou escrita em produção; manter reset de deploy desabilitado e e-mail fiscal adiado.
-- [ ] Confirmar PR/merge autorizado; deixar o Easypanel publicar automaticamente, sem acionamento/monitoramento manual.
+- [x] PR #739 integrado na main em `b42842e`; deploy automático não foi confirmado na entrega original.
 - [ ] Usuário conferir os dois modais na sessão real após publicação. Nenhuma nota real foi emitida nos testes.
+
+## Correção de cobertura fiscal — 30/12/2026, pós-pagamento
+
+- [x] Remover condição `permitirEdicaoValorNfce` da edição pós-pagamento e transporte do valor, exibindo campo sempre preenchido/editável para NFC-e e NF-e. Trocar toggle antigo por informação “Sempre ativo”, preservando dados.
+- [x] Não interceptar Enter/setas durante edição; bloquear emissão NFC-e inválida sem restaurar silenciosamente o valor original.
+- [x] Testar o HTML real do card e os callbacks com configuração ausente/false/true: 24 combinações aprovadas, mais os 79 cenários fiscais anteriores. Sem emissão real, sem mudança de backend/pagamento/pedido.
+- [ ] Confirmar PR e merge desta correção; publicação automática e validação da sessão real são etapas distintas.
+- [x] Build aprovado, três IDs presentes no bundle local, TypeScript baseline52/atual52, zero novos.
+- [x] Conferência pública somente leitura: frontend servido ainda não contém campos do PR #739; registrar diferença no PRD, sem alegar publicação nem acessar/reiniciar Easypanel.
