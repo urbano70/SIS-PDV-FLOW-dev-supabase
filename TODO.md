@@ -123,3 +123,13 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] [PR #663](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663) preparado, commit funcional `453c8f6`; merge autorizado com resultado registrado na entrega final. Deploy automático pelo Easypanel, sem acionamento ou monitoramento manual.
 - [ ] Configurar `STONE_SERVICE_REFERER_NAME`, serial/modo e Account/chave corretos; manter desligado até o roteiro autorizado.
 - [ ] Homologar fisicamente com a Stone: unidade/valor exibido, Account/terminal, entrega autenticada originada pelo provedor, pagamento integral, estorno e fiscal/fechamento. Nenhum pedido remoto, cobrança ou nota real foi enviado nesta implementação.
+
+## Valor fiscal editável — 30/12/2026
+
+- [x] Modal NFC-e e modal NF-e abrem com valor líquido do pedido preenchido e editável; reinicializar a cada abertura/pedido, sem exigir configuração nova.
+- [x] Validar valor positivo e até duas casas no cliente/servidor; enviar `valorOverride` também nas contingências. Vazio/zero/negativo/não finito inválido não pode iniciar emissão nem retornar silenciosamente ao total antigo.
+- [x] Ratear itens fiscais em centavos e usar o valor informado em total, pagamento fiscal, hash, XML e intenção para DANFE, sem mudar venda/pedidos/paymentLog/históricos ou Stone automático.
+- [x] 79 cenários de backend e testes de XML/UI/callbacks/reabertura/pós-pagamento aprovados; regressões fiscais e Stone core/HTTP/order/UI aprovadas. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. Três testes legados falham igualmente na base e foram registrados no PRD.
+- [x] Atualizar FISC-03/04/05 no PRD e mapa; nenhuma migração ou escrita em produção; manter reset de deploy desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar PR/merge autorizado; deixar o Easypanel publicar automaticamente, sem acionamento/monitoramento manual.
+- [ ] Usuário conferir os dois modais na sessão real após publicação. Nenhuma nota real foi emitida nos testes.

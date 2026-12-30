@@ -92,6 +92,7 @@ import { emitirEpecNFe } from "./src/lib/fiscal/epec.ts";
 import { emitirNFeSvcRs, cancelarNFeSvcRs } from "./src/lib/fiscal/svcrs.ts";
 import { emitirNFCeOffline } from "./src/lib/fiscal/nfce-offline.ts";
 import type { IntencaoFiscal, EstabelecimentoFiscal, ItemNota, PagamentoNota, AmbienteFiscal } from "./src/lib/fiscal/types.ts";
+import { adjustFiscalItemAmounts, validateFiscalAmountOverride } from "./src/lib/fiscal/amount.ts";
 import { T_PAG, TP_AMB } from "./src/lib/fiscal/endpoints.ts";
 import {
   buildFiscalXmlZip,
@@ -5671,8 +5672,20 @@ Enviado via FechaConta · fechaconta.app
   };
 
   async function issueNfceForOrder(orderId: string, input: any, res: any) {
-    const { tenantId, pagamento, cpfConsumidor, consolidarItem, asyncMode, valorOverride, integratedPayment } = input as { tenantId: string; pagamento: string; cpfConsumidor?: string; consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string }; asyncMode?: boolean; valorOverride?: number; integratedPayment?: boolean };
+    const { tenantId, pagamento, cpfConsumidor, consolidarItem, asyncMode, valorOverride, integratedPayment } = input as { tenantId: string; pagamento: string; cpfConsumidor?: string; consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string }; asyncMode?: boolean; valorOverride?: unknown; integratedPayment?: boolean };
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
+
+    let fiscalAmountOverride: number | undefined;
+    try {
+      fiscalAmountOverride = validateFiscalAmountOverride(valorOverride);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Informe um valor fiscal válido, maior que zero e com até duas casas decimais.' });
+    }
+    // Pagamentos Stone são fatos externos já autorizados. Nunca reescalar ou
+    // fabricar seus valores para acompanhar um override fiscal manual.
+    if (integratedPayment && fiscalAmountOverride !== undefined) {
+      return res.status(422).json({ error: 'Não é possível informar valor fiscal manual em uma emissão NFC-e integrada à Stone.' });
+    }
 
     // Carregar configuração fiscal
     let fiscalConfig: FiscalConfig = tenants.get(tenantId)?.fiscalConfig;
@@ -5742,8 +5755,8 @@ Enviado via FechaConta · fechaconta.app
     const orderItemsRaw = (order.items || []).filter((i: any) => !i.removed);
     if (orderItemsRaw.length === 0) return res.status(400).json({ error: 'Pedido sem itens' });
     const baseTotal = orderItemsRaw.reduce((s: number, i: any) => s + i.price, 0);
-    const effectiveTotal = (valorOverride && valorOverride > 0) ? valorOverride : baseTotal;
-    const scaleFactor = baseTotal > 0 ? effectiveTotal / baseTotal : 1;
+    const effectiveTotal = fiscalAmountOverride !== undefined ? fiscalAmountOverride : baseTotal;
+
 
     let items: ItemNota[];
     if (consolidarItem?.id) {
@@ -5764,7 +5777,7 @@ Enviado via FechaConta · fechaconta.app
       }];
     } else {
       items = orderItemsRaw.map((i: any, idx: number) => {
-        const scaledTotal = i.price * scaleFactor;
+        const scaledTotal = i.price;
         const qty = i.quantity ?? 1;
         return {
           seq: idx + 1,
@@ -5784,7 +5797,10 @@ Enviado via FechaConta · fechaconta.app
         };
       });
     }
-    const total = items.reduce((s, i) => s + i.valorTotal, 0);
+    if (fiscalAmountOverride !== undefined && !consolidarItem?.id) {
+      items = adjustFiscalItemAmounts(items, fiscalAmountOverride);
+    }
+    const total = fiscalAmountOverride ?? items.reduce((s, i) => s + i.valorTotal, 0);
 
     // Montar pagamento
     const tPag = T_PAG[pagamento] || T_PAG.outros;
@@ -5973,12 +5989,13 @@ Enviado via FechaConta · fechaconta.app
     const {
       tenantId, pagamento,
       cnpjDestinatario, cpfDestinatario, xNomeDestinatario,
-      natOp, destinatario, consolidarItem,
+      natOp, destinatario, consolidarItem, valorOverride,
     } = req.body as {
       tenantId: string; pagamento: string;
       cnpjDestinatario?: string; cpfDestinatario?: string; xNomeDestinatario?: string;
       natOp?: string;
       consolidarItem?: { id: string; name: string; ncm?: string; cfop?: string; csosn?: string; cst?: string; unidade?: string };
+      valorOverride?: unknown;
       destinatario?: {
         tipo?: 'pf' | 'pj';
         cpfCnpj?: string;
@@ -5998,6 +6015,13 @@ Enviado via FechaConta · fechaconta.app
 
     if (!await requireAdminHttp(req, res, [tenantId])) return;
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
+
+    let fiscalAmountOverride: number | undefined;
+    try {
+      fiscalAmountOverride = validateFiscalAmountOverride(valorOverride);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Informe um valor fiscal válido, maior que zero e com até duas casas decimais.' });
+    }
 
     // Configuração fiscal
     let fiscalConfig: FiscalConfig = tenants.get(tenantId)?.fiscalConfig;
@@ -6072,8 +6096,9 @@ Enviado via FechaConta · fechaconta.app
         ? baseOrderTotal * (1 - disc / 100)
         : Math.max(0, baseOrderTotal - disc);
     }
+    const targetTotal = fiscalAmountOverride !== undefined ? fiscalAmountOverride : orderTotal;
     // Fator para distribuir desconto de pedido proporcionalmente entre os itens
-    const orderScaleFactor = baseOrderTotal > 0 ? orderTotal / baseOrderTotal : 1;
+    const orderScaleFactor = fiscalAmountOverride === undefined && baseOrderTotal > 0 ? orderTotal / baseOrderTotal : 1;
 
     let items: ItemNota[];
     if (consolidarItem?.id) {
@@ -6088,8 +6113,8 @@ Enviado via FechaConta · fechaconta.app
         unidade: consolidarItem.unidade || 'UN',
         origem: '0',
         quantidade: 1,
-        valorUnitario: orderTotal,
-        valorTotal: orderTotal,
+        valorUnitario: targetTotal,
+        valorTotal: targetTotal,
         piscofins: { cst: '07' },
       }];
     } else {
@@ -6115,8 +6140,11 @@ Enviado via FechaConta · fechaconta.app
         };
       });
     }
+    if (fiscalAmountOverride !== undefined && !consolidarItem?.id) {
+      items = adjustFiscalItemAmounts(items, fiscalAmountOverride);
+    }
 
-    const total = items.reduce((s, i) => s + i.valorTotal, 0);
+    const total = fiscalAmountOverride ?? items.reduce((s, i) => s + i.valorTotal, 0);
 
     const tPag = T_PAG[pagamento] || T_PAG.outros;
     const pagamentos: PagamentoNota[] = [{ tPag, vPag: total }];
@@ -6235,17 +6263,24 @@ Enviado via FechaConta · fechaconta.app
     const {
       tenantId, pagamento,
       cnpjDestinatario, cpfDestinatario, xNomeDestinatario,
-      natOp, dhCont, xJust,
+      natOp, dhCont, xJust, valorOverride,
     } = req.body as {
       tenantId: string; pagamento: string;
       cnpjDestinatario?: string; cpfDestinatario?: string; xNomeDestinatario?: string;
       natOp?: string;
       dhCont: string;  // ISO 8601 início da contingência, ex: "2026-11-11T10:00:00-04:00"
       xJust: string;   // justificativa 15–256 chars
+      valorOverride?: unknown;
     };
 
     if (!await requireAdminHttp(req, res, [tenantId])) return;
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
+    let fiscalAmountOverride: number | undefined;
+    try {
+      fiscalAmountOverride = validateFiscalAmountOverride(valorOverride);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Informe um valor fiscal válido, maior que zero e com até duas casas decimais.' });
+    }
     if (!dhCont)   return res.status(400).json({ error: 'dhCont obrigatório (início da contingência)' });
     if (!xJust || xJust.length < 15) return res.status(400).json({ error: 'xJust deve ter pelo menos 15 caracteres' });
 
@@ -6303,7 +6338,7 @@ Enviado via FechaConta · fechaconta.app
     }
     await sincronizarContador(tenantId, '55', serie, ambiente, highWaterMark, db ?? null);
 
-    const items: ItemNota[] = (order.items || [])
+    let items: ItemNota[] = (order.items || [])
       .filter((i: any) => !i.removed)
       .map((i: any, idx: number) => ({
         seq: idx + 1,
@@ -6323,7 +6358,8 @@ Enviado via FechaConta · fechaconta.app
       }));
 
     if (items.length === 0) return res.status(400).json({ error: 'Pedido sem itens' });
-    const total = items.reduce((s, i) => s + i.valorTotal, 0);
+    if (fiscalAmountOverride !== undefined) items = adjustFiscalItemAmounts(items, fiscalAmountOverride);
+    const total = fiscalAmountOverride ?? items.reduce((s, i) => s + i.valorTotal, 0);
 
     const tPag = T_PAG[pagamento] || T_PAG.outros;
     const pagamentos: PagamentoNota[] = [{ tPag, vPag: total }];
@@ -6429,17 +6465,24 @@ Enviado via FechaConta · fechaconta.app
     const {
       tenantId, pagamento,
       cnpjDestinatario, cpfDestinatario, xNomeDestinatario,
-      natOp, dhCont, xJust,
+      natOp, dhCont, xJust, valorOverride,
     } = req.body as {
       tenantId: string; pagamento: string;
       cnpjDestinatario?: string; cpfDestinatario?: string; xNomeDestinatario?: string;
       natOp?: string;
       dhCont: string;  // ISO 8601 início da contingência ex: "2026-11-11T10:00:00-04:00"
       xJust: string;   // justificativa 15–256 chars
+      valorOverride?: unknown;
     };
 
     if (!await requireAdminHttp(req, res, [tenantId])) return;
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
+    let fiscalAmountOverride: number | undefined;
+    try {
+      fiscalAmountOverride = validateFiscalAmountOverride(valorOverride);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Informe um valor fiscal válido, maior que zero e com até duas casas decimais.' });
+    }
     if (!dhCont)   return res.status(400).json({ error: 'dhCont obrigatório (início da contingência)' });
     if (!xJust || xJust.length < 15) return res.status(400).json({ error: 'xJust deve ter pelo menos 15 caracteres' });
 
@@ -6497,7 +6540,7 @@ Enviado via FechaConta · fechaconta.app
     }
     await sincronizarContador(tenantId, '55', serie, ambiente, highWaterMark, db ?? null);
 
-    const items: ItemNota[] = (order.items || [])
+    let items: ItemNota[] = (order.items || [])
       .filter((i: any) => !i.removed)
       .map((i: any, idx: number) => ({
         seq: idx + 1,
@@ -6517,7 +6560,8 @@ Enviado via FechaConta · fechaconta.app
       }));
 
     if (items.length === 0) return res.status(400).json({ error: 'Pedido sem itens' });
-    const total = items.reduce((s, i) => s + i.valorTotal, 0);
+    if (fiscalAmountOverride !== undefined) items = adjustFiscalItemAmounts(items, fiscalAmountOverride);
+    const total = fiscalAmountOverride ?? items.reduce((s, i) => s + i.valorTotal, 0);
 
     const tPag = T_PAG[pagamento] || T_PAG.outros;
     const pagamentos: PagamentoNota[] = [{ tPag, vPag: total }];
@@ -6624,16 +6668,23 @@ Enviado via FechaConta · fechaconta.app
     const {
       tenantId, pagamento,
       cpfConsumidor, cnpjConsumidor, xNomeConsumidor,
-      dhCont, xJust,
+      dhCont, xJust, valorOverride,
     } = req.body as {
       tenantId: string; pagamento: string;
       cpfConsumidor?: string; cnpjConsumidor?: string; xNomeConsumidor?: string;
       dhCont: string;  // ISO 8601 início da contingência ex: "2026-11-11T10:00:00-04:00"
       xJust: string;   // justificativa 15–256 chars
+      valorOverride?: unknown;
     };
 
     if (!await requireAdminHttp(req, res, [tenantId])) return;
     if (!tenantId) return res.status(400).json({ error: 'tenantId obrigatório' });
+    let fiscalAmountOverride: number | undefined;
+    try {
+      fiscalAmountOverride = validateFiscalAmountOverride(valorOverride);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Informe um valor fiscal válido, maior que zero e com até duas casas decimais.' });
+    }
     if (!dhCont)   return res.status(400).json({ error: 'dhCont obrigatório (início da contingência)' });
     if (!xJust || xJust.length < 15) return res.status(400).json({ error: 'xJust deve ter pelo menos 15 caracteres' });
 
@@ -6691,7 +6742,7 @@ Enviado via FechaConta · fechaconta.app
     }
     await sincronizarContador(tenantId, '65', serie, ambiente, highWaterMark, db ?? null);
 
-    const items: ItemNota[] = (order.items || [])
+    let items: ItemNota[] = (order.items || [])
       .filter((i: any) => !i.removed)
       .map((i: any, idx: number) => ({
         seq: idx + 1,
@@ -6711,7 +6762,8 @@ Enviado via FechaConta · fechaconta.app
       }));
 
     if (items.length === 0) return res.status(400).json({ error: 'Pedido sem itens' });
-    const total = items.reduce((s, i) => s + i.valorTotal, 0);
+    if (fiscalAmountOverride !== undefined) items = adjustFiscalItemAmounts(items, fiscalAmountOverride);
+    const total = fiscalAmountOverride ?? items.reduce((s, i) => s + i.valorTotal, 0);
 
     const tPag = T_PAG[pagamento] || T_PAG.outros;
     const pagamentos: PagamentoNota[] = [{ tPag, vPag: total }];

@@ -23,6 +23,7 @@ import { getDrinkProductionDetails } from '../lib/drinkPrintDetails';
 import { adminFetch, downloadAdminFile, fetchWithAdminAuth, getAdminAccessToken } from '../lib/admin-http';
 import { extrairDadosDanfe, type DadosDanfe } from '../lib/fiscal/danfe-nfce';
 import { nfceLogoEscPos } from '../lib/fiscal/nfce-logo-escpos';
+import { parseFiscalAmountInput } from '../lib/fiscal/amount';
 import {
   createOrderRequestId,
   orderCommandMessage,
@@ -41,6 +42,18 @@ import {
   summarizeCashRegisterOrders,
 } from '../lib/cashRegisterReport';
 import { encodeKdsBarcode, escPosCode128Bytes } from '../lib/kdsBarcode';
+
+// Preço do lançamento já representa o total da quantidade; respeitar os descontos.
+const getOrderFiscalTotal = (order: Order): number => {
+  const baseTotal = (order.items || []).filter(item => !item.removed).reduce((sum, item) => {
+    const price = item.discount
+      ? item.discountType === 'percentage' ? item.price * (1 - item.discount / 100) : Math.max(0, item.price - item.discount)
+      : item.price;
+    return sum + price;
+  }, 0);
+  const discount = order.discount || 0;
+  return Math.max(0, order.discountType === 'percentage' ? baseTotal * (1 - discount / 100) : baseTotal - discount);
+};
 
 const PLAN_DEFAULT_MENU: MenuCategory[] = [
   {
@@ -1837,6 +1850,8 @@ export default function Dashboard({
   // NF-e modal states
   const [nfeModalOpen, setNfeModalOpen] = useState(false);
   const [nfeOrderId, setNfeOrderId] = useState<string | null>(null);
+  const [nfeValor, setNfeValor] = useState('');
+  const [nfePedidoTotal, setNfePedidoTotal] = useState(0);
   const [nfePagamento, setNfePagamento] = useState('dinheiro');
   const [nfeConsolidar, setNfeConsolidar] = useState(false);
   const [nfeTipo, setNfeTipo] = useState<'pf' | 'pj'>('pf');
@@ -1999,11 +2014,11 @@ export default function Dashboard({
     nfe:  { online: boolean; cStat: string; xMotivo: string } | null;
     checkedAt: string | null;
   }>({ checking: false, nfce: null, nfe: null, checkedAt: null });
-  const [nfceModal, setNfceModal] = useState<{ orderId: number | string; total: number } | null>(null);
+  const [nfceModal, setNfceModal] = useState<{ orderId: number | string; total: number; valor: string } | null>(null);
   const [nfceCpf, setNfceCpf] = useState('');
   const [nfceConsolidar, setNfceConsolidar] = useState(false);
   const [nfcePagamento, setNfcePagamento] = useState<'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'pix' | 'outros'>('dinheiro');
-  const [nfcePostTotalEdited, setNfcePostTotalEdited] = useState<string>('');
+  const [nfcePostTotalEdited, setNfcePostTotalEdited] = useState<string | null>(null);
   const [lastPaymentMethod, setLastPaymentMethod] = useState<'dinheiro' | 'cartao_credito' | 'cartao_debito' | 'pix' | 'outros'>('dinheiro');
   const [nfcePostPayment, setNfcePostPayment] = useState<{ orderId: string | number; total: number; method: string } | null>(null);
   const [nfcePostKbdIdx, setNfcePostKbdIdx] = useState(0); // 0=Não, 1=Emitir NFC-e, 2=Emitir NF-e
@@ -3195,6 +3210,8 @@ export default function Dashboard({
 
   const emitirNfe = async () => {
     if (!nfeOrderId || !tenantId) return;
+    const valorOverride = parseFiscalAmountInput(nfeValor);
+    if (valorOverride === null) { toast.error('Informe um valor fiscal válido, maior que zero e com até duas casas decimais.'); return; }
     // Validar código IBGE quando há endereço
     if (nfeLogradouro && (!nfeCodigoMunicipio || nfeCodigoMunicipio === '0000000')) {
       toast.error('Informe o Código IBGE do município. Dica: preencha o CEP para buscar automaticamente.');
@@ -3212,6 +3229,7 @@ export default function Dashboard({
         body: JSON.stringify({
           tenantId,
           pagamento: nfePagamento,
+          valorOverride,
           consolidarItem: nfeConsolidar ? fiscalConfig?.itemConsolidado : undefined,
           destinatario: {
             tipo: nfeTipo,
@@ -3433,10 +3451,10 @@ export default function Dashboard({
       const nfceOverride = nfceTotal < rawBaseTotal - 0.005 ? nfceTotal : undefined;
       const isEletronico = mapped === 'pix' || mapped === 'cartao_credito' || mapped === 'cartao_debito';
       if (emissaoNfce === 'apos_confirmacao') {
-        setTimeout(() => { setNfcePostPayment({ orderId, total: nfceTotal, method: mapped }); setNfcePostCpf(''); setNfcePagamento(mapped); setNfcePostTotalEdited(''); }, 400);
+        setTimeout(() => { setNfcePostPayment({ orderId, total: nfceTotal, method: mapped }); setNfcePostCpf(''); setNfcePagamento(mapped); setNfcePostTotalEdited(null); }, 400);
       } else if (emissaoNfce === 'automatico_cartao_pix') {
         if (isEletronico) await emitirNfceAuto(orderId, mapped, undefined, undefined, nfceOverride);
-        else setTimeout(() => { setNfcePostPayment({ orderId, total: nfceTotal, method: mapped }); setNfcePostCpf(''); setNfcePagamento(mapped); setNfcePostTotalEdited(''); }, 400);
+        else setTimeout(() => { setNfcePostPayment({ orderId, total: nfceTotal, method: mapped }); setNfcePostCpf(''); setNfcePagamento(mapped); setNfcePostTotalEdited(null); }, 400);
       } else if (emissaoNfce === 'automatico_sempre') {
         await emitirNfceAuto(orderId, mapped, undefined, undefined, nfceOverride);
       }
@@ -4330,6 +4348,15 @@ export default function Dashboard({
                 </button>
               </div>
               <div className="p-4 space-y-3 max-h-[70vh] overflow-y-auto">
+                <div className="bg-gray-50 rounded-lg p-3">
+                  <label htmlFor="nfe-fiscal-value" className="text-[10px] font-bold uppercase text-gray-600 block mb-1">Valor da nota (R$)</label>
+                  <input id="nfe-fiscal-value" type="text" inputMode="decimal" value={nfeValor}
+                    onChange={e => setNfeValor(e.target.value)} disabled={nfeLoading}
+                    aria-invalid={parseFiscalAmountInput(nfeValor) === null} aria-describedby="nfe-fiscal-value-help"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-lg font-bold outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-50" />
+                  <p id="nfe-fiscal-value-help" className="text-[10px] text-gray-500 mt-1">Pedido: R$ {nfePedidoTotal.toFixed(2)}. A edição altera somente a nota, não a venda ou os pagamentos.</p>
+                  {parseFiscalAmountInput(nfeValor) === null && <p className="text-[10px] text-red-600 mt-1">Informe um valor maior que zero, com até duas casas decimais.</p>}
+                </div>
                 {/* Tipo de destinatário */}
                 <div className="flex gap-2">
                   <button onClick={() => setNfeTipo('pf')}
@@ -4458,7 +4485,7 @@ export default function Dashboard({
                     className="flex-1 py-2 rounded-xl bg-blue-600 text-white text-[9px] font-bold uppercase hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-1">
                     {nfeSaving ? 'Salvando...' : <><Save size={11} />Salvar</>}
                   </button>
-                  <button disabled={nfeLoading || nfeSaving || !nfeSaved} onClick={emitirNfe}
+                  <button disabled={nfeLoading || nfeSaving || !nfeSaved || parseFiscalAmountInput(nfeValor) === null} onClick={emitirNfe}
                     className={`flex-1 py-2 rounded-xl text-[9px] font-bold uppercase flex items-center justify-center gap-1 transition-colors ${nfeSaved ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}>
                     {nfeLoading ? 'Emitindo...' : <><FileText size={11} />Emitir NF-e</>}
                   </button>
@@ -5582,7 +5609,7 @@ export default function Dashboard({
                                             onClick={() => {
                                               const method = mapPaymentMethod((order.paymentLog || [])[order.paymentLog?.length - 1]?.method) || lastPaymentMethod;
                                               setNfcePostPayment({ orderId: order.id, total, method });
-                                              setNfcePostCpf(''); setNfcePagamento(method); setNfcePostTotalEdited('');
+                                              setNfcePostCpf(''); setNfcePagamento(method); setNfcePostTotalEdited(null);
                                             }}
                                             className="flex-1 py-1.5 rounded-lg bg-blue-600 text-white text-[9px] font-bold hover:bg-blue-700 transition-colors"
                                           >Emitir nota fiscal</button>
@@ -5683,7 +5710,7 @@ export default function Dashboard({
                           printerConfig={printerConfig}
                           firstSeenRef={firstSeenRef}
                           fiscalConfig={fiscalConfig}
-                          onOpenNfce={(orderId: number | string, total: number) => { setNfceResult(null); setNfceCpf(''); const _ord = orders.find((o: any) => String(o.id) === String(orderId)); const _log = _ord?.paymentLog || []; const _pm = mapPaymentMethod(_log[_log.length - 1]?.method) || lastPaymentMethod; setNfcePagamento(_pm); setNfceModal({ orderId, total }); }}
+                          onOpenNfce={(orderId: number | string, total: number) => { setNfceResult(null); setNfceCpf(''); const _ord = orders.find((o: any) => String(o.id) === String(orderId)); const _log = _ord?.paymentLog || []; const _pm = mapPaymentMethod(_log[_log.length - 1]?.method) || lastPaymentMethod; setNfcePagamento(_pm); setNfceModal({ orderId, total, valor: total.toFixed(2) }); }}
                           tenantId={tenantId}
                           setFiscalNotes={setFiscalNotes}
                           guestModeActive={topBarGuestModeActive}
@@ -11035,13 +11062,9 @@ export default function Dashboard({
                           <>
                           <button
                             onClick={() => {
-                              const total = (order.items || []).filter((i: any) => !i.removed).reduce((acc: number, i: any) => {
-                                let price = i.price;
-                                if (i.discount) { if (i.discountType === 'percentage') price *= (1 - i.discount / 100); else price = Math.max(0, price - i.discount); }
-                                return acc + price;
-                              }, 0);
+                              const total = getOrderFiscalTotal(order);
                               setNfceResult(null); setNfceCpf(''); setNfcePagamento(orderPayment);
-                              setNfceModal({ orderId: order.id, total });
+                              setNfceModal({ orderId: order.id, total, valor: total.toFixed(2) });
                             }}
                             className="w-full mt-2 flex items-center justify-center gap-2 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase transition-colors"
                           >
@@ -11052,6 +11075,10 @@ export default function Dashboard({
                             onClick={() => {
                               const _pm = mapPaymentMethod(_pl[_pl.length - 1]?.method) || 'dinheiro';
                               setNfeOrderId(String(order.id));
+                              const total = getOrderFiscalTotal(order);
+                              setNfePedidoTotal(total);
+                              setNfeValor(total.toFixed(2));
+                              setNfeConsolidar(false);
                               setNfePagamento(_pm);
                               setNfeSaved(false);
                               setNfeCpfCnpj('');
@@ -12734,9 +12761,9 @@ export default function Dashboard({
                         } else if (_emissaoNfce === 'automatico_cartao_pix') {
                           const _isEletronico = _mapped === 'pix' || _mapped === 'cartao_credito' || _mapped === 'cartao_debito';
                           if (_isEletronico) void emitirNfceAuto(activeOrder.id, _mapped);
-                          else setTimeout(() => { setNfcePostPayment({ orderId: activeOrder.id, total: _total, method: _mapped }); setNfcePostCpf(''); setNfcePagamento(_mapped); setNfcePostTotalEdited(''); }, 400);
+                          else setTimeout(() => { setNfcePostPayment({ orderId: activeOrder.id, total: _total, method: _mapped }); setNfcePostCpf(''); setNfcePagamento(_mapped); setNfcePostTotalEdited(null); }, 400);
                         } else {
-                          setTimeout(() => { setNfcePostPayment({ orderId: activeOrder.id, total: _total, method: _mapped }); setNfcePostCpf(''); setNfcePagamento(_mapped); setNfcePostTotalEdited(''); }, 400);
+                          setTimeout(() => { setNfcePostPayment({ orderId: activeOrder.id, total: _total, method: _mapped }); setNfcePostCpf(''); setNfcePagamento(_mapped); setNfcePostTotalEdited(null); }, 400);
                         }
                       }
 
@@ -13358,10 +13385,10 @@ export default function Dashboard({
                     <div className="flex items-center justify-center gap-1 mt-0.5">
                       <span className="text-sm font-bold text-[#141414]/50">R$</span>
                       <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={nfcePostTotalEdited !== '' ? nfcePostTotalEdited : nfcePostPayment.total.toFixed(2)}
+                        type="text"
+                        inputMode="decimal"
+                        aria-label="Valor da nota (R$)"
+                        value={nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2)}
                         onChange={e => setNfcePostTotalEdited(e.target.value)}
                         className="w-28 text-xl font-bold text-[#141414] text-center border-b-2 border-blue-400 bg-transparent focus:outline-none focus:border-blue-600"
                       />
@@ -13389,21 +13416,22 @@ export default function Dashboard({
                   </button>
                 )}
                 <div className="flex gap-2 pt-1">
-                  <button data-nfce-btn="0" disabled={nfcePostEmitting} onClick={() => { socket.emit('set_order_fiscal_decision', { orderId: nfcePostPayment.orderId, decision: 'NOT_ISSUED' }); setNfcePostPayment(null); setNfcePostCpf(''); setNfceConsolidar(false); setNfcePostTotalEdited(''); }}
+                  <button data-nfce-btn="0" disabled={nfcePostEmitting} onClick={() => { socket.emit('set_order_fiscal_decision', { orderId: nfcePostPayment.orderId, decision: 'NOT_ISSUED' }); setNfcePostPayment(null); setNfcePostCpf(''); setNfceConsolidar(false); setNfcePostTotalEdited(null); }}
                     autoFocus
                     className={`flex-1 py-2 rounded-xl border text-[9px] font-bold uppercase hover:bg-gray-50 transition-colors disabled:opacity-50 focus:outline-none ${nfcePostKbdIdx === 0 ? 'border-[#141414]/60 ring-2 ring-[#141414]/30' : 'border-[#141414]/20'}`}>
                     Não
                   </button>
                   <button data-nfce-btn="1" disabled={nfcePostEmitting} onClick={async () => {
-                    const _override = nfcePostTotalEdited !== '' ? parseFloat(nfcePostTotalEdited) : nfcePostPayment.total;
+                    const _override = parseFiscalAmountInput(fiscalConfig?.permitirEdicaoValorNfce ? nfcePostTotalEdited ?? nfcePostPayment.total.toFixed(2) : nfcePostPayment.total.toFixed(2));
+                    if (_override === null) { toast.error('Informe um valor fiscal válido, maior que zero e com até duas casas decimais.'); return; }
                     setNfcePostEmitting(true);
-                    await emitirNfceAuto(nfcePostPayment.orderId, nfcePagamento, nfcePostCpf || undefined, nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, _override && _override > 0 ? _override : undefined);
+                    await emitirNfceAuto(nfcePostPayment.orderId, nfcePagamento, nfcePostCpf || undefined, nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, _override);
                     socket.emit('set_order_fiscal_decision', { orderId: nfcePostPayment.orderId, decision: 'ISSUED' });
                     setNfcePostEmitting(false);
                     setNfcePostPayment(null);
                     setNfcePostCpf('');
                     setNfceConsolidar(false);
-                    setNfcePostTotalEdited('');
+                    setNfcePostTotalEdited(null);
                   }}
                     className={`flex-1 py-2 rounded-xl bg-blue-600 text-white text-[9px] font-bold uppercase hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-1 focus:outline-none ${nfcePostKbdIdx === 1 ? 'ring-2 ring-offset-1 ring-blue-400' : ''}`}>
                     {nfcePostEmitting ? 'Emitindo...' : <><FileText size={11} />Emitir NFC-e</>}
@@ -13413,8 +13441,11 @@ export default function Dashboard({
                     setNfcePostPayment(null);
                     setNfcePostCpf('');
                     setNfceConsolidar(false);
-                    setNfcePostTotalEdited('');
+                    setNfcePostTotalEdited(null);
                     setNfeOrderId(String(nfcePostPayment.orderId));
+                    setNfePedidoTotal(nfcePostPayment.total);
+                    setNfeValor(fiscalConfig?.permitirEdicaoValorNfce && nfcePostTotalEdited !== null ? nfcePostTotalEdited : nfcePostPayment.total.toFixed(2));
+                    setNfeConsolidar(false);
                     setNfePagamento(nfcePostPayment.method || 'dinheiro');
                     setNfeTipo('pf');
                     setNfeSaved(false);
@@ -13484,9 +13515,15 @@ export default function Dashboard({
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="bg-gray-50 rounded-lg p-2 text-center">
-                      <p className="text-[8px] text-[#141414]/50 uppercase font-bold">Pedido #{nfceModal.orderId}</p>
-                      <p className="text-lg font-bold text-[#141414]">R$ {nfceModal.total.toFixed(2)}</p>
+                    <div className="bg-gray-50 rounded-lg p-3">
+                      <p className="text-[10px] text-[#141414]/50 uppercase font-bold mb-2">Pedido #{nfceModal.orderId}</p>
+                      <label htmlFor="nfce-fiscal-value" className="text-[10px] font-bold uppercase text-gray-600 block mb-1">Valor da nota (R$)</label>
+                      <input id="nfce-fiscal-value" type="text" inputMode="decimal" value={nfceModal.valor}
+                        onChange={e => setNfceModal(prev => prev ? { ...prev, valor: e.target.value } : prev)} disabled={nfceEmitting}
+                        aria-invalid={parseFiscalAmountInput(nfceModal.valor) === null} aria-describedby="nfce-fiscal-value-help"
+                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-lg font-bold outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50" />
+                      <p id="nfce-fiscal-value-help" className="text-[10px] text-gray-500 mt-1">Pedido: R$ {nfceModal.total.toFixed(2)}. A edição altera somente a nota, não a venda ou os pagamentos.</p>
+                      {parseFiscalAmountInput(nfceModal.valor) === null && <p className="text-[10px] text-red-600 mt-1">Informe um valor maior que zero, com até duas casas decimais.</p>}
                     </div>
                     <div>
                       <label className="text-[7px] font-bold uppercase text-[#141414]/50 block mb-1">Modo de Emissão</label>
@@ -13544,9 +13581,11 @@ export default function Dashboard({
                       </>
                     )}
                     <button
-                      disabled={nfceEmitting}
+                      disabled={nfceEmitting || parseFiscalAmountInput(nfceModal.valor) === null}
                       onClick={async () => {
                         if (!tenantId) { toast.error('Faça login.'); return; }
+                        const valorOverride = parseFiscalAmountInput(nfceModal.valor);
+                        if (valorOverride === null) { toast.error('Informe um valor fiscal válido, maior que zero e com até duas casas decimais.'); return; }
                         if (nfceContingenciaMode !== 'normal') {
                           if (!nfceDhCont) { toast.error('Informe o início da contingência.'); return; }
                           if (nfceXJust.length < 15) { toast.error('Justificativa deve ter pelo menos 15 caracteres.'); return; }
@@ -13558,16 +13597,16 @@ export default function Dashboard({
                           let body: object;
                           if (nfceContingenciaMode === 'normal') {
                             endpoint = `/api/fiscal/nfce/${orderId}`;
-                            body = { tenantId, pagamento: nfcePagamento, cpfConsumidor: nfceCpf || undefined, consolidarItem: nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, asyncMode: !!(fiscalConfig as any)?.emissaoAssincrona };
+                            body = { tenantId, pagamento: nfcePagamento, valorOverride, cpfConsumidor: nfceCpf || undefined, consolidarItem: nfceConsolidar ? fiscalConfig?.itemConsolidado : undefined, asyncMode: !!(fiscalConfig as any)?.emissaoAssincrona };
                           } else if (nfceContingenciaMode === 'offline') {
                             endpoint = `/api/fiscal/nfce-offline/${orderId}`;
-                            body = { tenantId, dhCont: nfceDhCont, xJust: nfceXJust };
+                            body = { tenantId, pagamento: nfcePagamento, valorOverride, dhCont: nfceDhCont, xJust: nfceXJust };
                           } else if (nfceContingenciaMode === 'epec') {
                             endpoint = `/api/fiscal/nfe-epec/${orderId}`;
-                            body = { tenantId, dhCont: nfceDhCont, xJust: nfceXJust };
+                            body = { tenantId, pagamento: nfcePagamento, valorOverride, dhCont: nfceDhCont, xJust: nfceXJust };
                           } else {
                             endpoint = `/api/fiscal/nfe-svcrs/${orderId}`;
-                            body = { tenantId, dhCont: nfceDhCont, xJust: nfceXJust };
+                            body = { tenantId, pagamento: nfcePagamento, valorOverride, dhCont: nfceDhCont, xJust: nfceXJust };
                           }
                           const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
                           const data = await res.json();
