@@ -31,18 +31,18 @@ const component = find(modal, n => ts.isFunctionDeclaration(n) && n.name?.text =
 const stateNames = find(modal, n => ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer) && n.initializer.expression.getText(modal) === 'useState')
   .map(n => n.name.elements[0].getText(modal));
 const order = Object.freeze({ id: 'pedido-ficticio', tableId: 1, status: 'pending', items: Object.freeze([Object.freeze({ id: 'i1', name: 'Item fictício', price: 15, quantity: 1, guestName: 'dade' })]), paymentLog: Object.freeze([]) });
-function renderModal(mode, stone, pix, tap) {
+export function renderModal(mode, stone, pix, tap, fixture = {}) {
   let stateIndex = 0;
-  const states = { step: 'methods', selectedItems: { i1: 1 } };
+  const states = { step: 'methods', selectedItems: { i1: 1 }, ...fixture.states };
   const noop = () => {};
   const icons = Object.fromEntries(['X', 'ArrowLeft', 'Check', 'CreditCard', 'Banknote', 'QrCode', 'Wallet', 'Users', 'Smartphone'].map(name => [name, () => React.createElement('i')]));
   const Component = compile(component.getText(modal).replace(/^export default /, ''), {
-    ...icons,
+    ...icons, ...fixture.icons,
     useState(initial) { const name = stateNames[stateIndex++]; return [Object.hasOwn(states, name) ? states[name] : typeof initial === 'function' ? initial() : initial, noop]; },
     useRef: current => ({ current }), useEffect: noop, useMemo: fn => fn(), useCallback: fn => fn,
     useDeepLink: noop, motion: new Proxy({}, { get: () => 'div' }), AnimatePresence: ({ children }) => children,
     QRCodeSVG: () => null, toBRL: value => Math.round(value * 100),
-    StonePaymentPanel: props => React.createElement('button', { 'data-stone-amount': props.amountCents }, 'Enviar para a Stone'),
+    StonePaymentPanel: fixture.StonePaymentPanel || (props => React.createElement('button', { 'data-stone-amount': props.amountCents }, 'Enviar para a Stone')),
   });
   const before = JSON.stringify(order);
   const html = renderToStaticMarkup(Component({ isOpen: true, onClose: noop, order, onPaymentComplete: noop, onApplyDiscount: noop,
@@ -51,10 +51,11 @@ function renderModal(mode, stone, pix, tap) {
   const all = mode !== 'cash_stone';
   for (const method of ['Crédito', 'Débito', 'PIX']) assert.equal(html.includes(`>${method}</span>`), all, `${mode}: ${method}`);
   assert.ok(html.includes('>Dinheiro</span>'));
-  assert.equal(html.includes('Enviar para a Stone'), stone);
+  assert.equal(html.includes(fixture.StonePaymentPanel ? 'aria-label="Pagamento Stone"' : 'Enviar para a Stone'), stone);
   assert.equal(html.includes('PIX via InfinitePay'), all && pix);
   assert.equal(html.includes('InfiniteTap'), all && tap);
   assert.ok(html.includes(all ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1'));
+  return html;
 }
 let renderCases = 0;
 for (const mode of [undefined, 'all', 'cash_stone']) for (const stone of [false, true]) for (const pix of [false, true]) for (const tap of [false, true]) {

@@ -789,7 +789,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15, ease: 'easeOut' }}
-        className="fixed inset-0 z-[100] flex flex-col justify-end md:items-center md:justify-center md:p-2 bg-black/60"
+        className="fixed inset-0 z-[100] flex flex-col justify-end md:items-center md:justify-center md:p-4 bg-black/60"
         style={{ paddingBottom: 'var(--keyboard-height, 0px)' }}
       >
         <motion.div
@@ -797,15 +797,15 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: '100%', opacity: 0 }}
           transition={{ duration: 0.22, ease: 'easeOut' }}
-          className="bg-[#E4E3E0] w-full md:max-w-4xl rounded-t-[2rem] md:rounded-[2rem] overflow-hidden shadow-2xl flex flex-col max-h-[90dvh] md:max-h-[95dvh]"
+          className={`bg-[#E4E3E0] w-full ${step === 'methods' ? 'md:max-w-2xl' : 'md:max-w-4xl'} rounded-t-2xl md:rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh] md:max-h-[95dvh]`}
         >
-          <header className="px-6 py-3 bg-[#141414] text-[#E4E3E0] flex justify-between items-center shrink-0">
+          <header className="px-4 py-2.5 md:px-5 bg-[#141414] text-[#E4E3E0] flex justify-between items-center shrink-0">
             <div>
-              <h2 className="font-serif italic text-2xl leading-none">Pagamento</h2>
-              <p className="text-[10px] uppercase tracking-widest opacity-50 mt-1">{order.isComanda ? `Comanda ${order.tableId}` : `Mesa ${order.tableId}`}</p>
+              <h2 className="font-serif italic text-xl leading-none">Pagamento</h2>
+              <p className="text-[11px] uppercase tracking-wider opacity-60 mt-1">{order.isComanda ? `Comanda ${order.tableId}` : `Mesa ${order.tableId}`}</p>
             </div>
-            <button onClick={requestClose} disabled={isSubmitting} className="p-1.5 hover:bg-white/10 rounded-full transition-colors disabled:opacity-40 disabled:cursor-wait">
-              <X size={20} />
+            <button onClick={requestClose} disabled={isSubmitting} aria-label="Fechar pagamento" className="min-h-11 min-w-11 flex items-center justify-center hover:bg-white/10 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-wait">
+              <X size={18} />
             </button>
           </header>
 
@@ -1312,12 +1312,12 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
               </div>
             ) : (
               <div className="flex flex-col flex-1 min-h-0">
-                <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-3 pb-1">
-                <div className={`flex justify-between items-start shrink-0 overflow-hidden transition-all duration-200 ${isInputFocused ? 'max-h-0 opacity-0 mb-0' : 'max-h-40 opacity-100'}`}>
-                  <button onClick={() => setStep('selection')} className="text-xs font-bold flex items-center opacity-50 hover:opacity-100">
-                    <X size={14} className="mr-1 rotate-45" /> Voltar para seleção
+                <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-2.5 pb-1">
+                <div className={`flex flex-wrap justify-between items-start gap-2 shrink-0 overflow-hidden transition-all duration-200 ${isInputFocused ? 'max-h-0 opacity-0 mb-0' : 'max-h-40 opacity-100'}`}>
+                  <button onClick={() => setStep('selection')} className="min-h-11 text-xs font-semibold flex items-center gap-1 text-[#141414]/65 hover:text-[#141414]">
+                    <ArrowLeft size={14} /> Voltar para seleção
                   </button>
-                  <div className="flex flex-col md:flex-row md:items-center gap-4 text-right">
+                  <div className="flex flex-col md:flex-row md:items-center gap-2 text-right">
                     {(isSplitPayment || existingPartialPaid > 0) && (
                       <div className="flex items-center space-x-4 text-xs bg-white/50 border border-[#141414]/5 rounded-2xl px-4 py-2">
                         <div>
@@ -1341,28 +1341,28 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       </p>
                       <div className="flex items-baseline justify-end space-x-3">
                         {isSplitPayment ? (
-                          <p className="text-3xl font-bold leading-none text-blue-600">R$ {splitAmount.toFixed(2)}</p>
+                          <p className="text-2xl font-bold leading-tight text-blue-600">R$ {splitAmount.toFixed(2)}</p>
                         ) : existingPartialPaid > 0 ? (
-                          <p className="text-3xl font-bold leading-none text-green-600">R$ {finalSelectedTotal.toFixed(2)}</p>
+                          <p className="text-2xl font-bold leading-tight text-green-600">R$ {finalSelectedTotal.toFixed(2)}</p>
                         ) : order.discount ? (
                           <>
                             <p className="text-xl font-bold leading-none line-through opacity-30">R$ {selectedTotal.toFixed(2)}</p>
-                            <p className="text-3xl font-bold leading-none text-green-600">R$ {finalSelectedTotal.toFixed(2)}</p>
+                            <p className="text-2xl font-bold leading-tight text-green-600">R$ {finalSelectedTotal.toFixed(2)}</p>
                           </>
                         ) : (
-                          <p className="text-3xl font-bold leading-none">R$ {finalSelectedTotal.toFixed(2)}</p>
+                          <p className="text-2xl font-bold leading-tight">R$ {finalSelectedTotal.toFixed(2)}</p>
                         )}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-white rounded-3xl border border-[#141414]/10 p-3 md:p-4 flex flex-col shadow-sm">
+                <div className="bg-white rounded-2xl border border-[#141414]/10 p-3 flex flex-col shadow-sm">
                   <div className="pb-2 border-b border-[#141414]/5 shrink-0">
-                    <span className="font-serif italic text-sm uppercase tracking-wide opacity-60">Formas de Pagamento</span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#141414]/60">Formas de Pagamento</span>
                   </div>
 
-                  <div className={`pt-3 grid gap-2.5 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1'}`}>
+                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1'}`}>
                     {PAYMENT_METHODS.map((method, methodIdx) => {
                       const Icon = method === 'Crédito' || method === 'Débito' ? CreditCard : method === 'PIX' ? QrCode : Banknote;
                       const state = payments[method];
@@ -1378,18 +1378,18 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         <div
                           key={method}
                           ref={method === 'Dinheiro' ? dinheiroCardRef : undefined}
-                          className={`p-3 rounded-2xl border-2 transition-all select-none flex flex-col ${cfg.border} ${cfg.bg} ${!state.enabled ? cfg.hover + ' cursor-pointer' : 'shadow-md'} ${isKbdActive ? 'ring-2 ring-offset-1 ring-[#141414]/40' : ''}`}
+                          className={`p-2 rounded-xl border transition-all select-none flex flex-col min-w-0 ${cfg.border} ${cfg.bg} ${!state.enabled ? cfg.hover + ' cursor-pointer' : 'shadow-sm'} ${isKbdActive ? 'ring-2 ring-offset-1 ring-[#141414]/25' : ''}`}
                         >
-                          <div className="flex flex-col h-full space-y-2.5">
+                          <div className="flex flex-col h-full space-y-2">
                             <button
                               type="button"
                               onClick={() => handlePaymentToggle(method)}
-                              className={`transition-opacity group w-full ${state.enabled ? 'flex items-center gap-2.5 text-left' : 'flex flex-col items-center justify-center gap-1.5 min-h-[56px] hover:opacity-80'}`}
+                              className="transition-opacity group w-full min-h-11 flex items-center gap-2 text-left hover:opacity-80"
                             >
-                              <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 ${cfg.iconBg}`}>
-                                {state.enabled ? <Check size={20} /> : <Icon size={20} />}
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${cfg.iconBg}`}>
+                                {state.enabled ? <Check size={17} /> : <Icon size={17} />}
                               </div>
-                              <span className={`font-bold text-sm leading-tight ${state.enabled ? '' : 'text-center'} ${cfg.label}`}>{method}</span>
+                              <span className={`font-semibold text-[13px] leading-tight ${cfg.label}`}>{method}</span>
                             </button>
 
                             {state.enabled && (
@@ -1607,8 +1607,8 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
 
                 </div>
 
-                <div className="shrink-0 flex flex-col gap-2 pt-2">
-                  <div className="flex items-center bg-white/60 border border-[#141414]/10 rounded-xl px-3 py-2">
+                <div className="shrink-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 pt-3">
+                  <div className="flex flex-1 min-w-0 min-h-11 items-center bg-white/80 border border-[#141414]/10 rounded-xl px-3 py-2">
                     <span className="text-[9px] uppercase font-bold opacity-40 mr-2 whitespace-nowrap">Pagador</span>
                     <input
                       type="text"
@@ -1617,7 +1617,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       onFocus={() => setIsInputFocused(true)}
                       onBlur={() => setIsInputFocused(false)}
                       placeholder="Nome (opcional)"
-                      className="flex-1 bg-transparent text-xs font-medium focus:outline-none placeholder:opacity-30"
+                      className="flex-1 min-w-0 bg-transparent text-xs font-medium focus:outline-none placeholder:opacity-30"
                     />
                   </div>
 
@@ -1626,7 +1626,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.9 }}
-                      className="p-3 bg-red-100 text-red-700 rounded-xl text-xs font-bold text-center border border-red-200"
+                      className="w-full order-last p-3 bg-red-100 text-red-700 rounded-xl text-xs font-bold text-center border border-red-200"
                     >
                       {errorMessage}
                     </motion.div>
@@ -1642,9 +1642,9 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                       void handleFinishPayment().catch(error => setErrorMessage(error?.message || 'Pagamento não confirmado. Confira o pedido antes de tentar novamente.'));
                     }}
                     disabled={isSubmitting || pixStep === 'loading' || pixStep === 'waiting'}
-                    className="w-full bg-[#141414] text-[#E4E3E0] py-3.5 rounded-2xl font-bold text-lg shadow-xl active:scale-95 transition-all flex items-center justify-center space-x-2 disabled:opacity-40 disabled:cursor-wait"
+                    className="w-full sm:w-auto sm:max-w-full min-h-11 bg-[#141414] text-[#E4E3E0] px-4 py-2.5 rounded-xl font-semibold text-sm shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-wait"
                   >
-                    {stonePaymentSettled ? <ArrowLeft size={20} /> : <Check size={20} />}
+                    {stonePaymentSettled ? <ArrowLeft size={16} className="shrink-0" /> : <Check size={16} className="shrink-0" />}
                     <span>{isSubmitting ? 'Enviando...' : stonePaymentSettled ? 'Voltar para seleção de itens e convidados' : 'Finalizar Pagamento'}</span>
                   </button>
                 </div>
