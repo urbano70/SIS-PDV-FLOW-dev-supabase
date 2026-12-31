@@ -242,14 +242,12 @@ const stonePaymentIdentities = (
 };
 
 const stonePaymentMode = (payment: Record<string, any>): 'credit' | 'debit' | 'pix' | 'unknown' => {
-  const paymentMethod = normalizeKey(cleanText(payment.paymentMethod) || '');
-  if (['creditcard', 'credit', 'credito', 'cardcredit', 'cartaocredito'].includes(paymentMethod)) return 'credit';
-  if (['debitcard', 'debit', 'debito', 'carddebit', 'cartaodebito'].includes(paymentMethod)) return 'debit';
-  if (['pix', 'instantpayment', 'instant'].includes(paymentMethod)) return 'pix';
-  const method = normalizeKey(cleanText(payment.method) || '');
-  if (method === 'credito' || method === 'credit') return 'credit';
-  if (method === 'debito' || method === 'debit') return 'debit';
-  if (method === 'pix') return 'pix';
+  for (const candidate of [payment.paymentMethod, payment.method]) {
+    const method = normalizeKey(cleanText(candidate) || '');
+    if (['creditcard', 'credit', 'credito', 'cardcredit', 'cartaocredito'].includes(method)) return 'credit';
+    if (['debitcard', 'debit', 'debito', 'carddebit', 'cartaodebito'].includes(method)) return 'debit';
+    if (['pix', 'instantpayment', 'instant'].includes(method)) return 'pix';
+  }
   return 'unknown';
 };
 
@@ -454,6 +452,19 @@ export function summarizeCashRegisterOrders(
     : finishedOrders;
   const payments = selectedOrders.flatMap(getCashReportPayments)
     .filter(payment => !filterByRegister || String(payment.cashRegister ?? '') === registerName);
+  // Meios de pagamento e detalhamento Stone usam os mesmos recebimentos.
+  // Nunca adicionar os agregados stone*Totals aos métodos já contabilizados.
+  const seenStoneOperations = new Set<string>();
+  const acceptedPayments = payments.filter(payment => {
+    const provider = stoneProvider(payment.provider);
+    if (!provider) return true;
+    const amount = asFiniteNumber(payment.amount);
+    if (stonePaymentIsIgnored(payment) || amount === null || toCents(amount) <= 0) return false;
+    const identities = stonePaymentIdentities(payment, provider);
+    const duplicate = identities.some(identity => seenStoneOperations.has(identity));
+    identities.forEach(identity => seenStoneOperations.add(identity));
+    return !duplicate;
+  });
   const methodTotals: Record<string, number> = {};
   const enteredTotals: Record<string, number> = {};
   const cardTotals: Record<string, number> = {};
@@ -464,42 +475,38 @@ export function summarizeCashRegisterOrders(
   const stoneDebitLabels: Record<string, string> = Object.create(null);
   let stonePixCents = 0;
   let stoneUnknownCents = 0;
-  const seenStoneOperations = new Set<string>();
   let totalCash = 0;
-  for (const payment of payments) {
-    const method = cleanText(payment.method) || 'Outros';
-    const amount = asFiniteNumber(payment.amount) ?? 0;
+  for (const payment of acceptedPayments) {
+    const provider = stoneProvider(payment.provider);
+    const mode = provider ? stonePaymentMode(payment) : 'unknown';
+    const method = mode === 'credit' ? 'Crédito'
+      : mode === 'debit' ? 'Débito'
+        : mode === 'pix' ? 'PIX'
+          : cleanText(payment.method) || (provider ? 'Stone' : 'Outros');
+    const amount = provider
+      ? fromCents(toCents(asFiniteNumber(payment.amount) ?? 0))
+      : asFiniteNumber(payment.amount) ?? 0;
     methodTotals[method] = (methodTotals[method] || 0) + amount;
     if (isCashPayment(method)) totalCash += amount;
     if (isCardPayment(method)) {
-      const brand = cleanText(payment.cardBrand ?? payment.brand ?? payment.bandeira);
+      const brand = cleanText(payment.cardBrand ?? payment.brand ?? payment.bandeira ?? asRecord(payment.stone).brand);
       if (brand) cardTotals[brand] = (cardTotals[brand] || 0) + amount;
       else cardUnknownTotal += amount;
     }
     const entered = optionalAmount(payment.enteredAmount, payment.digitado, payment.countedAmount);
     if (entered !== null) enteredTotals[method] = (enteredTotals[method] || 0) + entered;
 
-    const provider = stoneProvider(payment.provider);
-    const stoneAmount = asFiniteNumber(payment.amount);
-    if (provider && !stonePaymentIsIgnored(payment) && stoneAmount !== null && stoneAmount > 0) {
-      const stoneCents = toCents(stoneAmount);
-      if (stoneCents > 0) {
-        const identities = stonePaymentIdentities(payment, provider);
-        const duplicate = identities.some(identity => seenStoneOperations.has(identity));
-        if (!duplicate) {
-          identities.forEach(identity => seenStoneOperations.add(identity));
-          const mode = stonePaymentMode(payment);
-          const stone = asRecord(payment.stone);
-          if (mode === 'credit') {
-            addStoneBrandCents(stoneCreditCents, stoneCreditLabels, provider === 'STONE_POS_APP' ? stone.brand : payment.brand, stoneCents);
-          } else if (mode === 'debit') {
-            addStoneBrandCents(stoneDebitCents, stoneDebitLabels, provider === 'STONE_POS_APP' ? stone.brand : payment.brand, stoneCents);
-          } else if (mode === 'pix') {
-            stonePixCents += stoneCents;
-          } else {
-            stoneUnknownCents += stoneCents;
-          }
-        }
+    if (provider) {
+      const stoneCents = toCents(amount);
+      const stone = asRecord(payment.stone);
+      if (mode === 'credit') {
+        addStoneBrandCents(stoneCreditCents, stoneCreditLabels, provider === 'STONE_POS_APP' ? stone.brand : payment.brand, stoneCents);
+      } else if (mode === 'debit') {
+        addStoneBrandCents(stoneDebitCents, stoneDebitLabels, provider === 'STONE_POS_APP' ? stone.brand : payment.brand, stoneCents);
+      } else if (mode === 'pix') {
+        stonePixCents += stoneCents;
+      } else {
+        stoneUnknownCents += stoneCents;
       }
     }
   }
@@ -539,7 +546,7 @@ export function summarizeCashRegisterOrders(
     totalDiscount += Math.max(0, orderGross - orderNet) + discountValue;
     totalNet += Math.max(0, orderNet - discountValue);
   }
-  const totalPaid = payments.reduce((sum, payment) => sum + (asFiniteNumber(payment.amount) ?? 0), 0);
+  const totalPaid = Object.values(methodTotals).reduce((sum, amount) => sum + amount, 0);
   return {
     methodTotals,
     enteredTotals,
