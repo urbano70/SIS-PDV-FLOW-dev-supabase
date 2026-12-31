@@ -177,3 +177,10 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] 7 cenários do modal, 7 estados Stone, confirmação integral/parcial e 21 capturas/medições locais aprovados. Regressões de visibilidade, convidados, Stone UI e comandos aprovadas; revisão focal sem achados materiais.
 - [x] Build aprovado; baseline TypeScript52/atual52, zero novos, saída2 legado. PRD PAY-01/02 e mapa atualizados; sem migração ou operação real. Dados preservados, reset desabilitado e e-mail adiado.
 - [ ] Confirmar publicação automática e visual na sessão real após PR/merge; não acionar ou monitorar Easypanel manualmente.
+
+## Stone/Dinheiro em colunas — 30/12/2026
+
+- [x] **Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, alinhados pelo topo na mesma linha a partir de640px. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
+- [x] Validação: 7 cenários do modal, 7 estados Stone e 28 capturas/medições em1366/640/390/320px aprovados; geometria confirma as colunas e o alinhamento vertical, sem overflow. Visibilidade24, convidados18/14/6, Stone UI e comandos aprovados. Revisão focal sem achados materiais; build aprovado; TypeScript52/52, zero novos, saída2 legado. A limpeza temporária do capturador retornou ENOTEMPTY após todas as capturas; registros salvos foram conferidos independentemente. Não houve falha de layout.
+- [x] PRD PAY-01/02/09 e mapa atualizados. Sem migração, banco, operação financeira, nota ou hardware real. Dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas, sem ação no Easypanel.
+- [ ] Conferir publicação automática e visual na sessão real.

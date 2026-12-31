@@ -80,6 +80,8 @@ for (const [name, mode, states, stoneStates] of cases) {
   assert.ok(cashCard, 'cartão Dinheiro presente');
   if (mode === 'cash_stone') {
     assert.ok(html.includes('justify-items-start'), 'Dinheiro não estica na grade restrita');
+    assert.ok(html.includes('sm:grid-cols-[minmax(0,1fr)_10rem]'), 'Stone à esquerda e Dinheiro à direita em telas com espaço');
+    assert.ok(html.includes('data-payment-provider="stone"'), 'painel Stone inteiro preservado');
     assert.ok(cashCard.includes(states.payments?.Dinheiro.enabled ? 'w-full max-w-64 p-2' : 'w-fit p-0'));
     assert.ok(!html.includes('Finalizar Pagamento'), 'sem botão redundante no modo Dinheiro/Stone');
     assert.equal(html.includes('Confirmar valor ajustado'), name === 'dinheiro-ajustado');
@@ -93,7 +95,7 @@ for (const [name, mode, states, stoneStates] of cases) {
       const box = el => { const r=el.getBoundingClientRect(); return { x:r.x,y:r.y,width:r.width,height:r.height }; };
       const buttons=[...document.querySelectorAll('button')].filter(el=>el.getClientRects().length).map(el=>({label:el.textContent.trim()||el.getAttribute('aria-label'),...box(el)}));
       const overflow=[...document.querySelectorAll('section,button,input,select')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&(r.left< -1||r.right>innerWidth+1);}).map(el=>el.textContent.trim().slice(0,60));
-      document.body.setAttribute('data-layout-metrics',JSON.stringify({width:innerWidth,height:innerHeight,modal:box(document.querySelector('[class*="md:max-w-2xl"]')),cashCard:box(document.querySelector('[data-payment-method="Dinheiro"]')),buttons,overflow}));
+      document.body.setAttribute('data-layout-metrics',JSON.stringify({width:innerWidth,height:innerHeight,modal:box(document.querySelector('[class*="md:max-w-2xl"]')),cashCard:box(document.querySelector('[data-payment-method="Dinheiro"]')),stonePanel:box(document.querySelector('[aria-label="Pagamento Stone"]')),buttons,overflow}));
     },100); });
     </script></body></html>\n`);
   }
