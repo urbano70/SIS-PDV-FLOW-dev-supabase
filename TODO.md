@@ -184,3 +184,10 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] Validação: 7 cenários do modal, 7 estados Stone e 28 capturas/medições em1366/640/390/320px aprovados; geometria confirma as colunas e o alinhamento vertical, sem overflow. Visibilidade24, convidados18/14/6, Stone UI e comandos aprovados. Revisão focal sem achados materiais; build aprovado; TypeScript52/52, zero novos, saída2 legado. A limpeza temporária do capturador retornou ENOTEMPTY após todas as capturas; registros salvos foram conferidos independentemente. Não houve falha de layout.
 - [x] PRD PAY-01/02/09 e mapa atualizados. Sem migração, banco, operação financeira, nota ou hardware real. Dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas, sem ação no Easypanel.
 - [ ] Conferir publicação automática e visual na sessão real.
+
+## Dinheiro centralizado na área direita — 30/12/2026
+
+- [x] **Dinheiro centralizado (30/12/2026).** No modo Dinheiro/Stone, o cartão Dinheiro fica centralizado horizontal e verticalmente na área direita; painel Stone permanece à esquerda. Mantidos tamanho compacto, valor/troco, adaptação mobile e modos completo/Stone desligada. Alteração de uma linha de classes, sem modificar eventos, valores, confirmações ou dados.
+- [x] 7 cenários do modal e 7 estados Stone; 28 capturas/medições em1366/640/390/320px confirmam centralização, proporções e ausência de overflow. Visibilidade24 e confirmação Dinheiro integral/parcial aprovadas; build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
+- [x] PRD e mapa atualizados. Sem migração, banco ou operação financeira real; dados preservados, reset desabilitado e e-mail fiscal adiado. Publicação automática e sessão real não confirmadas; sem intervenção no Easypanel.
+- [ ] Conferir publicação automática e visual na sessão real após PR/merge.

@@ -3249,7 +3249,7 @@ Foram localizados somente os testes unitários/funcionais estáticos específico
 
 **Dinheiro compacto e rodapé contextual (revisão de 30/12/2026).** Em `cash_stone`, o cartão Dinheiro inativo usa largura do conteúdo, sem padding externo duplicado, alvo de toque de 44px e ícone de 28px; selecionado, limita-se a 256px para valor/troco. A grade não estica o cartão. O botão Finalizar Pagamento não aparece nesse modo: Confirmar no submodal Dinheiro já abre a confirmação final existente e Stone permanece confirmada pela integração. Preservar o retorno para itens/convidados após liquidação Stone. Quando o valor de Dinheiro é editado e deixa diferença no saldo, exibir Confirmar valor ajustado usando o handler existente, sem perder pagamento parcial. No modo `all`/ausente, manter Finalizar para modalidades manuais. Nenhum handler financeiro, valor, requestId, callback, disabled ou contrato de servidor foi alterado.
 
-**Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, alinhados pelo topo na mesma linha a partir de640px. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
+**Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, na mesma linha a partir de640px, com Dinheiro centralizado horizontal e verticalmente na área direita. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
 
 **Entrada e fluxo de formas**
 
@@ -5305,3 +5305,13 @@ Referência: `fix/payment-stone-cash-columns-20261230`, base `7f0c42d` (PR #744)
 Validação: 7 cenários do modal, 7 estados Stone e 28 capturas/medições em1366/640/390/320px aprovados; geometria confirma as colunas e o alinhamento vertical, sem overflow. Visibilidade24, convidados18/14/6, Stone UI e comandos aprovados. Revisão focal sem achados materiais; build aprovado; TypeScript52/52, zero novos, saída2 legado. A limpeza temporária do capturador retornou ENOTEMPTY após todas as capturas; registros salvos foram conferidos independentemente. Não houve falha de layout.
 
 Sem migração, banco, operação financeira, nota ou hardware real. Dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas, sem ação no Easypanel.
+
+## Revisão 30/12/2026 — PAY-01/PAY-02: centralizar Dinheiro
+
+Referência: `fix/payment-cash-centered-20261230`, base `55ab4f2` (PR #745).
+
+**Dinheiro centralizado (30/12/2026).** No modo Dinheiro/Stone, o cartão Dinheiro fica centralizado horizontal e verticalmente na área direita; painel Stone permanece à esquerda. Mantidos tamanho compacto, valor/troco, adaptação mobile e modos completo/Stone desligada. Alteração de uma linha de classes, sem modificar eventos, valores, confirmações ou dados.
+
+7 cenários do modal e 7 estados Stone; 28 capturas/medições em1366/640/390/320px confirmam centralização, proporções e ausência de overflow. Visibilidade24 e confirmação Dinheiro integral/parcial aprovadas; build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
+
+Sem migração, banco ou operação financeira real; dados preservados, reset desabilitado e e-mail fiscal adiado. Publicação automática e sessão real não confirmadas; sem intervenção no Easypanel.
