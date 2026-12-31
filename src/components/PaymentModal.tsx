@@ -1357,12 +1357,12 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-[#141414]/10 p-3 flex flex-col shadow-sm">
-                  <div className="pb-2 border-b border-[#141414]/5 shrink-0">
+                <div className={`bg-white rounded-2xl border border-[#141414]/10 p-3 shadow-sm ${!showPaymentMethods && stoneConnectEnabled ? 'grid grid-cols-1 gap-x-3 sm:grid-cols-[minmax(0,1fr)_10rem]' : 'flex flex-col'}`}>
+                  <div className="col-span-full pb-2 border-b border-[#141414]/5 shrink-0">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#141414]/60">Formas de Pagamento</span>
                   </div>
 
-                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 justify-items-start'}`}>
+                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 justify-items-start'} ${!showPaymentMethods && stoneConnectEnabled ? 'order-2 min-w-0 self-start sm:col-start-2 sm:row-start-2' : ''}`}>
                     {PAYMENT_METHODS.map((method, methodIdx) => {
                       const Icon = method === 'Crédito' || method === 'Débito' ? CreditCard : method === 'PIX' ? QrCode : Banknote;
                       const state = payments[method];
@@ -1578,6 +1578,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                   )}
 
                   {stoneConnectEnabled && step === 'methods' && (
+                    <div data-payment-provider="stone" className={!showPaymentMethods ? 'order-1 min-w-0 pt-2.5 sm:col-start-1 sm:row-start-2 [&>section]:mt-0' : 'min-w-0'}>
                     <StonePaymentPanel
                       isOpen={isOpen && step === 'methods'}
                       orderId={order.id}
@@ -1604,6 +1605,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         }
                       }}
                     />
+                    </div>
                   )}
                 </div>
 

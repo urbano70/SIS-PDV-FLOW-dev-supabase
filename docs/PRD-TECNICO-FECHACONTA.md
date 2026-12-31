@@ -3249,6 +3249,8 @@ Foram localizados somente os testes unitários/funcionais estáticos específico
 
 **Dinheiro compacto e rodapé contextual (revisão de 30/12/2026).** Em `cash_stone`, o cartão Dinheiro inativo usa largura do conteúdo, sem padding externo duplicado, alvo de toque de 44px e ícone de 28px; selecionado, limita-se a 256px para valor/troco. A grade não estica o cartão. O botão Finalizar Pagamento não aparece nesse modo: Confirmar no submodal Dinheiro já abre a confirmação final existente e Stone permanece confirmada pela integração. Preservar o retorno para itens/convidados após liquidação Stone. Quando o valor de Dinheiro é editado e deixa diferença no saldo, exibir Confirmar valor ajustado usando o handler existente, sem perder pagamento parcial. No modo `all`/ausente, manter Finalizar para modalidades manuais. Nenhum handler financeiro, valor, requestId, callback, disabled ou contrato de servidor foi alterado.
 
+**Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, alinhados pelo topo na mesma linha a partir de640px. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
+
 **Entrada e fluxo de formas**
 
 - A tela de métodos oferece `Crédito`, `Débito`, `PIX` e `Dinheiro` (`[src/components/PaymentModal.tsx:L624-L624]`, `[src/components/PaymentModal.tsx:L1264-L1345]`). InfiniteTap é bloco separado, não uma entrada em `payments`.
@@ -5293,3 +5295,13 @@ Nenhuma — a detecção de subdomínio só ocorre quando `hostname.endsWith('.f
 **Evidências:** teste real de layout com 7 cenários do modal e 7 estados Stone; confirmação Dinheiro integral/parcial e confirmação final preservadas. 21 capturas e medições locais em1366/390/320px aprovadas: cartão Dinheiro inativo de aproximadamente117×46px, selecionado até256px, sem overflow horizontal. Modo restrito não contém Finalizar Pagamento; modalidades manuais, valor ajustado e retorno aos convidados continuam acessíveis. Visibilidade24, convidados18/14/6, Stone UI e cliente de comandos aprovados. Revisão focal independente sem achados materiais. Build aprovado; TypeScript baseline fresca52/atual52, zero novos, saída2 legado (lint não limpo).
 
 **Preservação e limites:** nenhuma migração, acesso/escrita em banco real, cobrança/estorno/nota, hardware ou ação no Easypanel. Dados preservados; reset de deploy desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas.
+
+## Revisão 30/12/2026 — PAY-01/PAY-02/PAY-09: colunas Stone e Dinheiro
+
+Referência: `fix/payment-stone-cash-columns-20261230`, base `7f0c42d` (PR #744).
+
+**Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, alinhados pelo topo na mesma linha a partir de640px. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
+
+Validação: 7 cenários do modal, 7 estados Stone e 28 capturas/medições em1366/640/390/320px aprovados; geometria confirma as colunas e o alinhamento vertical, sem overflow. Visibilidade24, convidados18/14/6, Stone UI e comandos aprovados. Revisão focal sem achados materiais; build aprovado; TypeScript52/52, zero novos, saída2 legado. A limpeza temporária do capturador retornou ENOTEMPTY após todas as capturas; registros salvos foram conferidos independentemente. Não houve falha de layout.
+
+Sem migração, banco, operação financeira, nota ou hardware real. Dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas, sem ação no Easypanel.
