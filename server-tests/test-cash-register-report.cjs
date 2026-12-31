@@ -41,7 +41,8 @@ assert(document.text.includes('MEIOS DE PAGAMENTO'));
 assert(document.text.includes('Computado') && document.text.includes('Digitado') && document.text.includes('Diferença'));
 assert(document.text.includes('VENDAS') && document.text.includes('CLASSES') && document.text.includes('VALES'));
 assert(document.text.includes('Abertura') && document.text.includes('Suprimento') && document.text.includes('Sangria'));
-assert(document.text.includes('Visa'));
+assert(document.text.includes('STONE'));
+assert(!document.text.includes('Visa'), 'cartão manual não é atribuído à Stone');
 assert(document.text.includes('Pizza Grande com nome muito'));
 assert(document.text.includes('longo para quebrar na largura'));
 assert(document.lines.every(line => line.text.length <= 48), 'nenhuma linha física excede a largura de 80 mm');
@@ -65,7 +66,7 @@ const unavailable = buildCashRegisterReportDocument({
   reportData: { totalPaid: 12 },
 }, '80mm');
 assert(unavailable.text.includes('N/D — não coletado'));
-assert(unavailable.text.includes('N/D — bandeiras não coletadas'));
+assert(unavailable.text.includes('N/D — detalhamento Stone não coletado'));
 assert(unavailable.text.includes('N/D — vales não coletados'));
 assert(unavailable.text.includes('N/D — movimentações não coletadas'));
 assert(!unavailable.text.includes('TOTAL VALES:                         R$ 0,00'), 'não inventa vale zero quando o campo não foi coletado');
