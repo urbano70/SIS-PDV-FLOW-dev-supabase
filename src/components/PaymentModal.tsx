@@ -1362,7 +1362,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#141414]/60">Formas de Pagamento</span>
                   </div>
 
-                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 justify-items-start'} ${!showPaymentMethods && stoneConnectEnabled ? 'order-2 min-w-0 self-start sm:col-start-2 sm:row-start-2' : ''}`}>
+                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : stoneConnectEnabled ? 'grid-cols-1 justify-items-center' : 'grid-cols-1 justify-items-start'} ${!showPaymentMethods && stoneConnectEnabled ? 'order-2 min-w-0 self-stretch content-center sm:col-start-2 sm:row-start-2' : ''}`}>
                     {PAYMENT_METHODS.map((method, methodIdx) => {
                       const Icon = method === 'Crédito' || method === 'Débito' ? CreditCard : method === 'PIX' ? QrCode : Banknote;
                       const state = payments[method];
