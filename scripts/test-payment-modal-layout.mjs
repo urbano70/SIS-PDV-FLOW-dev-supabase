@@ -56,6 +56,7 @@ const cases = [
   ['restrito', 'cash_stone', {}, {}],
   ['todas', 'all', {}, {}],
   ['dinheiro-selecionado', 'cash_stone', { payments: cashPayments }, {}],
+  ['dinheiro-ajustado', 'cash_stone', { payments: { ...cashPayments, Dinheiro: { ...cashPayments.Dinheiro, amount: 5 } } }, {}],
   ['parcial', 'cash_stone', { isSplitPayment: true, splitAmount: 5 }, {}],
   ['erro', 'cash_stone', { errorMessage: 'Não foi possível confirmar. Confira o pagamento antes de tentar novamente.' }, { request: { ...request, state: 'UNKNOWN' } }],
   ['convidados', 'cash_stone', { stonePaymentSettled: true }, {}],
@@ -75,15 +76,43 @@ for (const [name, mode, states, stoneStates] of cases) {
   assert.ok(html.includes('min-h-11'));
   assert.ok(!html.includes('py-3.5 rounded-2xl font-bold text-lg'));
   assert.ok(html.includes('aria-label="Fechar pagamento"'));
+  const cashCard = html.match(/<div[^>]*data-payment-method="Dinheiro"[^>]*>/)?.[0];
+  assert.ok(cashCard, 'cartão Dinheiro presente');
+  if (mode === 'cash_stone') {
+    assert.ok(html.includes('justify-items-start'), 'Dinheiro não estica na grade restrita');
+    assert.ok(cashCard.includes(states.payments?.Dinheiro.enabled ? 'w-full max-w-64 p-2' : 'w-fit p-0'));
+    assert.ok(!html.includes('Finalizar Pagamento'), 'sem botão redundante no modo Dinheiro/Stone');
+    assert.equal(html.includes('Confirmar valor ajustado'), name === 'dinheiro-ajustado');
+    assert.equal(html.includes('Voltar para seleção de itens e convidados'), name === 'convidados');
+  } else {
+    assert.ok(html.includes('Finalizar Pagamento'), 'formas manuais mantêm ação necessária');
+  }
   if (outputDir) {
     fs.writeFileSync(path.join(outputDir, `${name}.html`), `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prévia local · Pagamento</title><style>${css}</style></head><body>${html}<script>
     window.addEventListener('load', () => { setTimeout(() => {
       const box = el => { const r=el.getBoundingClientRect(); return { x:r.x,y:r.y,width:r.width,height:r.height }; };
       const buttons=[...document.querySelectorAll('button')].filter(el=>el.getClientRects().length).map(el=>({label:el.textContent.trim()||el.getAttribute('aria-label'),...box(el)}));
       const overflow=[...document.querySelectorAll('section,button,input,select')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&(r.left< -1||r.right>innerWidth+1);}).map(el=>el.textContent.trim().slice(0,60));
-      document.body.setAttribute('data-layout-metrics',JSON.stringify({width:innerWidth,height:innerHeight,modal:box(document.querySelector('[class*="md:max-w-2xl"]')),buttons,overflow}));
+      document.body.setAttribute('data-layout-metrics',JSON.stringify({width:innerWidth,height:innerHeight,modal:box(document.querySelector('[class*="md:max-w-2xl"]')),cashCard:box(document.querySelector('[data-payment-method="Dinheiro"]')),buttons,overflow}));
     },100); });
     </script></body></html>\n`);
   }
 }
-console.log('OK: layout de 6 cenários do modal e 7 estados Stone; JSX/callbacks reais, sem requisições externas.');
+const confirmation = renderModal('cash_stone', true, false, false, { icons, states: { payments: cashPayments, isConfirming: true } });
+assert.ok(confirmation.includes('Deseja concluir o pagamento desta comanda?'));
+assert.ok(confirmation.includes('>Sim</button>'));
+assert.ok(!confirmation.includes('Finalizar Pagamento'));
+const modal = ast('src/components/PaymentModal.tsx');
+const cashConfirm = find(modal, n => ts.isVariableDeclaration(n) && n.name.getText(modal) === 'handleCashConfirm')[0].initializer.getText(modal);
+for (const amountDue of [5, 15]) {
+  let payments = cashPayments; let open = true; let confirming = false;
+  const code = esbuild.transformSync(`const run = ${cashConfirm};`, { loader: 'tsx', target: 'es2022' }).code;
+  vm.runInNewContext(`${code}\nrun()`, { cashAmountDue: amountDue, cashReceivedNum: 20, finalSelectedTotal: amountDue,
+    setPayments: fn => { payments = fn(payments); }, setIsCashModalOpen: value => { open = value; },
+    setIsConfirming: value => { confirming = value; }, setTimeout: fn => fn(),
+    submitPayment: () => assert.fail('apenas abrir confirmação, sem registrar pagamento antecipado'),
+  });
+  assert.equal(open, false); assert.equal(confirming, true);
+  assert.equal(payments.Dinheiro.amount, amountDue); assert.equal(payments.Dinheiro.received, 20);
+}
+console.log('OK: layout de 7 cenários do modal e 7 estados Stone; confirmação Dinheiro integral/parcial e ação manual preservadas, sem requisições externas.');
