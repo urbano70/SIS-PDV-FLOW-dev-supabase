@@ -1362,7 +1362,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#141414]/60">Formas de Pagamento</span>
                   </div>
 
-                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1'}`}>
+                  <div className={`pt-2.5 grid gap-2 ${showPaymentMethods ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-1 justify-items-start'}`}>
                     {PAYMENT_METHODS.map((method, methodIdx) => {
                       const Icon = method === 'Crédito' || method === 'Débito' ? CreditCard : method === 'PIX' ? QrCode : Banknote;
                       const state = payments[method];
@@ -1378,15 +1378,17 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                         <div
                           key={method}
                           ref={method === 'Dinheiro' ? dinheiroCardRef : undefined}
-                          className={`p-2 rounded-xl border transition-all select-none flex flex-col min-w-0 ${cfg.border} ${cfg.bg} ${!state.enabled ? cfg.hover + ' cursor-pointer' : 'shadow-sm'} ${isKbdActive ? 'ring-2 ring-offset-1 ring-[#141414]/25' : ''}`}
+                          data-payment-method={method}
+                          className={`${showPaymentMethods ? 'p-2' : state.enabled ? 'w-full max-w-64 p-2' : 'w-fit p-0'} rounded-xl border transition-all select-none flex flex-col min-w-0 ${cfg.border} ${cfg.bg} ${!state.enabled ? cfg.hover + ' cursor-pointer' : 'shadow-sm'} ${isKbdActive ? 'ring-2 ring-offset-1 ring-[#141414]/25' : ''}`}
                         >
                           <div className="flex flex-col h-full space-y-2">
                             <button
                               type="button"
                               onClick={() => handlePaymentToggle(method)}
-                              className="transition-opacity group w-full min-h-11 flex items-center gap-2 text-left hover:opacity-80"
+                              aria-pressed={state.enabled}
+                              className={`transition-opacity group w-full min-h-11 flex items-center gap-2 text-left hover:opacity-80 ${!showPaymentMethods && !state.enabled ? 'px-3' : ''}`}
                             >
-                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${cfg.iconBg}`}>
+                              <div className={`${showPaymentMethods ? 'w-8 h-8' : 'w-7 h-7'} rounded-lg flex items-center justify-center transition-colors shrink-0 ${cfg.iconBg}`}>
                                 {state.enabled ? <Check size={17} /> : <Icon size={17} />}
                               </div>
                               <span className={`font-semibold text-[13px] leading-tight ${cfg.label}`}>{method}</span>
@@ -1632,6 +1634,7 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     </motion.div>
                   )}
 
+                  {(showPaymentMethods || stonePaymentSettled || (payments['Dinheiro'].enabled && Math.abs(remaining) > 0.01)) && (
                   <button
                     ref={finalizarBtnRef}
                     onClick={() => {
@@ -1645,8 +1648,9 @@ export default function PaymentModal({ isOpen, onClose, order, onPaymentComplete
                     className="w-full sm:w-auto sm:max-w-full min-h-11 bg-[#141414] text-[#E4E3E0] px-4 py-2.5 rounded-xl font-semibold text-sm shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-wait"
                   >
                     {stonePaymentSettled ? <ArrowLeft size={16} className="shrink-0" /> : <Check size={16} className="shrink-0" />}
-                    <span>{isSubmitting ? 'Enviando...' : stonePaymentSettled ? 'Voltar para seleção de itens e convidados' : 'Finalizar Pagamento'}</span>
+                    <span>{isSubmitting ? 'Enviando...' : stonePaymentSettled ? 'Voltar para seleção de itens e convidados' : showPaymentMethods ? 'Finalizar Pagamento' : 'Confirmar valor ajustado'}</span>
                   </button>
+                  )}
                 </div>
               </div>
             )}

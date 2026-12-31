@@ -169,3 +169,11 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] Regressões de visibilidade24, convidados, Stone UI, comandos e fiscal79+24 aprovadas; build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. PRD PAY-01/02/09 e mapa atualizados.
 - [x] Sem banco real, cobrança/estorno/nota ou hardware real; dados preservados, reset de deploy desabilitado e e-mail fiscal adiado. Resultado do PR/merge registrado na entrega final.
 - [ ] Conferir publicação automática e a tela na sessão real; não acionar nem monitorar Easypanel manualmente.
+
+## Revisão de Dinheiro e Finalizar — 30/12/2026
+
+- [x] Dinheiro no modo restrito com largura do conteúdo (~117×46px inativo), sem faixa esticada; selecionado com limite256px e valor/troco legíveis. Alvo de toque44px preservado.
+- [x] Retirar Finalizar redundante de Dinheiro/Stone; preservar confirmação final de Dinheiro, ações manuais do modo completo, Confirmar valor ajustado quando necessário e retorno aos convidados após Stone.
+- [x] 7 cenários do modal, 7 estados Stone, confirmação integral/parcial e 21 capturas/medições locais aprovados. Regressões de visibilidade, convidados, Stone UI e comandos aprovadas; revisão focal sem achados materiais.
+- [x] Build aprovado; baseline TypeScript52/atual52, zero novos, saída2 legado. PRD PAY-01/02 e mapa atualizados; sem migração ou operação real. Dados preservados, reset desabilitado e e-mail adiado.
+- [ ] Confirmar publicação automática e visual na sessão real após PR/merge; não acionar ou monitorar Easypanel manualmente.
