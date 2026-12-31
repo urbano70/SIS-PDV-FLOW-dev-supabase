@@ -1019,6 +1019,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Testes/aceitação.** Datas inclusive/exclusive, timezone, turno atravessando meia-noite, pagamento parcial/múltiplo, cancelado/finalizado, item removido, mesa/comanda, popup bloqueado e snapshot de caixa ausente. Testes existentes não foram executados.
 
+**Atualização 30/12/2026 — seção STONE.** O fechamento local e a reimpressão histórica delegam ao mesmo helper `cashRegisterReport.ts`; a seção CARTÕES foi substituída por STONE, com crédito e débito por bandeira e PIX separado. O histórico consome o snapshot salvo: sem identificação Stone disponível, apresenta N/D, sem atribuir cartões manuais à adquirente. O resumo visual do cartão histórico e os demais relatórios não mudam. Contrato e testes focais em FIN-03/PRINT-10.
+
 <a id="ficha-dash-08"></a>
 
 #### DASH-08 — Configurações de salão, comandas, caixa e taxa de serviço
@@ -2556,6 +2558,8 @@ Executar em Windows como processo de background, descobrir impressoras locais/re
 - Relatório é snapshot; reimprimir histórico não recalcula pedidos. Alterar o modelo afeta caixa/financeiro e a interface do recibo.
 - A consulta é admin e filtra `tenant_id`; preserva isolamento. A geração local usa o estado de pedidos recebido do mesmo tenant.
 
+**Atualização 30/12/2026 — STONE (substitui o bloco CARTÕES).** Crédito e débito são agrupados separadamente por bandeira; PIX tem linha própria. O builder compartilhado mantém texto, popup HTML e ESC/POS 80/50 mm equivalentes. `TOTAL STONE BRUTO` soma recebimentos confirmados identificados como `STONE_CONNECT` ou `STONE_POS_APP`; não é liquidação bancária nem valor descontado de taxas/estornos. A observação impressa explicita que estornos não são deduzidos. Campos legados de cartões permanecem internos, sem atribuição presumida à Stone. As regras completas e os novos campos estão em FIN-03.
+
 **Testes**
 
 - `server-tests/test-cash-register-report.cjs` cobre resumo, pagamentos, descontos, conciliação por classe, quebra de linha, ESC/POS, HTML e disponibilidade “N/D”; carrega fixture local por caminho (`[server-tests/test-cash-register-report.cjs:L8-L74]`).
@@ -2866,7 +2870,12 @@ O Dashboard monta `reportData` a partir de `orders`, `shiftStartedAt`, nome ativ
 * Consolida `methodTotals`, `enteredTotals`, `cardTotals`, `totalCash`, produtos, classes/categorias, bruto, descontos, líquido, total pago e quantidade de pedidos [src/lib/cashRegisterReport.ts:L358-L431].
 * Métodos são agrupados por chave normalizada: dinheiro, cartão, cheque, fiado, PIX, bônus, cashback, iFood e devolução [src/lib/cashRegisterReport.ts:L146-L170].
 * Campos ausentes são representados como `N/D`, com disponibilidade separada para pagamentos, produtos, categorias, cartões, vales e movimentações [src/lib/cashRegisterReport.ts:L467-L545].
-* O documento contém meios de pagamento, movimentações, vendas, cartões, classes, vales e usuário [src/lib/cashRegisterReport.ts:L547-L627].
+* O documento contém meios de pagamento, movimentações, vendas, STONE, classes, vales e usuário (`buildCashReportLines`); o bloco CARTÕES anterior não é mais renderizado.
+* Detalhamento Stone: `stoneCreditTotals`, `stoneDebitTotals`, `stonePixTotal`, `stoneUnknownTotal` e `stoneInventoryComplete` são gravados no `report_data` JSON existente, sem migração. O modelo usa `stoneCredit`, `stoneDebit`, `stonePixTotal`, `stoneUnknownTotal`, `totalStone` e `availability.stone`.
+* Só entram providers explícitos `STONE_CONNECT` e `STONE_POS_APP`. Modalidade vem de `paymentMethod`/`method` reconhecido, nunca da bandeira. Bandeira vem da raiz (`brand`) ou de `stone.brand` no terminal; ausente aparece como “Bandeira não informada”. Modalidade não identificada tem linha própria. Pagamento manual com bandeira ou método Crédito/Débito/PIX não prova origem Stone.
+* O detalhamento soma centavos e deduplica por identidade de operação disponível (provider + requestId, transação ou tentativa do terminal), nunca apenas por cobrança, bandeira ou valor. Uma cobrança pode conter várias transações. Os filtros existentes de turno, caixa, finalização e `forceReleased` permanecem, assim como os totais financeiros gerais.
+* São recebimentos históricos brutos: `refunded`/`refunds` do recebimento original não viram nova entrada nem subtração silenciosa; entradas de estorno e estados não confirmados não entram na nova soma. A seção informa “Valores brutos; estornos não deduzidos.” e `TOTAL STONE BRUTO`. Não altera ledger, fechamento, estorno, emissão fiscal ou conciliação de taxas.
+* Snapshot antigo sem os novos dados exibe “N/D — detalhamento Stone não coletado”; `cardTotals`/`methodTotals` legados nunca são usados para inventar origem Stone. Um inventário novo completo sem Stone, por outro lado, mostra zero conhecido. Os campos legados de cartões continuam disponíveis internamente.
 * O ESC/POS inicializa, seleciona CP850, aplica largura 80/50 mm, bold/double, alimenta e corta no fim [src/lib/cashRegisterReport.ts:L660-L684].
 
 **Invariantes e limitações**
@@ -2891,6 +2900,8 @@ Guardar um snapshot de abertura/fechamento e permitir consulta administrativa po
 `saveCashRegisterReport(tenantId, type, cashRegisterName, st)` não faz nada se `db` não existir; em `close`, calcula resumo com `shiftStartedAt`, nome do caixa e mapa de categorias; em `open`, grava `report_data: {}`. Insere `tenant_id`, `type`, `cash_register_name`, `shift_started_at`, `created_at` e `report_data` em `cash_register_reports` [server.ts:L569-L593]. O disparo é não bloqueante nos fluxos de abertura/fechamento [server.ts:L2249-L2250, L2273-L2275].
 
 A migração manual documentada espera `cash_register_reports(id uuid, tenant_id text, type open|close, cash_register_name, shift_started_at, created_at, report_data jsonb)` e índice `(tenant_id, created_at desc)` [docs/migration-cash-register-reports.sql:L1-L17]. A migração está em `docs/`, com instrução para executar no SQL Editor antes do deploy; não há evidência de que tenha sido aplicada neste snapshot.
+
+**Extensão Stone de 30/12/2026.** O retorno do helper compartilhado já é persistido integralmente em `report_data`; não há coluna, tabela ou migração nova. Novos fechamentos guardam o detalhamento por modalidade/bandeira. Snapshots existentes não são regravados nem recalculados; sua reimpressão mostra N/D para Stone quando faltam os novos dados. Abertura mantém o contrato existente. Tenant, consulta administrativa e fluxo de fechamento não foram alterados.
 
 **Consulta UI → Socket → banco → UI**
 O cartão de relatório emite `get_cash_register_reports` com a data escolhida [src/components/Dashboard.tsx:L6152-L6161]. O seletor e botão repetem o evento [src/components/Dashboard.tsx:L6947-L6965]. O servidor exige admin, usa janela UTC `00:00:00.000Z`–`23:59:59.999Z`, seleciona somente `id, type, cash_register_name, shift_started_at, created_at, report_data`, filtra `tenant_id`, ordena ascendente e emite `cash_register_reports_response` [server.ts:L2280-L2297]. O client instala listener e encerra loading em `handleCashRegReports` [src/components/Dashboard.tsx:L2538-L2556].
@@ -5315,3 +5326,13 @@ Referência: `fix/payment-cash-centered-20261230`, base `55ab4f2` (PR #745).
 7 cenários do modal e 7 estados Stone; 28 capturas/medições em1366/640/390/320px confirmam centralização, proporções e ausência de overflow. Visibilidade24 e confirmação Dinheiro integral/parcial aprovadas; build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
 
 Sem migração, banco ou operação financeira real; dados preservados, reset desabilitado e e-mail fiscal adiado. Publicação automática e sessão real não confirmadas; sem intervenção no Easypanel.
+
+## Revisão 30/12/2026 — FIN-03/FIN-04/PRINT-10/DASH-07: detalhamento STONE
+
+Referência: branch `feat/cash-report-stone-breakdown-20261230`, base `51e36f5` (PR #746 integrado).
+
+**Entrega.** A seção CARTÕES passa a STONE, com crédito por bandeira, débito por bandeira, PIX e total bruto. Apenas pagamentos com provider `STONE_CONNECT` ou `STONE_POS_APP` são atribuídos à Stone; suporta `brand` da raiz e `stone.brand` do terminal. Bandeira/modalidade ausentes ficam explícitas. Novos campos são incluídos no JSON do snapshot existente, sem migração; históricos sem detalhamento mostram N/D, sem regravação ou backfill. As somas financeiras gerais e os filtros de pedidos/turno/caixa não mudam. Estornos não são deduzidos da seção bruta e isso é informado no impresso; não há alteração no processamento de pagamentos ou estornos.
+
+**Validação real.** Cinco suítes locais aprovadas: `test-cash-register-report.cjs`, `test-cash-register-stone-report.cjs` (16 cenários novos), `test-cash-register-state.cjs`, `test-stone-order.cjs` e `test-stone-terminal-payment-state.cjs`. Cobertura: modalidades/bandeiras dos dois providers, exclusão de manuais, centavos, identidade por operação sem colapsar a cobrança, valores/status inválidos, estornos brutos, ausência de bandeira, turno/caixa/finalização/liberação, fallback de pagamentos, duas chamadas isoladas com IDs iguais, snapshot JSON/legado, zero versus N/D, HTML seguro, texto e ESC/POS 48/32 colunas e bytes de corte. A revisão focal corrigiu a quebra da mensagem N/D de movimentações que já tinha33 caracteres no50mm e protegeu os novos acumuladores contra chaves herdadas de objetos. Build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
+
+**Exemplo e limites.** Prévia completa gerada pelo helper real com dados fictícios, inspecionada visualmente: recebidoR$400,00, StoneR$360,00 (créditoR$220,00, débitoR$100,00, PIXR$40,00) e dinheiroR$40,00. Sem acesso ao banco, operação financeira/fiscal real, terminal ou impressora física. Sem migrações/variáveis novas; dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; deploy automático e sessão real não confirmados, sem ação no Easypanel. Alinhamento, acentos e corte na Bematech física permanecem pendentes.

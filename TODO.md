@@ -191,3 +191,11 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] 7 cenários do modal e 7 estados Stone; 28 capturas/medições em1366/640/390/320px confirmam centralização, proporções e ausência de overflow. Visibilidade24 e confirmação Dinheiro integral/parcial aprovadas; build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
 - [x] PRD e mapa atualizados. Sem migração, banco ou operação financeira real; dados preservados, reset desabilitado e e-mail fiscal adiado. Publicação automática e sessão real não confirmadas; sem intervenção no Easypanel.
 - [ ] Conferir publicação automática e visual na sessão real após PR/merge.
+
+## Relatório de caixa — STONE por modalidade e bandeira — 30/12/2026
+
+- [x] Substituir CARTÕES por STONE: crédito e débito separados por bandeira, PIX e total bruto. Usar somente `STONE_CONNECT`/`STONE_POS_APP`; não atribuir cartões/PIX manuais à Stone. Bandeira e modalidade não identificadas ficam explícitas. Valores brutos, com aviso de que estornos não são deduzidos.
+- [x] Preservar totais gerais, filtros, pagamentos, histórico e processamento Stone. Campos novos no `report_data` JSON existente, sem migração; snapshots antigos mostram N/D e não são regravados. Somar centavos e deduplicar identidade de operação, nunca cobrança isolada/valor. Proteger rótulos de bandeiras e manter as saídas compartilhadas.
+- [x] Cinco suítes locais aprovadas; 16 cenários novos cobrem formatos Connect/terminal, bandeiras/modalidades/PIX, manuais, estornos, estados inválidos, deduplicação, filtros, snapshots, duas chamadas isoladas, HTML e ESC/POS 80/50mm. Corrigida a quebra da mensagem N/D antiga de33 caracteres no50mm. Build aprovado; TypeScript52/52, zero novos, saída2 legado (lint não limpo). Exemplo fictício completo gerado e inspecionado.
+- [x] PRD/mapa atualizados; sem banco ou operação real, migração ou variável nova. Dados preservados, reset desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar publicação automática e conferir acentos/alinhamento/corte na impressora física; sem monitoramento ou intervenção no Easypanel nesta entrega.

@@ -19,6 +19,11 @@ export interface CashReportCardRow {
   total: number;
 }
 
+export interface CashReportStoneRow {
+  brand: string;
+  total: number;
+}
+
 export interface CashReportVoucherRow {
   name: string;
   date: string | null;
@@ -45,6 +50,10 @@ export interface CashRegisterReportData {
   totalCash?: number;
   cardTotals?: Record<string, number>;
   cardUnknownTotal?: number;
+  stoneCreditTotals?: Record<string, number>;
+  stoneDebitTotals?: Record<string, number>;
+  stonePixTotal?: number;
+  stoneUnknownTotal?: number;
   vouchers?: CashReportVoucherRow[];
   totalVouchers?: number;
   cashMovements?: CashReportMovementRow[];
@@ -54,6 +63,7 @@ export interface CashRegisterReportData {
   orderCount?: number;
   paymentInventoryComplete?: boolean;
   cardInventoryComplete?: boolean;
+  stoneInventoryComplete?: boolean;
   categoriesInventoryComplete?: boolean;
   productsInventoryComplete?: boolean;
 }
@@ -80,6 +90,11 @@ export interface CashReportModel {
   products: CashReportValueRow[];
   categories: CashReportValueRow[];
   cards: CashReportCardRow[];
+  stoneCredit: CashReportStoneRow[];
+  stoneDebit: CashReportStoneRow[];
+  stonePixTotal: number | null;
+  stoneUnknownTotal: number | null;
+  totalStone: number | null;
   vouchers: CashReportVoucherRow[];
   cashMovements: CashReportMovementRow[];
   totalGross: number | null;
@@ -94,6 +109,7 @@ export interface CashReportModel {
     products: boolean;
     categories: boolean;
     cards: boolean;
+    stone: boolean;
     vouchers: boolean;
     cashMovements: boolean;
   };
@@ -186,6 +202,89 @@ const normalizeTotals = (value: unknown): Record<string, number> => {
     if (amount !== null) result[name] = amount;
   }
   return result;
+};
+
+const toCents = (value: number): number => Math.round(value * 100);
+
+const fromCents = (value: number): number => value / 100;
+
+const stoneProvider = (value: unknown): 'STONE_CONNECT' | 'STONE_POS_APP' | null => {
+  const provider = cleanText(value);
+  return provider === 'STONE_CONNECT' || provider === 'STONE_POS_APP' ? provider : null;
+};
+
+const stonePaymentIsIgnored = (payment: Record<string, any>): boolean => {
+  const type = normalizeKey(cleanText(payment.type) || '');
+  if (type === 'refund' || type === 'refunded' || type === 'estorno' || type === 'estornado' || type === 'estornada') return true;
+  const status = normalizeKey(cleanText(payment.status) || '');
+  return new Set([
+    'pending', 'pendente', 'stonepending',
+    'failed', 'failure', 'falha',
+    'canceled', 'cancelled', 'cancelado', 'cancelada',
+    'refunded', 'reversed', 'estornado', 'estornada',
+  ]).has(status);
+};
+
+const stonePaymentIdentities = (
+  payment: Record<string, any>,
+  provider: 'STONE_CONNECT' | 'STONE_POS_APP',
+): string[] => {
+  const identities: string[] = [];
+  const requestId = cleanText(payment.requestId);
+  if (requestId) identities.push(`${provider}:request:${requestId}`);
+  const transactionRef = cleanText(payment.transactionRef);
+  if (transactionRef) identities.push(`${provider}:transaction:${transactionRef}`);
+  if (provider === 'STONE_POS_APP') {
+    const paymentAttemptId = cleanText(asRecord(payment.stone).paymentAttemptId);
+    if (paymentAttemptId) identities.push(`${provider}:attempt:${paymentAttemptId}`);
+  }
+  return identities;
+};
+
+const stonePaymentMode = (payment: Record<string, any>): 'credit' | 'debit' | 'pix' | 'unknown' => {
+  const paymentMethod = normalizeKey(cleanText(payment.paymentMethod) || '');
+  if (['creditcard', 'credit', 'credito', 'cardcredit', 'cartaocredito'].includes(paymentMethod)) return 'credit';
+  if (['debitcard', 'debit', 'debito', 'carddebit', 'cartaodebito'].includes(paymentMethod)) return 'debit';
+  if (['pix', 'instantpayment', 'instant'].includes(paymentMethod)) return 'pix';
+  const method = normalizeKey(cleanText(payment.method) || '');
+  if (method === 'credito' || method === 'credit') return 'credit';
+  if (method === 'debito' || method === 'debit') return 'debit';
+  if (method === 'pix') return 'pix';
+  return 'unknown';
+};
+
+const stoneBrandLabel = (value: unknown): string =>
+  cleanText(value)?.replace(/\s+/g, ' ') || 'Bandeira não informada';
+
+const stoneBrandKey = (label: string): string => label.replace(/\s+/g, '').toLocaleLowerCase('pt-BR');
+
+const addStoneBrandCents = (
+  totals: Record<string, number>,
+  labels: Record<string, string>,
+  brand: unknown,
+  cents: number,
+): void => {
+  const label = stoneBrandLabel(brand);
+  const key = stoneBrandKey(label);
+  if (!labels[key]) labels[key] = label;
+  totals[key] = (totals[key] || 0) + cents;
+};
+
+const stoneBrandTotals = (
+  value: unknown,
+  available: boolean,
+): CashReportStoneRow[] => {
+  if (!available) return [];
+  const centsByKey: Record<string, number> = Object.create(null);
+  const labels: Record<string, string> = Object.create(null);
+  for (const [rawBrand, rawTotal] of Object.entries(asRecord(value))) {
+    const total = asFiniteNumber(rawTotal);
+    if (total === null || total < 0) continue;
+    addStoneBrandCents(centsByKey, labels, rawBrand, toCents(total));
+  }
+  return Object.entries(centsByKey)
+    .map(([key, cents]) => ({ brand: labels[key], total: fromCents(cents) }))
+    .sort((a, b) => b.total - a.total || a.brand.localeCompare(b.brand, 'pt-BR'));
 };
 
 const normalizeStringMap = (value: unknown): Record<string, string> => {
@@ -359,6 +458,13 @@ export function summarizeCashRegisterOrders(
   const enteredTotals: Record<string, number> = {};
   const cardTotals: Record<string, number> = {};
   let cardUnknownTotal = 0;
+  const stoneCreditCents: Record<string, number> = Object.create(null);
+  const stoneCreditLabels: Record<string, string> = Object.create(null);
+  const stoneDebitCents: Record<string, number> = Object.create(null);
+  const stoneDebitLabels: Record<string, string> = Object.create(null);
+  let stonePixCents = 0;
+  let stoneUnknownCents = 0;
+  const seenStoneOperations = new Set<string>();
   let totalCash = 0;
   for (const payment of payments) {
     const method = cleanText(payment.method) || 'Outros';
@@ -372,6 +478,30 @@ export function summarizeCashRegisterOrders(
     }
     const entered = optionalAmount(payment.enteredAmount, payment.digitado, payment.countedAmount);
     if (entered !== null) enteredTotals[method] = (enteredTotals[method] || 0) + entered;
+
+    const provider = stoneProvider(payment.provider);
+    const stoneAmount = asFiniteNumber(payment.amount);
+    if (provider && !stonePaymentIsIgnored(payment) && stoneAmount !== null && stoneAmount > 0) {
+      const stoneCents = toCents(stoneAmount);
+      if (stoneCents > 0) {
+        const identities = stonePaymentIdentities(payment, provider);
+        const duplicate = identities.some(identity => seenStoneOperations.has(identity));
+        if (!duplicate) {
+          identities.forEach(identity => seenStoneOperations.add(identity));
+          const mode = stonePaymentMode(payment);
+          const stone = asRecord(payment.stone);
+          if (mode === 'credit') {
+            addStoneBrandCents(stoneCreditCents, stoneCreditLabels, provider === 'STONE_POS_APP' ? stone.brand : payment.brand, stoneCents);
+          } else if (mode === 'debit') {
+            addStoneBrandCents(stoneDebitCents, stoneDebitLabels, provider === 'STONE_POS_APP' ? stone.brand : payment.brand, stoneCents);
+          } else if (mode === 'pix') {
+            stonePixCents += stoneCents;
+          } else {
+            stoneUnknownCents += stoneCents;
+          }
+        }
+      }
+    }
   }
 
   const productTotals: Record<string, { qty: number; total: number }> = {};
@@ -423,9 +553,14 @@ export function summarizeCashRegisterOrders(
     totalCash,
     cardTotals,
     cardUnknownTotal,
+    stoneCreditTotals: Object.fromEntries(Object.entries(stoneCreditCents).map(([key, cents]) => [stoneCreditLabels[key], fromCents(cents)])),
+    stoneDebitTotals: Object.fromEntries(Object.entries(stoneDebitCents).map(([key, cents]) => [stoneDebitLabels[key], fromCents(cents)])),
+    stonePixTotal: fromCents(stonePixCents),
+    stoneUnknownTotal: fromCents(stoneUnknownCents),
     orderCount: selectedOrders.length,
     paymentInventoryComplete: true,
     cardInventoryComplete: true,
+    stoneInventoryComplete: true,
     categoriesInventoryComplete: true,
     productsInventoryComplete: true,
   };
@@ -485,6 +620,20 @@ export function normalizeCashRegisterReport(
   if (cards.length === 0 && methodCardTotal > 0) cards.push({ brand: 'Bandeira não informada', total: methodCardTotal });
   const cardAvailable = Object.prototype.hasOwnProperty.call(data, 'cardTotals') || cardUnknown !== null || methodCardTotal > 0;
 
+  const stoneAvailable = data.stoneInventoryComplete === true;
+  const stoneCredit = stoneBrandTotals(data.stoneCreditTotals, stoneAvailable);
+  const stoneDebit = stoneBrandTotals(data.stoneDebitTotals, stoneAvailable);
+  const stonePixTotal = stoneAvailable ? Math.max(0, optionalAmount(data.stonePixTotal) ?? 0) : null;
+  const stoneUnknownTotal = stoneAvailable ? Math.max(0, optionalAmount(data.stoneUnknownTotal) ?? 0) : null;
+  const totalStone = stoneAvailable
+    ? fromCents([
+      ...stoneCredit.map(row => toCents(row.total)),
+      ...stoneDebit.map(row => toCents(row.total)),
+      toCents(stonePixTotal || 0),
+      toCents(stoneUnknownTotal || 0),
+    ].reduce((sum, cents) => sum + cents, 0))
+    : null;
+
   const rawVouchers = Array.isArray(data.vouchers) ? data.vouchers : null;
   const vouchers: CashReportVoucherRow[] = (rawVouchers || []).flatMap(raw => {
     const row = asRecord(raw);
@@ -524,6 +673,11 @@ export function normalizeCashRegisterReport(
     products,
     categories,
     cards,
+    stoneCredit,
+    stoneDebit,
+    stonePixTotal,
+    stoneUnknownTotal,
+    totalStone,
     vouchers,
     cashMovements,
     totalGross,
@@ -538,6 +692,7 @@ export function normalizeCashRegisterReport(
       products: productAvailable,
       categories: categoryAvailable,
       cards: cardAvailable,
+      stone: stoneAvailable,
       vouchers: rawVouchers !== null || data.totalVouchers !== undefined,
       cashMovements: rawMovements !== null,
     },
@@ -570,7 +725,7 @@ function buildCashReportLines(model: CashReportModel): CashReportLine[] {
   pushLines(row2('TOTAL A VISTA:', formatAmount(model.totalCash, true), model.width), { bold: true });
 
   lines.push(section('MOVIMENTAÇÕES', model.width));
-  if (model.cashMovements.length === 0) push('N/D — movimentações não coletadas');
+  if (model.cashMovements.length === 0) pushLines(wrapText('N/D — movimentações não coletadas', model.width));
   for (const movement of model.cashMovements) {
     const suffix = movement.timestamp ? ` · ${formatDateTime(movement.timestamp)}` : '';
     pushLines(row2(`${movement.type}${suffix}:`, formatAmount(movement.amount, true), model.width));
@@ -592,13 +747,35 @@ function buildCashReportLines(model: CashReportModel): CashReportLine[] {
   pushLines(row2('Descontos:', formatAmount(model.totalDiscount, true), model.width), { bold: true });
   pushLines(row2('TOTAL VENDIDO LÍQUIDO:', formatAmount(model.totalNet, true), model.width), { bold: true });
 
-  lines.push(section('CARTÕES', model.width));
-  if (model.cards.length === 0) {
-    push(model.availability.cards ? 'Nenhum cartão registrado.' : 'N/D — bandeiras não coletadas');
+  lines.push(section('STONE', model.width));
+  if (!model.availability.stone) {
+    pushLines(wrapText('N/D — detalhamento Stone não coletado', model.width));
+    pushLines(row2('TOTAL STONE BRUTO:', formatAmount(model.totalStone, true), model.width), { bold: true });
   } else {
-    for (const row of model.cards) pushLines(row2(row.brand + ':', formatAmount(row.total, true), model.width));
+    push('CARTÃO CRÉDITO', { bold: true });
+    if (model.stoneCredit.length === 0) {
+      push('Nenhum crédito registrado.');
+    } else {
+      for (const row of model.stoneCredit) pushLines(row2(`${row.brand}:`, formatAmount(row.total, true), model.width));
+    }
+    const creditTotal = fromCents(model.stoneCredit.reduce((sum, row) => sum + toCents(row.total), 0));
+    pushLines(row2('SUBTOTAL CRÉDITO:', formatAmount(creditTotal, true), model.width), { bold: true });
+
+    push('CARTÃO DÉBITO', { bold: true });
+    if (model.stoneDebit.length === 0) {
+      push('Nenhum débito registrado.');
+    } else {
+      for (const row of model.stoneDebit) pushLines(row2(`${row.brand}:`, formatAmount(row.total, true), model.width));
+    }
+    const debitTotal = fromCents(model.stoneDebit.reduce((sum, row) => sum + toCents(row.total), 0));
+    pushLines(row2('SUBTOTAL DÉBITO:', formatAmount(debitTotal, true), model.width), { bold: true });
+    pushLines(row2('PIX:', formatAmount(model.stonePixTotal, true), model.width));
+    if ((model.stoneUnknownTotal ?? 0) > 0) {
+      pushLines(row2('Modalidade não informada:', formatAmount(model.stoneUnknownTotal, true), model.width));
+    }
+    pushLines(row2('TOTAL STONE BRUTO:', formatAmount(model.totalStone, true), model.width), { bold: true });
   }
-  pushLines(row2('TOTAL CARTÕES:', formatAmount(model.totalCards, true), model.width), { bold: true });
+  pushLines(wrapText('Valores brutos; estornos não deduzidos.', model.width));
 
   lines.push(section('CLASSES', model.width));
   push(row3('Classe', 'Qtde', 'Total', model.width)[0], { bold: true });
