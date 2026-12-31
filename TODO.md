@@ -199,3 +199,11 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] Cinco suítes locais aprovadas; 16 cenários novos cobrem formatos Connect/terminal, bandeiras/modalidades/PIX, manuais, estornos, estados inválidos, deduplicação, filtros, snapshots, duas chamadas isoladas, HTML e ESC/POS 80/50mm. Corrigida a quebra da mensagem N/D antiga de33 caracteres no50mm. Build aprovado; TypeScript52/52, zero novos, saída2 legado (lint não limpo). Exemplo fictício completo gerado e inspecionado.
 - [x] PRD/mapa atualizados; sem banco ou operação real, migração ou variável nova. Dados preservados, reset desabilitado e e-mail fiscal adiado.
 - [ ] Confirmar publicação automática e conferir acentos/alinhamento/corte na impressora física; sem monitoramento ou intervenção no Easypanel nesta entrega.
+
+## Meios de pagamento — manuais + Stone — 30/12/2026
+
+- [x] PIX soma manual + Stone; Cartão soma manual + crédito/débito Stone de todas as bandeiras. Resolver modalidade por metadados/aliases; manter detalhamento STONE, sem adicionar seus agregados novamente.
+- [x] Seleção única de recebimentos Stone válidos/distintos para métodos, total pago e detalhamento. Preservar dinheiro/demais manuais, itens/descontos, filtros e snapshots salvos; não alterar pagamento real ou atribuição de caixa.
+- [x] Oito cenários novos e cinco suítes de regressão aprovados; texto/HTML/ESC-POS80/50mm e snapshots cobertos. Build aprovado; TypeScript52/52, zero novos, saída2 legado (lint não limpo). Prévia fictícia completa gerada e inspecionada.
+- [x] PRD/mapa atualizados; sem migração, variável nova, banco/operação real ou limpeza. Reset desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar publicação automática/sessão real e impressão física; sem intervenção ou monitoramento do Easypanel.
