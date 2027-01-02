@@ -166,6 +166,7 @@ Base: [`src/lib/auth.ts`](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/
 - `AUTH-10` Administração dev, diretório, ativações e e-mail administrativo. Ver ficha técnica `AUTH-10` na seção 17.
 - `AUTH-11` Persistência tenant-scoped e invariantes de preservação. Ver ficha técnica `AUTH-11` na seção 17.
 - `AUTH-12` Preservação em deploy e rotas destrutivas manuais. Ver ficha técnica `AUTH-12` na seção 17.
+- `AUTH-13` Permissões da conta e acesso Delivery por estabelecimento. Ver ficha técnica `AUTH-13` na seção 17.
 
 ### 5.2 `DASH` — Dashboard operacional e configurações
 
@@ -785,6 +786,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Testes.** `scripts/test-premium-only.ts` verifica a seleção exclusiva de Premium, bloqueio nativo/ARIA e mensagens da UI [scripts/test-premium-only.ts:L10-L29]. O teste é textual/puro e não foi executado.
 
+**Evolução 02/01/2027 — Delivery.** `UserPanel` consulta a permissão privada da conta atual, revalida ao ganhar foco/visibilidade e a cada30s, e mostra **Acessar Modo Delivery** logo abaixo de **Abrir seu PDV**, com o mesmo estilo, somente quando liberado. O clique abre uma aba vazia sincronamente e pede um ticket ao backend; valida origem HTTPS permitida antes de navegar. Troca de conta, desmontagem ou falha impede usar uma resposta antiga. Planos, perfil/logo e abertura do PDV não mudam. Contrato e arquivos em `AUTH-13` e `docs/DELIVERY-IMPLANTACAO.md`.
+
 <a id="ficha-auth-04"></a>
 
 #### AUTH-04 — Acesso à aplicação, trial e bloqueios
@@ -837,6 +840,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Testes.** `server-tests/test-admin-http-auth.cjs` cobre token confirmado, JWT forjado, ausência, token opaco, tenant estrangeiro, Auth indisponível, transporte legado e presença do guard em rotas privadas [server-tests/test-admin-http-auth.cjs:L30-L82]. `scripts/test-admin-http-client.cjs` verifica allowlist/header/download sem URL com Bearer; não executado [scripts/test-admin-http-client.cjs:L14-L54].
 
+**Evolução 02/01/2027.** A allowlist same-origin acrescenta somente `/api/delivery/module` e `/api/delivery/launch`. `registerDeliveryOwnerRoutes` usa `requireAdminHttp`/Supabase `getUser`, deriva o tenant do owner e rejeita tenant estrangeiro declarado. Nunca transmite o JWT owner ao domínio Delivery. Proprietário não altera permissões dev; respostas não expõem `access_version`.
+
 <a id="ficha-auth-09"></a>
 
 #### AUTH-09 — Perfil do estabelecimento, logo e branding por tenant
@@ -861,6 +866,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Dados/efeitos.** O painel dev tem poder de consulta transversal por tenant; sua autorização é separada da autorização owner e não usa `authorizeAdminRequest`. Alterações nesse mecanismo precisam revisar exposição de diretório, e-mail e dados operacionais conjuntamente.
 
+**Evolução 02/01/2027.** O detalhe em Estabelecimentos inclui **Permissões da conta → Módulo Delivery**, inicialmente desabilitado, por empresa. `GET/PUT /api/dev/tenants/:id/modules` usa o guard dev atual (token HMAC com expiração), verifica o usuário no Supabase Auth e aceita no PUT somente `{delivery:boolean}`. Salvar confirma persistência antes do sucesso; resposta atrasada de outra empresa não muda a seleção atual. Não reutiliza a ficha comercial nem metadata editável pelo owner como autorização.
+
 <a id="ficha-auth-11"></a>
 
 #### AUTH-11 — Persistência tenant-scoped e invariantes de preservação
@@ -876,6 +883,20 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 **Evidência de teste não executado.** `server-tests/test-table-reset.cjs` exige ausência dos entrypoints antigos, defaults false, preservação de pedidos/itens/pagamentos/entregas, sessões e marcadores, inclusive quando uma variável antiga seria `true` [server-tests/test-table-reset.cjs:L180-L192; L200-L212; L229-L249].
 
 **Cuidado de alteração.** Ainda existem comandos manuais protegidos por admin, como `reset_system` e `cleanup_test_data`; `cleanup_test_data` remove garçons/pedidos de teste por prefixo e não é o caminho de deploy [server.ts:L2372-L2407; L4092-L4142]. Não reativar, ampliar ou ligar esses handlers a startup/deploy. Qualquer correção no carregamento deve preservar cadastros, pedidos, pagamentos, histórico e sessões, e não pode presumir que variável live do Easypanel esteja configurada como o exemplo.
+
+<a id="ficha-auth-13"></a>
+
+#### AUTH-13 — Permissões da conta e acesso Delivery por estabelecimento
+
+**Finalidade/entrada.** Dev libera o módulo individualmente no ADM; owner autorizado abre o gestor correto em outra aba pelo portal. Delivery continua no repositório `urbano70/fechaconta-delivery`, na Vercel, e PDV no Easypanel. Não integra novos pagamentos/caixa/estoque nesta entrega.
+
+**Código/contrato.** `src/server/delivery-access.ts` registra endpoints owner/dev e usa `config` privada com chave `(tenant_id,id)`. `fc:module-permissions` guarda flag e versão revogável; ausência éfalse e somente dev grava. `fc:delivery-access:<sha256>` guarda ticket90s e sessão8h, nunca token bruto. O Delivery troca o ticket em UPDATE atômico e valida sessão/módulo/versão em toda API administrativa; o tenant vem do contexto, não do primeiro registro, default ou slug arbitrário. O cliente só envia credenciais à allowlist privada same-origin. Ver contrato integral em `docs/DELIVERY-IMPLANTACAO.md` e PRD do Delivery.
+
+**Primeiro acesso.** Boas-vindas motivadoras orientam cardápio, entrega/taxas e entregadores. CTA **Começar configurações** grava `fc:delivery-onboarding` por empresa; GET não marca, confirmação éidempotente e falha mantém mensagem. Não representa configurações concluídas.
+
+**Falhas/segurança.** Permissão desativada ou versão alterada invalida acessos anteriores; replay/expiração não autorizam. Banco/Auth indisponível falha fechado, sem dados demo no gestor. Cardápio, checkout público e entregadores permanecem separados. Nenhuma permissão real éativada por build/deploy. Sem migração ou novo segredo obrigatório; `DELIVERY_APP_URL` server-only éopcional e validada, com allowlist correspondente no cliente.
+
+**Testes/limites.** Fixtures locais de duas empresas e HTTP owner/dev cobrem autorização, persistência, dados preservados, token hash e URL. Demais resultados da integração/build/check estão no registro da revisão e PRs. Sem escrita de teste em produção, pagamento, nota ou hardware. Publicação automática e sessão real não presumidas; reset desabilitado e e-mail fiscal adiado.
 
 ### 17.2 DASH — Dashboard operacional e configurações do estabelecimento
 
@@ -1019,6 +1040,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Testes/aceitação.** Datas inclusive/exclusive, timezone, turno atravessando meia-noite, pagamento parcial/múltiplo, cancelado/finalizado, item removido, mesa/comanda, popup bloqueado e snapshot de caixa ausente. Testes existentes não foram executados.
 
+**Atualização 30/12/2026 — seção STONE.** O fechamento local e a reimpressão histórica delegam ao mesmo helper `cashRegisterReport.ts`; a seção CARTÕES foi substituída por STONE, com crédito e débito por bandeira e PIX separado. O histórico consome o snapshot salvo: sem identificação Stone disponível, apresenta N/D, sem atribuir cartões manuais à adquirente. O resumo visual do cartão histórico e os demais relatórios não mudam. Contrato e testes focais em FIN-03/PRINT-10.
+
 <a id="ficha-dash-08"></a>
 
 #### DASH-08 — Configurações de salão, comandas, caixa e taxa de serviço
@@ -1046,6 +1069,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 **Fluxo.** Toggles chamam `updatePizzeriaConfig` via provider/socket `update_pizzaria_config`. Tempos ficam locais até “Salvar Alertas”, que envia `yellowMinutes`, `orangeMinutes`, `redMinutes`, `inactivityMinutes`; `getPizzeriaTableColor` deriva cor por item pendente, timestamp e turno [src/components/Dashboard.tsx:L1493-L1539]. KDS pode gerar `kdsScanToken` com `crypto.randomUUID()` ao ativar e expõe link `/app/kitchen` e QR de `/kds-scan?token=...` [src/components/Dashboard.tsx:L7490-L7522].
 
 **Dados/regras.** Flags observadas: `enabled`, `alertModeEnabled`, `kdsEnabled`, `kdsScanToken`, `waiterCanPay`, `waiterCanCancelItem`, `infiniteTapEnabled`, `infiniteTapHandle`, `infiniteTapDocument`, `cashRegisters` e limites. O default do provider mantém `kdsEnabled`, `parquinhoEnabled`, InfiniteTap e outros desligados [src/components/FirebaseProvider.tsx:L58-L72].
+
+**Exibir formas de pagamento (30/12/2026).** Em Configuração da forma de pagamento, o switch acessível substitui o seletor anterior e reutiliza `paymentDisplayMode`: ligado/ausente = `all`, desligado = `cash_stone`. O estado salvo é preservado; não há segunda flag conflitante. `updatePizzeriaConfig` usa ACK e broadcast persistido do estabelecimento, recebido tanto pelo Dashboard quanto pelo app do garçom via provider. Falha de salvamento não deve aparentar alteração concluída. A preferência não ativa Stone, não muda permissões do garçom e não altera registros financeiros. Comportamento do modal detalhado em PAY-02.
 
 **Falhas/recuperação.** KDS depende de configuração, token e rota; status visual não comprova que KDS esteja online. Se `update_pizzaria_config` falhar, o provider mostra erro e o broadcast authoritative deve prevalecer. Não gerar novo token em cada render; o código só gera ao habilitar sem token.
 
@@ -1239,6 +1264,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Fluxo/dados.** A lista operacional vem de `orders` já no snapshot; não há um endpoint de histórico de mesas observado neste domínio. O pedido `finalizada`, seu `paymentLog`, flags de remoção, transferência, desconto e itens pagos permanecem na linha JSON da tabela `orders`. `close_table`, baixa e force release mudam status e vínculos; não devem deletar pedido. `reset_system` documenta explicitamente atualização de pedidos ativos para `finalizada`, embora seja ação destrutiva sobre projeções em memória e manual, não deploy [server.ts:L4103-L4143].
 
+**Convidado no pagamento (30/12/2026).** Na seção Pagamentos do histórico contextual, cada modalidade exibe ao lado o `paymentLog[].payer` registrado, por exemplo `Débito — dade` e `PIX — vovo`, sem repetir o nome abaixo. Nomes longos quebram linha; parcial, caixa, garçom, terminal Stone, horário e valor são preservados. Nome vazio/ausente não adiciona rótulo; não associar pelo valor, posição dos itens ou lista atual de convidados. Registros antigos sem `payer` não recebem preenchimento retroativo. Teste da renderização real: `scripts/test-history-payment-guests.mjs`.
+
 **Dependências.** A busca fiscal e emissão pós-pagamento são vizinhas; este PRD não afirma integração fiscal concluída. `handlePaymentComplete` só agenda efeitos fiscais após ACK durável do pagamento, quando configuração fiscal adequada existe [src/components/Dashboard.tsx:L2934-L2964].
 
 **Falhas/recuperação.** Falha na consulta fiscal é absorvida pelo `.catch(() => undefined)` do clique do histórico; o histórico local continua sendo a fonte de pedidos. Falta um contrato explícito de paginação/limite para muitos pedidos no snapshot. Não inferir que o histórico fiscal e o histórico de pedidos têm a mesma retenção.
@@ -1254,6 +1281,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 **Atores/permissões.** Dashboard admin envia `fromAdmin:true` e caixa ativo; waiter pode pagar conforme configuração/terminal e não ganha privilégio de ADM porque o servidor recalcula `isAdminPayment = fromAdmin === true && isAdminForTenant(tenantId)` [server.ts:L3382-L3387]. `onTenantCommand` exige admin/waiter aprovado e sessão atual antes do handler [server.ts:L1606-L1624].
 
 **Fluxo servidor.** `pay_items` carrega tenant, encontra pedido, deduplica por `paymentLog[].requestId`, rejeita finalizado, valida quantidades/itens removidos/pagos, calcula total efetivo e divide item quando pagamento parcial por quantidade [server.ts:L3302-L3379]. Registra `payment` com valor, método, timestamp, tipo (`partial`/`items`), payer, caixa ou garçom; calcula total pago, total de itens e desconto; considera quitado quando arredondado fica dentro de 0,10 do total [server.ts:L3388-L3411].
+
+**Origem do pagador (30/12/2026).** `PaymentModal.resolvePaymentPayer` prioriza o nome digitado. Sem nome digitado, aproveita o filtro de convidado explicitamente selecionado somente se houver itens com quantidade positiva e todos pertencerem ao convidado. `Todos`, seleção mista/desconhecida e divisão apenas por valor não inferem convidado. Callback e identidade da intenção usam o mesmo nome resolvido; retry da mesma intenção mantém `requestId`. O painel Stone recebe o mesmo nome resolvido, sem alterar `amountCents` ou `selectedItems`; filtro antigo não rotula divisão apenas por valor. O servidor continua usando o contrato existente `payerName` → `paymentLog[].payer`, sem alterações em valores, baixa ou banco. Testes de seleção/callback/idempotência em `scripts/test-history-payment-guests.mjs`.
 
 **Falhas/recuperação.** Códigos observados: `ORDER_NOT_FOUND`, `ORDER_ALREADY_FINALIZED`, `PAYMENT_AMOUNT_INVALID`, `PAYMENT_QUANTITY_INVALID`; em pedido ausente o servidor envia snapshots antes do ACK falso [server.ts:L3306-L3315, L3341-L3355]. Retry com mesmo `requestId` retorna sucesso `alreadyApplied` sem segundo log [server.ts:L3317-L3321]. O cliente não repete automaticamente em timeout; deve conferir snapshot/estado antes de qualquer nova tentativa [scripts/test-order-command-client.cjs:L129-L142].
 
@@ -2550,6 +2579,8 @@ Executar em Windows como processo de background, descobrir impressoras locais/re
 - Relatório é snapshot; reimprimir histórico não recalcula pedidos. Alterar o modelo afeta caixa/financeiro e a interface do recibo.
 - A consulta é admin e filtra `tenant_id`; preserva isolamento. A geração local usa o estado de pedidos recebido do mesmo tenant.
 
+**Atualização 30/12/2026 — STONE (substitui o bloco CARTÕES).** Crédito e débito são agrupados separadamente por bandeira; PIX tem linha própria. O builder compartilhado mantém texto, popup HTML e ESC/POS 80/50 mm equivalentes. `TOTAL STONE BRUTO` soma recebimentos confirmados identificados como `STONE_CONNECT` ou `STONE_POS_APP`; não é liquidação bancária nem valor descontado de taxas/estornos. A observação impressa explicita que estornos não são deduzidos. Campos legados de cartões permanecem internos, sem atribuição presumida à Stone. As regras completas e os novos campos estão em FIN-03.
+
 **Testes**
 
 - `server-tests/test-cash-register-report.cjs` cobre resumo, pagamentos, descontos, conciliação por classe, quebra de linha, ESC/POS, HTML e disponibilidade “N/D”; carrega fixture local por caminho (`[server-tests/test-cash-register-report.cjs:L8-L74]`).
@@ -2666,6 +2697,8 @@ Admin escolhe número de mesa na seção “QR Code das Mesas”; o QR é fixo p
 
 **Falhas/recuperação/extensão.** Falha de emissão não desfaz o ACK do pagamento; fica registrada como rejeitada ou pendente. Alterar emissão assíncrona impacta UX, evento socket, reconciliação e impressão. Cuidado: o cliente usa `fetch` simples no endpoint normal em `emitirNfceAuto`, enquanto `adminFetch` é a política segura de APIs privadas; qualquer alteração deve padronizar autenticação sem abrir bypass. **Não verificado em execução.**
 
+**Revisão 30/12/2026 — valor fiscal editável.** Os modais manuais NFC-e e NF-e abrem com o total líquido do pedido e campo `Valor da nota (R$)` sempre editável, independentemente de `permitirEdicaoValorNfce`. Cada abertura reinicializa o campo para o pedido escolhido. A UI aceita ponto ou vírgula e envia `valorOverride` numérico; vazio, zero, negativo, não finito ou precisão acima de duas casas são rejeitados sem emissão. O servidor valida antes de numeração/persistência e rateia os itens fiscais em centavos determinísticos. Total da intenção, pagamento fiscal, XML e snapshot usado pelo DANFE refletem o valor informado, sem atualizar preços/total da venda ou `paymentLog`. Os caminhos sem override mantêm o cálculo anterior. A emissão automática Stone mantém seus pagamentos externos reais e não aceita override manual combinado com `integratedPayment`. A partir da correção de cobertura pós-pagamento, a edição também é sempre exibida no diálogo Pagamento Confirmado e transportada para NF-e, sem depender da flag legada permitirEdicaoValorNfce. A configuração antiga é preservada nos dados, mas deixou de bloquear a edição. Teclas de navegação/Enter dentro de inputs não acionam os botões do diálogo. Testes locais: `scripts/test-fiscal-editable-value.mjs` (79 cenários dos handlers reais, XML e callbacks/inputs da UI). Sem emissão real ou migração.
+
 <a id="ficha-fisc-04"></a>
 
 #### FISC-04 — Emissão NF-e, destinatário e cadastros auxiliares
@@ -2678,6 +2711,8 @@ Admin escolhe número de mesa na seção “QR Code das Mesas”; o QR é fixo p
 
 **Testes/aceitação.** Recomenda-se: destinatário PF e PJ com campos mínimos; CEP preenche IBGE sem sobrescrever logradouro já digitado; cliente de tenant A nunca aparece em B; duplicata não retransmite; desconto por item e por pedido conserva total XML; DANFE mostra destinatário. **Não verificado em execução nem em fontes externas.**
 
+**Revisão 30/12/2026 — valor fiscal editável.** Os modais manuais NFC-e e NF-e abrem com o total líquido do pedido e campo `Valor da nota (R$)` sempre editável, independentemente de `permitirEdicaoValorNfce`. Cada abertura reinicializa o campo para o pedido escolhido. A UI aceita ponto ou vírgula e envia `valorOverride` numérico; vazio, zero, negativo, não finito ou precisão acima de duas casas são rejeitados sem emissão. O servidor valida antes de numeração/persistência e rateia os itens fiscais em centavos determinísticos. Total da intenção, pagamento fiscal, XML e snapshot usado pelo DANFE refletem o valor informado, sem atualizar preços/total da venda ou `paymentLog`. Os caminhos sem override mantêm o cálculo anterior. A emissão automática Stone mantém seus pagamentos externos reais e não aceita override manual combinado com `integratedPayment`. A partir da correção de cobertura pós-pagamento, a edição também é sempre exibida no diálogo Pagamento Confirmado e transportada para NF-e, sem depender da flag legada permitirEdicaoValorNfce. A configuração antiga é preservada nos dados, mas deixou de bloquear a edição. Teclas de navegação/Enter dentro de inputs não acionam os botões do diálogo. Testes locais: `scripts/test-fiscal-editable-value.mjs` (79 cenários dos handlers reais, XML e callbacks/inputs da UI). Sem emissão real ou migração.
+
 <a id="ficha-fisc-05"></a>
 
 #### FISC-05 — Contingência NFC-e offline, EPEC e SVC-RS
@@ -2685,6 +2720,8 @@ Admin escolhe número de mesa na seção “QR Code das Mesas”; o QR é fixo p
 **Finalidade de negócio.** Permitir emissão quando a disponibilidade/estratégia fiscal exige contingência, registrando justificativa e início da contingência e mantendo XML/chave para posterior regularização.
 
 **Entrada UI.** O modal `nfceModal` oferece Normal, Offline NFC-e `tpEmis=9`, EPEC NF-e `tpEmis=4` e SVC-RS NF-e `tpEmis=7` (`Dashboard.tsx:12535–12600`). Para contingência, exige `dhCont` e `xJust` com pelo menos 15 caracteres (`12631–12654`), escolhe endpoint em `12657–12673` e apresenta estados `EPEC_AUTORIZADO`, `CONTINGENCIA_PENDENTE_TRANSMISSAO`, `PENDENTE_TRANSMISSAO`, `RESULTADO_DESCONHECIDO` e outros (`12549–12584`).
+
+**Revisão 30/12/2026.** Offline NFC-e, EPEC e SVC-RS recebem e validam o mesmo `valorOverride` do modal, com rateio em centavos e pagamento fiscal coerente. Não ignorar o campo ao trocar o modo. `dhCont`, `xJust`, autenticação, tenant, numeração, estados e serviços de contingência permanecem preservados.
 
 <a id="ficha-fisc-06"></a>
 
@@ -2854,7 +2891,14 @@ O Dashboard monta `reportData` a partir de `orders`, `shiftStartedAt`, nome ativ
 * Consolida `methodTotals`, `enteredTotals`, `cardTotals`, `totalCash`, produtos, classes/categorias, bruto, descontos, líquido, total pago e quantidade de pedidos [src/lib/cashRegisterReport.ts:L358-L431].
 * Métodos são agrupados por chave normalizada: dinheiro, cartão, cheque, fiado, PIX, bônus, cashback, iFood e devolução [src/lib/cashRegisterReport.ts:L146-L170].
 * Campos ausentes são representados como `N/D`, com disponibilidade separada para pagamentos, produtos, categorias, cartões, vales e movimentações [src/lib/cashRegisterReport.ts:L467-L545].
-* O documento contém meios de pagamento, movimentações, vendas, cartões, classes, vales e usuário [src/lib/cashRegisterReport.ts:L547-L627].
+* O documento contém meios de pagamento, movimentações, vendas, STONE, classes, vales e usuário (`buildCashReportLines`); o bloco CARTÕES anterior não é mais renderizado.
+* Detalhamento Stone: `stoneCreditTotals`, `stoneDebitTotals`, `stonePixTotal`, `stoneUnknownTotal` e `stoneInventoryComplete` são gravados no `report_data` JSON existente, sem migração. O modelo usa `stoneCredit`, `stoneDebit`, `stonePixTotal`, `stoneUnknownTotal`, `totalStone` e `availability.stone`.
+* Só entram providers explícitos `STONE_CONNECT` e `STONE_POS_APP`. Modalidade vem de `paymentMethod`/`method` reconhecido, nunca da bandeira. Bandeira vem da raiz (`brand`) ou de `stone.brand` no terminal; ausente aparece como “Bandeira não informada”. Modalidade não identificada tem linha própria. Pagamento manual com bandeira ou método Crédito/Débito/PIX não prova origem Stone.
+* O detalhamento soma centavos e deduplica por identidade de operação disponível (provider + requestId, transação ou tentativa do terminal), nunca apenas por cobrança, bandeira ou valor. Uma cobrança pode conter várias transações. Os filtros existentes de turno, caixa, finalização e `forceReleased` permanecem.
+* **MEIOS DE PAGAMENTO (consolidação de 30/12/2026):** PIX soma manual + Stone; Cartão soma manual + crédito/débito Stone de todas as bandeiras. Modalidades já canônicas já entravam na soma; o helper também resolve `paymentMethod`/aliases antes de alimentar `methodTotals` e `enteredTotals`. Não adiciona `stone*Totals` aos métodos, pois são apenas o detalhamento dos mesmos recebimentos. Bandeira do terminal também alimenta o inventário genérico de cartões.
+* Uma seleção única de recebimentos aceitos alimenta meios de pagamento, `totalPaid` e seção STONE: duplicidades identificadas, entradas de estorno e Stone pendente/falho/cancelado/estornado ou sem valor positivo são excluídos das novas somas. Dinheiro/demais métodos manuais, produtos, descontos e processamento real de pagamentos não mudam. Modalidade Stone desconhecida não é presumida pela bandeira. Reimpressão usa `methodTotals` salvos sem recompor a soma a partir do detalhamento Stone ou regravar históricos.
+* São recebimentos históricos brutos: `refunded`/`refunds` do recebimento original não viram nova entrada nem subtração silenciosa; entradas de estorno e estados não confirmados não entram na nova soma. A seção informa “Valores brutos; estornos não deduzidos.” e `TOTAL STONE BRUTO`. Não altera ledger, fechamento, estorno, emissão fiscal ou conciliação de taxas.
+* Snapshot antigo sem os novos dados exibe “N/D — detalhamento Stone não coletado”; `cardTotals`/`methodTotals` legados nunca são usados para inventar origem Stone. Um inventário novo completo sem Stone, por outro lado, mostra zero conhecido. Os campos legados de cartões continuam disponíveis internamente.
 * O ESC/POS inicializa, seleciona CP850, aplica largura 80/50 mm, bold/double, alimenta e corta no fim [src/lib/cashRegisterReport.ts:L660-L684].
 
 **Invariantes e limitações**
@@ -2879,6 +2923,8 @@ Guardar um snapshot de abertura/fechamento e permitir consulta administrativa po
 `saveCashRegisterReport(tenantId, type, cashRegisterName, st)` não faz nada se `db` não existir; em `close`, calcula resumo com `shiftStartedAt`, nome do caixa e mapa de categorias; em `open`, grava `report_data: {}`. Insere `tenant_id`, `type`, `cash_register_name`, `shift_started_at`, `created_at` e `report_data` em `cash_register_reports` [server.ts:L569-L593]. O disparo é não bloqueante nos fluxos de abertura/fechamento [server.ts:L2249-L2250, L2273-L2275].
 
 A migração manual documentada espera `cash_register_reports(id uuid, tenant_id text, type open|close, cash_register_name, shift_started_at, created_at, report_data jsonb)` e índice `(tenant_id, created_at desc)` [docs/migration-cash-register-reports.sql:L1-L17]. A migração está em `docs/`, com instrução para executar no SQL Editor antes do deploy; não há evidência de que tenha sido aplicada neste snapshot.
+
+**Extensão Stone de 30/12/2026.** O retorno do helper compartilhado já é persistido integralmente em `report_data`; não há coluna, tabela ou migração nova. Novos fechamentos guardam o detalhamento por modalidade/bandeira. Snapshots existentes não são regravados nem recalculados; sua reimpressão mostra N/D para Stone quando faltam os novos dados. Abertura mantém o contrato existente. Tenant, consulta administrativa e fluxo de fechamento não foram alterados.
 
 **Consulta UI → Socket → banco → UI**
 O cartão de relatório emite `get_cash_register_reports` com a data escolhida [src/components/Dashboard.tsx:L6152-L6161]. O seletor e botão repetem o evento [src/components/Dashboard.tsx:L6947-L6965]. O servidor exige admin, usa janela UTC `00:00:00.000Z`–`23:59:59.999Z`, seleciona somente `id, type, cash_register_name, shift_started_at, created_at, report_data`, filtra `tenant_id`, ordena ascendente e emite `cash_register_reports_response` [server.ts:L2280-L2297]. O client instala listener e encerra loading em `handleCashRegReports` [src/components/Dashboard.tsx:L2538-L2556].
@@ -3230,6 +3276,14 @@ Foram localizados somente os testes unitários/funcionais estáticos específico
 
 **Estado:** formas básicas e divisão implementadas; desconto implementado para administrador; validação efetiva ocorre no servidor.  
 **Finalidade:** compor o valor a cobrar, permitir pagamento por itens ou por parte da conta, informar troco e aplicar desconto no item/total antes do registro.
+
+**Visibilidade compartilhada (30/12/2026).** `PaymentModal` recebe `paymentDisplayMode` do mesmo `pizzariaConfig` no Dashboard e no WaiterTerminal. `all` ou configuração ausente mantém Crédito/Débito/PIX/Dinheiro e integrações opcionais conforme flags. `cash_stone` exibe apenas Dinheiro e o painel Stone se já habilitado; também oculta PIX InfinitePay e InfiniteTap para cumprir a exibição restrita. A grade e o teclado usam a mesma lista `PAYMENT_METHODS`; o índice é reiniciado na troca e as setas respeitam o tamanho real. Rascunhos locais de modalidades ocultas são desmarcados e zerados, preservando Dinheiro; totais e método de confirmação desconsideram ocultos imediatamente. Cliques antigos não ativam formas ocultas nem iniciam PIX/Tap. Não cancela cobranças externas já enviadas: listeners de confirmação continuam ativos. Preferência de interface, não nova autorização de backend; sem alterar valores, pedidos, histórico, permissões ou emissão fiscal. Testes: `scripts/test-payment-method-visibility.mjs`.
+
+**Layout proporcional (30/12/2026).** Etapa de métodos usa limite desktop de 672 px (`max-w-2xl`), mantendo 896 px na seleção de itens. Cabeçalho, cartões, ícones, bordas e espaçamentos são compactos; Dinheiro não vira um bloco alto quando é a única modalidade. Modalidades usam ícone e nome em linha, com alvo de toque mínimo de 44 px. Pagador e Finalizar ficam lado a lado em telas maiores e empilhados no celular; erro continua visível e texto longo pode quebrar. Painel Stone mantém seus avisos e condições, mas ações deixam de se esticar por toda a largura desktop e seguem largura integral no celular. Sem alteração de callbacks, payloads, valores, permissões, teclado, estados ou lógica financeira. Testes: `scripts/test-payment-modal-layout.mjs`, com 6 cenários do modal e 7 estados Stone; captura local opcional usa CSS compilado e dados fictícios, não produção.
+
+**Dinheiro compacto e rodapé contextual (revisão de 30/12/2026).** Em `cash_stone`, o cartão Dinheiro inativo usa largura do conteúdo, sem padding externo duplicado, alvo de toque de 44px e ícone de 28px; selecionado, limita-se a 256px para valor/troco. A grade não estica o cartão. O botão Finalizar Pagamento não aparece nesse modo: Confirmar no submodal Dinheiro já abre a confirmação final existente e Stone permanece confirmada pela integração. Preservar o retorno para itens/convidados após liquidação Stone. Quando o valor de Dinheiro é editado e deixa diferença no saldo, exibir Confirmar valor ajustado usando o handler existente, sem perder pagamento parcial. No modo `all`/ausente, manter Finalizar para modalidades manuais. Nenhum handler financeiro, valor, requestId, callback, disabled ou contrato de servidor foi alterado.
+
+**Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, na mesma linha a partir de640px, com Dinheiro centralizado horizontal e verticalmente na área direita. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
 
 **Entrada e fluxo de formas**
 
@@ -5199,3 +5253,129 @@ O `server.ts` aceita origens do tipo `*.fechaconta.app` (via `APP_DOMAIN` env va
 ### Regressões
 
 Nenhuma — a detecção de subdomínio só ocorre quando `hostname.endsWith('.fechaconta.app')`; em localhost ou no domínio raiz o `App` normal é renderizado.
+
+## Revisão 30/12/2026 — FISC-03/04/05: valor fiscal editável
+
+**Referência:** branch `fix/fiscal-editable-value-20261230`, base `b214401` (main, incluindo SLUG-01 recebido durante a implementação).
+
+**Entregue:** campo de valor preenchido e editável nos modais NFC-e/NF-e; envio do valor para emissão normal e contingências; validação comum em `src/lib/fiscal/amount.ts`; rateio proporcional em centavos, preservando quantidades e classificação fiscal. O valor escolhido compõe o total fiscal, pagamento fiscal, hash, intenção persistida, XML e DANFE por snapshot. Reabrir outro pedido não reaproveita a edição anterior. O diálogo pós-pagamento mantém a configuração existente, rejeita entradas inválidas e transporta a edição válida ao modal NF-e. Não são alterados pedidos, pagamentos efetivos, vendas, históricos, autenticação, isolamento por tenant ou a integração Stone automática.
+
+**Validação local:** `node scripts/test-fiscal-editable-value.mjs` aprovado: 79 cenários de backend, cinco modalidades, valores menores/maiores/inalterados, inválidos antes de efeitos, descontos, consolidado, duplicata, autorização, isolamento, Stone automático, XML e execução dos callbacks/inputs reais da UI, incluindo reabertura e transferência pós-pagamento. `npm run build` aprovado. TypeScript: main atual 52 diagnósticos e branch 52, zero novos, saída 2 por erros preexistentes. A dependência local compartilhada é a mesma nas duas worktrees.
+
+**Regressões:** autorização/data fiscal, limites XML, exportação XML, Stone core/HTTP/order e UI POS aprovados. `test-stone-api.cjs` (expectativa de configuração), `test-stone-pos.cjs` (Account ambígua) e `test-table-reset.cjs` (fixture sem `getDefaultPrinterFormat`) falham igualmente na main `b214401`; não foram corrigidos fora do escopo.
+
+**Implantação e limites:** sem migração, novas variáveis ou alteração no Easypanel. `PDV_TEST_RESET_ON_DEPLOY` permanece desabilitado; envio fiscal por e-mail continua adiado. Nenhum banco real, nota real, pagamento, estorno, certificado ou hardware foi utilizado. PR/merge são a entrega autorizada; deploy é automático, sem acionamento ou monitoramento manual.
+
+## Correção 30/12/2026 — FISC-03/04: campo editável em todos os diálogos manuais
+
+**Referência:** branch `fix/fiscal-value-all-dialogs-20261230`, base `b42842e`, depois do PR #739 integrado.
+
+**Diagnóstico e correção:** NFC-e e NF-e do histórico já possuíam o campo após o PR #739, mas o diálogo `Pagamento Confirmado` ainda dependia de `permitirEdicaoValorNfce`. Essa condição foi removida da renderização, do envio para NFC-e e do transporte para NF-e. Agora os três campos abrem preenchidos e editáveis, sem configuração adicional, com indicação de que a edição afeta somente a nota. O controle antigo na aba Fiscal foi substituído por informação “Sempre ativo”, sem apagar configurações persistidas. A digitação no input não é mais interceptada pelos atalhos Enter/setas dos botões. Valor inválido bloqueia a emissão NFC-e e continua editável no modal NF-e. Backend, pagamentos efetivos, pedidos, histórico, notas existentes, Stone automático e contingências não foram alterados.
+
+**Validação local:** suíte fiscal anterior com 79 cenários dos handlers reais e testes de XML/UI preservada; adicionadas 24 combinações de configuração ausente/desligada/ligada com valor original/editado/inválido, renderização do HTML do card real, propagação para NFC-e/NF-e e navegação por teclado. Regressões de limites XML, exportação e data de autorização aprovadas. Conferir no build os três IDs `nfce-fiscal-value`, `nfe-fiscal-value` e `nfce-post-fiscal-value`, não apenas o código-fonte.
+
+**Preservação:** sem migração, novas variáveis, escrita em produção, emissão real, pagamento ou ação no Easypanel. Reset de deploy continua desabilitado; e-mail fiscal adiado. Merge dispara o fluxo automático habitual, mas não comprova por si só a publicação do bundle novo.
+
+**Diagnóstico público em 30/12/2026, 23:15–23:18 UTC (somente GET):** `/` referencia `/assets/index-Ew01qqmZ.js`; os JS do precache de `/sw.js` não contêm `nfce-fiscal-value` nem `nfe-fiscal-value`. `/api/version` retorna buildId `fc5e2040-cbcb-44e0-a96a-58f3435f0fbe`, builtAt `30/12/26, 12:51`; `pr:353` é um marcador legado fixo e não identifica o PR publicado. Uma compilação isolada de `b42842e` contém ambos os campos, confirmando que a origem pública ainda serve um artefato anterior/incompatível com o PR #739, não somente cache do cliente. A razão operacional (imagem antiga, pipeline ou build anterior ao merge) não pode ser distinguida sem acessar o deploy. Não houve acesso ao Easypanel nem tentativa de reiniciar/publicar manualmente. O próximo deploy precisa reconstruir a main integrada; se o site continuar antigo após o merge, conferir o commit/imagem no histórico do Easypanel.
+
+**Resultado final desta correção:** build aprovado e os três IDs dos campos presentes no bundle gerado; TypeScript baseline52/atual52, zero novos, saída2 legado. Os 79 cenários anteriores, 24 combinações pós-pagamento/HTML e os testes de teclado e XML foram aprovados. Publicação e sessão autenticada reais não foram confirmadas.
+
+## Revisão 30/12/2026 — ORD-06/07: convidado ao lado da forma de pagamento
+
+**Referência:** branch `fix/history-payment-guests-20261230`, base `178b38c` (PR #740 integrado).
+
+**Entregue:** seção Pagamentos do Histórico de Hoje — Mesa/Comanda exibe `Débito — dade`, `PIX — vovo` etc. a partir do `payer` registrado naquele pagamento. O nome deixa de ser repetido abaixo; nomes longos permitem quebra de linha. Método, valor, horário, parcial, caixa, garçom e dados do terminal Stone permanecem. Nome vazio/ausente não gera separador nem rótulo. Não há associação pelo valor, posição dos itens ou lista atual de convidados, nem preenchimento retroativo de registros antigos sem `payer`.
+
+**Correção do vínculo explícito em novos pagamentos:** o filtro de convidado do `PaymentModal` selecionava seus itens, mas não transportava o nome para `payerName` no pagamento manual. `resolvePaymentPayer` agora prioriza o nome digitado e, na ausência dele, usa o filtro explicitamente selecionado somente quando há itens positivos e todos pertencem ao convidado. `Todos`, seleção mista/desconhecida e divisão apenas por valor não assumem o convidado de um filtro anterior. Intenção idempotente, callback e metadado `payerName` do painel Stone recebem o mesmo nome resolvido. O painel Stone preserva `amountCents`/`selectedItems`, mas deixa de priorizar um filtro antigo sobre nome digitado ou de associá-lo a divisão apenas por valor. Contrato `payerName` → `paymentLog[].payer` já existia no servidor e não foi alterado. Nenhum valor, estado financeiro, baixa, integração Stone ou histórico existente é modificado pela melhoria.
+
+**Validação local:** `node scripts/test-history-payment-guests.mjs` aprovado: 18 renderizações reais do callback do cartão, dois convidados, repetição, legado sem nome, parcial/integral, Stone crédito/débito/PIX/desconhecido, caixa/garçom/terminal, escape de caracteres, nome longo e ausência de mutação. Mais 14 seleções de pagador, seis casos da expressão real do metadado Stone (incluindo filtro anterior + parcial sem itens e nome digitado prioritário) e execução real de `paymentIntent`/`submitPayment`, preservando itens, valores, método, requestId no retry e bloqueio de duplo clique. `test-order-command-client.cjs` e `test-stone-pos-ui.cjs` aprovados. Regressão fiscal: 79 cenários de backend + 24 combinações pós-pagamento/HTML/teclado aprovados. `npm run build` aprovado; TypeScript na main fresca e na branch: 52 diagnósticos idênticos (normalizados por posição), zero novos, saída 2 por legado.
+
+**Limites da regressão legada:** `test-order-release-flow.cjs` apresenta quatro falhas idênticas na main intacta `178b38c` e nesta branch: seleção de item já pago; fixture de `add_item` duplicado sem `isStonePaymentInProgress`; falha de persistência em `add_item`; wrapper de ACK de sucesso. São preexistentes e não foram corrigidas fora do escopo. Não declarar toda a suíte ou lint limpos.
+
+**Preservação e publicação:** sem migração, novas variáveis, escrita no banco real, pagamento/estorno/nota real ou ação manual no Easypanel. `PDV_TEST_RESET_ON_DEPLOY` permanece desabilitado; e-mail fiscal segue adiado. PR e merge autorizados; publicação automática e conferência na sessão real são etapas distintas, não confirmadas pelos testes locais.
+
+## Revisão 30/12/2026 — DASH-09/PAY-01/PAY-02: exibir formas de pagamento
+
+**Referência:** branch `feat/payment-method-visibility-20261230`, base `7fffe69` (PR #741 integrado).
+
+**Diagnóstico:** `PizzeriaConfig.paymentDisplayMode` e suas props no Dashboard/WaiterTerminal já existiam, assim como uma lista condicional para teclado. Entretanto, a grade visual ignorava a preferência e mapeava quatro modalidades fixas; o teclado também mantinha quatro posições. O seletor foi substituído pelo switch acessível **Exibir formas de pagamento**, sem criar uma segunda flag ou mudar o contrato persistido. Configuração ausente/`all` mantém o comportamento padrão; `cash_stone` salvo anteriormente é respeitado.
+
+**Entregue:** renderização e teclado usam `PAYMENT_METHODS`. Ligado: Crédito/Débito/PIX/Dinheiro, além de integrações opcionais conforme suas flags. Desligado: somente Dinheiro e painel/botão Stone se já habilitado, ocultando também PIX InfinitePay/InfiniteTap. O painel Stone mantém payload, valor, seleção de convidados e permissões. A preferência comum vem de `pizzariaConfig`, persistida pelo fluxo existente de ACK/broadcast por estabelecimento e consumida por ambos os pais; não são criadas preferências locais distintas por dispositivo.
+
+**Troca com modal aberto:** zera e desmarca apenas rascunhos locais de Crédito/Débito/PIX, preservando Dinheiro; totais e confirmação excluem ocultos imediatamente. Reinicia seleção de teclado, usa o tamanho real da lista e protege índice antigo. Guardas impedem acionar forma oculta ou iniciar PIX/InfiniteTap após a troca. Não cancela pagamentos já enviados a terceiros: seus listeners continuam ativos para reconhecer confirmações. É preferência de apresentação, não nova restrição de autorização no servidor nem cancelamento de cobrança.
+
+**Validação local:** `scripts/test-payment-method-visibility.mjs` aprovado, 24 renderizações do componente real com hooks/serviços simulados (modo ausente/all/cash_stone × Stone/PIX/Tap ligados/desligados), props reais de Dashboard/garçom, switch e payload de atualização, preservação de outras configurações, limpeza de rascunhos, totais, confirmação e teclado. `test-history-payment-guests.mjs`, `test-stone-pos-ui.cjs`, `test-order-command-client.cjs` e `test-provider-auth-recovery.cjs` aprovados; regressão fiscal com 79 cenários + 24 combinações pós-pagamento aprovada. Revisão focal independente sem achados materiais. `npm run build` aprovado; TypeScript baseline fresca e branch com os mesmos 52 diagnósticos, zero novos, saída2 legado — não declarar lint limpo.
+
+**Preservação/limites:** sem alterações de servidor, schema, variáveis ou APIs; sem banco real, cobrança, nota ou terminal físico nos testes. Pedidos, pagamentos, históricos e dados existentes preservados. Reset de deploy desabilitado; e-mail fiscal adiado. PR/merge autorizados, deploy automático habitual sem ação ou monitoramento do Easypanel. Publicação e validação na sessão real não foram confirmadas.
+
+## Revisão 30/12/2026 — PAY-01/PAY-02/PAY-09: proporções do modal de pagamento
+
+**Referência:** branch `fix/payment-modal-layout-20261230`, base `56430ad` (PR #742 integrado).
+
+**Entregue:** ajuste exclusivamente visual do PaymentModal compartilhado e do StonePaymentPanel. Etapa de métodos limitada a 672px em desktop, sem reduzir a seleção de itens (896px); cabeçalho, bordas, ícones e margens menores. Modalidades passam a linhas compactas, inclusive Dinheiro quando é a única forma. Valor mantém destaque sem fonte desproporcional. Campo Pagador e Finalizar ficam alinhados em telas maiores e empilhados no celular; mensagem de erro ocupa linha própria. Botões Stone deixam de esticar por toda a largura desktop e usam largura total em celular. Área de toque mínima de 44px e fechamento com nome acessível; rolagem e limites de altura preservados.
+
+**Preservação funcional:** nenhuma alteração em callbacks, condições/disabled, payloads, valores, estados, endpoints, requestId, polling ou regras financeiras. Mantidas exibição all/cash_stone, permissões de garçom, seleção de convidados, Dinheiro/troco e ações de consultar/cancelar/repetir/estorno orientado da Stone. A apresentação é comum ao Dashboard e app do garçom.
+
+**Validação:** regressões de visibilidade (24 renderizações), convidados, UI Stone, cliente de comandos e fiscal (79 cenários + 24 combinações) aprovadas. `scripts/test-payment-modal-layout.mjs` acrescenta 6 cenários do modal (restrito, todas, dinheiro selecionado, parcial, erro/estado desconhecido e retorno a convidados) e 7 estados Stone, renderizando JSX real com hooks/serviços simulados. CSS obtido do build real; Chromium local com emulação de viewport gerou e mediu 18 capturas em 1366×900, 390×844 e 320×568: sem overflow horizontal, botões de Dinheiro/Enviar/Finalizar dentro das proporções verificadas e rodapé acessível. Inspeção visual de desktop e celular realizada. Captura comum de janela foi substituída por emulação de viewport devido ao mínimo de500px do Chromium; não confundir essa limitação do teste com defeito do modal.
+
+**Qualidade/limites:** revisão focal independente sem achados materiais; build aprovado; TypeScript baseline fresca e branch com os mesmos52 diagnósticos, zero novos, saída2 legado. Sem teste autenticado na sessão do usuário, banco real, transação, nota ou terminal físico. Sem migração/variáveis novas; dados preservados, reset de deploy desabilitado e e-mail fiscal adiado. PR/merge seguem o fluxo habitual; não acionar nem monitorar Easypanel manualmente e não afirmar publicação confirmada pelo merge.
+
+## Revisão 30/12/2026 — PAY-01/PAY-02: Dinheiro compacto e ação redundante
+
+**Referência:** branch `fix/compact-cash-button-20261230`, base `c8283bd` (PR #743 integrado).
+
+**Dinheiro compacto e rodapé contextual (revisão de 30/12/2026).** Em `cash_stone`, o cartão Dinheiro inativo usa largura do conteúdo, sem padding externo duplicado, alvo de toque de 44px e ícone de 28px; selecionado, limita-se a 256px para valor/troco. A grade não estica o cartão. O botão Finalizar Pagamento não aparece nesse modo: Confirmar no submodal Dinheiro já abre a confirmação final existente e Stone permanece confirmada pela integração. Preservar o retorno para itens/convidados após liquidação Stone. Quando o valor de Dinheiro é editado e deixa diferença no saldo, exibir Confirmar valor ajustado usando o handler existente, sem perder pagamento parcial. No modo `all`/ausente, manter Finalizar para modalidades manuais. Nenhum handler financeiro, valor, requestId, callback, disabled ou contrato de servidor foi alterado.
+
+**Evidências:** teste real de layout com 7 cenários do modal e 7 estados Stone; confirmação Dinheiro integral/parcial e confirmação final preservadas. 21 capturas e medições locais em1366/390/320px aprovadas: cartão Dinheiro inativo de aproximadamente117×46px, selecionado até256px, sem overflow horizontal. Modo restrito não contém Finalizar Pagamento; modalidades manuais, valor ajustado e retorno aos convidados continuam acessíveis. Visibilidade24, convidados18/14/6, Stone UI e cliente de comandos aprovados. Revisão focal independente sem achados materiais. Build aprovado; TypeScript baseline fresca52/atual52, zero novos, saída2 legado (lint não limpo).
+
+**Preservação e limites:** nenhuma migração, acesso/escrita em banco real, cobrança/estorno/nota, hardware ou ação no Easypanel. Dados preservados; reset de deploy desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas.
+
+## Revisão 30/12/2026 — PAY-01/PAY-02/PAY-09: colunas Stone e Dinheiro
+
+Referência: `fix/payment-stone-cash-columns-20261230`, base `7f0c42d` (PR #744).
+
+**Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, alinhados pelo topo na mesma linha a partir de640px. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
+
+Validação: 7 cenários do modal, 7 estados Stone e 28 capturas/medições em1366/640/390/320px aprovados; geometria confirma as colunas e o alinhamento vertical, sem overflow. Visibilidade24, convidados18/14/6, Stone UI e comandos aprovados. Revisão focal sem achados materiais; build aprovado; TypeScript52/52, zero novos, saída2 legado. A limpeza temporária do capturador retornou ENOTEMPTY após todas as capturas; registros salvos foram conferidos independentemente. Não houve falha de layout.
+
+Sem migração, banco, operação financeira, nota ou hardware real. Dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas, sem ação no Easypanel.
+
+## Revisão 30/12/2026 — PAY-01/PAY-02: centralizar Dinheiro
+
+Referência: `fix/payment-cash-centered-20261230`, base `55ab4f2` (PR #745).
+
+**Dinheiro centralizado (30/12/2026).** No modo Dinheiro/Stone, o cartão Dinheiro fica centralizado horizontal e verticalmente na área direita; painel Stone permanece à esquerda. Mantidos tamanho compacto, valor/troco, adaptação mobile e modos completo/Stone desligada. Alteração de uma linha de classes, sem modificar eventos, valores, confirmações ou dados.
+
+7 cenários do modal e 7 estados Stone; 28 capturas/medições em1366/640/390/320px confirmam centralização, proporções e ausência de overflow. Visibilidade24 e confirmação Dinheiro integral/parcial aprovadas; build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
+
+Sem migração, banco ou operação financeira real; dados preservados, reset desabilitado e e-mail fiscal adiado. Publicação automática e sessão real não confirmadas; sem intervenção no Easypanel.
+
+## Revisão 30/12/2026 — FIN-03/FIN-04/PRINT-10/DASH-07: detalhamento STONE
+
+Referência: branch `feat/cash-report-stone-breakdown-20261230`, base `51e36f5` (PR #746 integrado).
+
+**Entrega.** A seção CARTÕES passa a STONE, com crédito por bandeira, débito por bandeira, PIX e total bruto. Apenas pagamentos com provider `STONE_CONNECT` ou `STONE_POS_APP` são atribuídos à Stone; suporta `brand` da raiz e `stone.brand` do terminal. Bandeira/modalidade ausentes ficam explícitas. Novos campos são incluídos no JSON do snapshot existente, sem migração; históricos sem detalhamento mostram N/D, sem regravação ou backfill. As somas financeiras gerais e os filtros de pedidos/turno/caixa não mudam. Estornos não são deduzidos da seção bruta e isso é informado no impresso; não há alteração no processamento de pagamentos ou estornos.
+
+**Validação real.** Cinco suítes locais aprovadas: `test-cash-register-report.cjs`, `test-cash-register-stone-report.cjs` (16 cenários novos), `test-cash-register-state.cjs`, `test-stone-order.cjs` e `test-stone-terminal-payment-state.cjs`. Cobertura: modalidades/bandeiras dos dois providers, exclusão de manuais, centavos, identidade por operação sem colapsar a cobrança, valores/status inválidos, estornos brutos, ausência de bandeira, turno/caixa/finalização/liberação, fallback de pagamentos, duas chamadas isoladas com IDs iguais, snapshot JSON/legado, zero versus N/D, HTML seguro, texto e ESC/POS 48/32 colunas e bytes de corte. A revisão focal corrigiu a quebra da mensagem N/D de movimentações que já tinha33 caracteres no50mm e protegeu os novos acumuladores contra chaves herdadas de objetos. Build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
+
+**Exemplo e limites.** Prévia completa gerada pelo helper real com dados fictícios, inspecionada visualmente: recebidoR$400,00, StoneR$360,00 (créditoR$220,00, débitoR$100,00, PIXR$40,00) e dinheiroR$40,00. Sem acesso ao banco, operação financeira/fiscal real, terminal ou impressora física. Sem migrações/variáveis novas; dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; deploy automático e sessão real não confirmados, sem ação no Easypanel. Alinhamento, acentos e corte na Bematech física permanecem pendentes.
+
+## Revisão 30/12/2026 — FIN-03/FIN-04/PRINT-10/DASH-07: meios de pagamento com Stone
+
+Referência: branch `fix/cash-report-payment-stone-totals-20261230`, base `626c8cc` (PR #747 integrado).
+
+**Entrega.** MEIOS DE PAGAMENTO consolida PIX manual + Stone e Cartão manual + crédito/débito Stone de todas as bandeiras. Os registros Stone já canônicos já eram incluídos; a alteração resolve também modalidade em metadados/aliases e compartilha uma seleção única de recebimentos confirmados e distintos entre os totais gerais e o detalhamento STONE. Nunca soma os agregados `stone*Totals` novamente. Pagamentos Stone inválidos, pendentes, falhos, cancelados, entradas de estorno e duplicidades identificadas não inflacionam `totalPaid`/métodos. Recebimentos originais marcados posteriormente com `refunded` continuam brutos, conforme a regra impressa. Dinheiro e demais métodos manuais, itens, descontos, filtros de turno/caixa e o fluxo real de pagamento não foram alterados. Histórico mantém os valores salvos, sem recomputar ou regravar snapshots.
+
+**Validação.** Seis suítes locais aprovadas: relatório base, detalhamento Stone (16 cenários), consolidação (8 cenários novos), estado do caixa, `stone-order` e estado de pagamento do terminal. Cobrem soma manual/Connect/terminal, crédito+débito, aliases, não duplicar pagamentos já canônicos, identidades de operação versus mesma cobrança, estados inválidos/estornos, modalidade desconhecida, valor digitado, total pago/dinheiro/Stone, snapshots e impressão 80/50mm. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado (lint não limpo). Prévia fictícia gerada pelo helper e inspecionada: CartãoR$350,00 (manualR$30,00 + StoneR$320,00), PIXR$50,00 (manualR$10,00 + StoneR$40,00), dinheiroR$40,00, recebidoR$440,00 e detalhamento StoneR$360,00.
+
+**Preservação/limites.** Sem migração, variável nova, banco, transação financeira/fiscal real ou hardware. Dados preservados e reset de deploy desabilitado; e-mail fiscal segue adiado. PR/merge pelo fluxo habitual. Publicação automática, sessão real e impressão física não verificadas; nenhuma ação no Easypanel.
+
+## Revisão 02/01/2027 — AUTH-03/08/10/13: acesso Delivery por estabelecimento
+
+Referência: branch `feat/delivery-module-access-20270102`, base `6b46a16` (PR #748 integrado); complemento no repositório `urbano70/fechaconta-delivery`, branch `feat/fechaconta-module-access-20270102`, base `95da2d5`.
+
+**Entrega.** ADM dev concede Módulo Delivery por empresa; portal mostra o botão de mesmo estilo abaixo do PDV e abre outra aba no gestor correto por ticket descartável. Permissão versionada privada revoga acessos anteriores. Delivery autentica toda operação administrativa, deriva tenant da sessão e não libera demo em falhas. Boas-vindas motivadoras persistem por empresa apenas após CTA confirmado. Não substitui ou implementa novos fluxos de pedidos, pagamentos, caixa, estoque ou fiscal.
+
+**Validação.**13 cenários locais backend/nova aba PDV, parser/allowlist/UI,5 cenários de interoperabilidade dos helpers reais (incluindo duas empresas, consumo concorrente, replay, revogação, expiração, onboarding e logout) e170 testes Delivery em22 arquivos aprovados. Estes incluem10 cenários de guard/handler reais,7 de cliente de sessão e8 de persistência. Auth/profile/branding do PDV aprovados. Builds aprovados; Delivery TypeScript aprovado; PDV baseline52/atual52, zero novos, saída2 legado, portanto lint não limpo. Os testes legados `test-admin-http-client` e `test-table-reset` falham também na main intacta, por expectativa textual antiga de Bearer e fixture AST sem `getDefaultPrinterFormat`, respectivamente; não são regressões desta entrega.
+
+**Persistência/limites.** Usa namespaces privados de `public.config` existentes, sem migração ou novo segredo obrigatório. Nenhuma permissão real foi ativada, nenhum dado de cliente usado em testes e nenhuma transação financeira/fiscal ou limpeza executada. Reset permanece desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual, Delivery protegido antes do PDV; deploy automático e sessão real não verificados, sem ação manual no Easypanel/Vercel. Detalhes em `docs/DELIVERY-IMPLANTACAO.md` e PRD do Delivery.

@@ -123,3 +123,98 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] [PR #663](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/pull/663) preparado, commit funcional `453c8f6`; merge autorizado com resultado registrado na entrega final. Deploy automático pelo Easypanel, sem acionamento ou monitoramento manual.
 - [ ] Configurar `STONE_SERVICE_REFERER_NAME`, serial/modo e Account/chave corretos; manter desligado até o roteiro autorizado.
 - [ ] Homologar fisicamente com a Stone: unidade/valor exibido, Account/terminal, entrega autenticada originada pelo provedor, pagamento integral, estorno e fiscal/fechamento. Nenhum pedido remoto, cobrança ou nota real foi enviado nesta implementação.
+
+## Valor fiscal editável — 30/12/2026
+
+- [x] Modal NFC-e e modal NF-e abrem com valor líquido do pedido preenchido e editável; reinicializar a cada abertura/pedido, sem exigir configuração nova.
+- [x] Validar valor positivo e até duas casas no cliente/servidor; enviar `valorOverride` também nas contingências. Vazio/zero/negativo/não finito inválido não pode iniciar emissão nem retornar silenciosamente ao total antigo.
+- [x] Ratear itens fiscais em centavos e usar o valor informado em total, pagamento fiscal, hash, XML e intenção para DANFE, sem mudar venda/pedidos/paymentLog/históricos ou Stone automático.
+- [x] 79 cenários de backend e testes de XML/UI/callbacks/reabertura/pós-pagamento aprovados; regressões fiscais e Stone core/HTTP/order/UI aprovadas. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. Três testes legados falham igualmente na base e foram registrados no PRD.
+- [x] Atualizar FISC-03/04/05 no PRD e mapa; nenhuma migração ou escrita em produção; manter reset de deploy desabilitado e e-mail fiscal adiado.
+- [x] PR #739 integrado na main em `b42842e`; deploy automático não foi confirmado na entrega original.
+- [ ] Usuário conferir os dois modais na sessão real após publicação. Nenhuma nota real foi emitida nos testes.
+
+## Correção de cobertura fiscal — 30/12/2026, pós-pagamento
+
+- [x] Remover condição `permitirEdicaoValorNfce` da edição pós-pagamento e transporte do valor, exibindo campo sempre preenchido/editável para NFC-e e NF-e. Trocar toggle antigo por informação “Sempre ativo”, preservando dados.
+- [x] Não interceptar Enter/setas durante edição; bloquear emissão NFC-e inválida sem restaurar silenciosamente o valor original.
+- [x] Testar o HTML real do card e os callbacks com configuração ausente/false/true: 24 combinações aprovadas, mais os 79 cenários fiscais anteriores. Sem emissão real, sem mudança de backend/pagamento/pedido.
+- [ ] Confirmar PR e merge desta correção; publicação automática e validação da sessão real são etapas distintas.
+- [x] Build aprovado, três IDs presentes no bundle local, TypeScript baseline52/atual52, zero novos.
+- [x] Conferência pública somente leitura: frontend servido ainda não contém campos do PR #739; registrar diferença no PRD, sem alegar publicação nem acessar/reiniciar Easypanel.
+
+## Convidado ao lado do pagamento no histórico — 30/12/2026
+
+- [x] No Histórico de Hoje — Mesa/Comanda, exibir `forma — convidado/pagador` usando exclusivamente `paymentLog[].payer`, sem repetir o nome abaixo; preservar valor, horário, parcial, caixa, garçom e Stone.
+- [x] Nos novos pagamentos manuais, transportar o nome digitado ou o convidado explicitamente filtrado somente se todos os itens selecionados positivos lhe pertencerem. Sem inferir por valor, seleção mista, Todos ou divisão apenas por valor; preservar callback e requestId idempotente.
+- [x] Não reescrever histórico antigo sem payer, não alterar valores/baixa/servidor, não migrar banco e não apagar dados. Reset de deploy desabilitado; e-mail fiscal adiado.
+- [x] Suíte focal: 18 renderizações reais, dois convidados/repetição/legado, 14 seleções, seis metadados Stone, callback e retry aprovados. Cliente de comandos, UI Stone e 79 cenários fiscais + 24 combinações pós-pagamento aprovados. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado.
+- [x] Teste legado `test-order-release-flow.cjs` comparado com main intacta: mesmas falhas preexistentes, sem mudança em servidor/fechamento. Detalhes no PRD e PR. Atualizar ORD-06/07 e mapa nesta entrega; resultado do PR/merge na resposta final.
+- [ ] Conferir publicação automática e a tela na sessão real. Merge não comprova deploy; não acionar ou monitorar Easypanel manualmente.
+
+## Exibir formas de pagamento — 30/12/2026
+
+- [x] Adicionar switch acessível em Configuração da forma de pagamento, reaproveitando `paymentDisplayMode`: `all`/ausente ligado por padrão; `cash_stone` desligado. Respeitar preferência salva, sem flag duplicada ou migração.
+- [x] Mesma UI compartilhada no Dashboard e app do garçom: ligado mantém modalidades atuais; desligado mostra Dinheiro e Stone se habilitada, ocultando Crédito/Débito/PIX e extras InfinitePay/InfiniteTap. Não ativar Stone nem alterar permissões.
+- [x] Grade e teclado usam a mesma lista; limpar somente rascunhos ocultos na troca, preservar Dinheiro e excluir ocultos de totais/confirmação. Manter callbacks de cobranças externas já enviadas, sem cancelamento implícito.
+- [x] 24 renderizações reais com hooks simulados, controle/callbacks reais, pais Dashboard/garçom, troca de modo, totais e teclado aprovados. Regressões de convidados, Stone UI, comandos, recuperação do provider e 79+24 cenários fiscais aprovados. Revisão focal aprovada; build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado.
+- [x] Atualizar PRD DASH-09/PAY-01/PAY-02 e mapa. Sem backend/migração/escrita em produção ou operação financeira real; preservar dados, reset de deploy desabilitado e e-mail fiscal adiado. PR/merge autorizados; resultado registrado na entrega final.
+- [ ] Conferir publicação automática e funcionamento na sessão real do Dashboard e app do garçom. Não acionar nem monitorar Easypanel manualmente.
+
+## Modal de pagamento proporcional — 30/12/2026
+
+- [x] Compactar a etapa de métodos em desktop (672px), preservando largura da seleção de itens; reduzir cabeçalho, margens, ícones, bordas e cartões. Dinheiro em linha, sem botão alto; Pagador/Finalizar alinhados em desktop e empilhados em celular.
+- [x] Botões Stone com largura proporcional no desktop e total no celular, área de toque mínima de 44px, avisos e estados preservados. Sem mudanças de callbacks/disabled/payloads, valores, all/cash_stone, permissões ou integrações.
+- [x] Teste de layout com 6 cenários do modal e 7 estados Stone; 18 capturas e medições locais em larguras1366/390/320, sem overflow horizontal e com rodapé acessível. Revisão focal independente aprovada.
+- [x] Regressões de visibilidade24, convidados, Stone UI, comandos e fiscal79+24 aprovadas; build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado. PRD PAY-01/02/09 e mapa atualizados.
+- [x] Sem banco real, cobrança/estorno/nota ou hardware real; dados preservados, reset de deploy desabilitado e e-mail fiscal adiado. Resultado do PR/merge registrado na entrega final.
+- [ ] Conferir publicação automática e a tela na sessão real; não acionar nem monitorar Easypanel manualmente.
+
+## Revisão de Dinheiro e Finalizar — 30/12/2026
+
+- [x] Dinheiro no modo restrito com largura do conteúdo (~117×46px inativo), sem faixa esticada; selecionado com limite256px e valor/troco legíveis. Alvo de toque44px preservado.
+- [x] Retirar Finalizar redundante de Dinheiro/Stone; preservar confirmação final de Dinheiro, ações manuais do modo completo, Confirmar valor ajustado quando necessário e retorno aos convidados após Stone.
+- [x] 7 cenários do modal, 7 estados Stone, confirmação integral/parcial e 21 capturas/medições locais aprovados. Regressões de visibilidade, convidados, Stone UI e comandos aprovadas; revisão focal sem achados materiais.
+- [x] Build aprovado; baseline TypeScript52/atual52, zero novos, saída2 legado. PRD PAY-01/02 e mapa atualizados; sem migração ou operação real. Dados preservados, reset desabilitado e e-mail adiado.
+- [ ] Confirmar publicação automática e visual na sessão real após PR/merge; não acionar ou monitorar Easypanel manualmente.
+
+## Stone/Dinheiro em colunas — 30/12/2026
+
+- [x] **Stone à esquerda e Dinheiro à direita (30/12/2026).** Em `cash_stone` com Stone habilitada, painel Stone inteiro na coluna esquerda e Dinheiro compacto na direita, alinhados pelo topo na mesma linha a partir de640px. Coluna direita160px, com valor/troco adaptados quando selecionado. Em celular estreito, Stone vem acima de Dinheiro para preservar avisos e campos legíveis. `all`/ausente e Stone desligada preservam a disposição anterior, sem coluna vazia. Props, callbacks, disabled, valores, confirmação, convidados, polling e backend não mudam.
+- [x] Validação: 7 cenários do modal, 7 estados Stone e 28 capturas/medições em1366/640/390/320px aprovados; geometria confirma as colunas e o alinhamento vertical, sem overflow. Visibilidade24, convidados18/14/6, Stone UI e comandos aprovados. Revisão focal sem achados materiais; build aprovado; TypeScript52/52, zero novos, saída2 legado. A limpeza temporária do capturador retornou ENOTEMPTY após todas as capturas; registros salvos foram conferidos independentemente. Não houve falha de layout.
+- [x] PRD PAY-01/02/09 e mapa atualizados. Sem migração, banco, operação financeira, nota ou hardware real. Dados preservados, reset desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual; publicação automática e sessão real não confirmadas, sem ação no Easypanel.
+- [ ] Conferir publicação automática e visual na sessão real.
+
+## Dinheiro centralizado na área direita — 30/12/2026
+
+- [x] **Dinheiro centralizado (30/12/2026).** No modo Dinheiro/Stone, o cartão Dinheiro fica centralizado horizontal e verticalmente na área direita; painel Stone permanece à esquerda. Mantidos tamanho compacto, valor/troco, adaptação mobile e modos completo/Stone desligada. Alteração de uma linha de classes, sem modificar eventos, valores, confirmações ou dados.
+- [x] 7 cenários do modal e 7 estados Stone; 28 capturas/medições em1366/640/390/320px confirmam centralização, proporções e ausência de overflow. Visibilidade24 e confirmação Dinheiro integral/parcial aprovadas; build aprovado. TypeScript baseline52/atual52, zero novos, saída2 legado; lint não limpo.
+- [x] PRD e mapa atualizados. Sem migração, banco ou operação financeira real; dados preservados, reset desabilitado e e-mail fiscal adiado. Publicação automática e sessão real não confirmadas; sem intervenção no Easypanel.
+- [ ] Conferir publicação automática e visual na sessão real após PR/merge.
+
+## Relatório de caixa — STONE por modalidade e bandeira — 30/12/2026
+
+- [x] Substituir CARTÕES por STONE: crédito e débito separados por bandeira, PIX e total bruto. Usar somente `STONE_CONNECT`/`STONE_POS_APP`; não atribuir cartões/PIX manuais à Stone. Bandeira e modalidade não identificadas ficam explícitas. Valores brutos, com aviso de que estornos não são deduzidos.
+- [x] Preservar totais gerais, filtros, pagamentos, histórico e processamento Stone. Campos novos no `report_data` JSON existente, sem migração; snapshots antigos mostram N/D e não são regravados. Somar centavos e deduplicar identidade de operação, nunca cobrança isolada/valor. Proteger rótulos de bandeiras e manter as saídas compartilhadas.
+- [x] Cinco suítes locais aprovadas; 16 cenários novos cobrem formatos Connect/terminal, bandeiras/modalidades/PIX, manuais, estornos, estados inválidos, deduplicação, filtros, snapshots, duas chamadas isoladas, HTML e ESC/POS 80/50mm. Corrigida a quebra da mensagem N/D antiga de33 caracteres no50mm. Build aprovado; TypeScript52/52, zero novos, saída2 legado (lint não limpo). Exemplo fictício completo gerado e inspecionado.
+- [x] PRD/mapa atualizados; sem banco ou operação real, migração ou variável nova. Dados preservados, reset desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar publicação automática e conferir acentos/alinhamento/corte na impressora física; sem monitoramento ou intervenção no Easypanel nesta entrega.
+
+## Meios de pagamento — manuais + Stone — 30/12/2026
+
+- [x] PIX soma manual + Stone; Cartão soma manual + crédito/débito Stone de todas as bandeiras. Resolver modalidade por metadados/aliases; manter detalhamento STONE, sem adicionar seus agregados novamente.
+- [x] Seleção única de recebimentos Stone válidos/distintos para métodos, total pago e detalhamento. Preservar dinheiro/demais manuais, itens/descontos, filtros e snapshots salvos; não alterar pagamento real ou atribuição de caixa.
+- [x] Oito cenários novos e cinco suítes de regressão aprovados; texto/HTML/ESC-POS80/50mm e snapshots cobertos. Build aprovado; TypeScript52/52, zero novos, saída2 legado (lint não limpo). Prévia fictícia completa gerada e inspecionada.
+- [x] PRD/mapa atualizados; sem migração, variável nova, banco/operação real ou limpeza. Reset desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar publicação automática/sessão real e impressão física; sem intervenção ou monitoramento do Easypanel.
+
+## Delivery por estabelecimento — 02/01/2027
+
+- [x] ADM dev → Estabelecimentos → Permissões da conta, toggle Módulo Delivery por empresa; GET/PUT privados, persistência antes de sucesso e estado isolado na troca de empresa. Owner não concede permissão; ausência=false.
+- [x] Portal autorizado → Acessar Modo Delivery abaixo de Abrir seu PDV, mesmo estilo; nova aba imediata, opener removido, ticket90s e URL permitida. Bloqueio de popup/falha/resposta antiga não navega incorretamente; revalidação foco/visibilidade/30s.
+- [x] Delivery valida sessão8h/módulo/versão em toda API de gerente, troca ticket em UPDATE atômico, recusa replay/expiração/tenant forjado e falha fechado. Público/checkout/rider separados, sem fallback demo no gestor autenticado.
+- [x] Primeiro acesso com boas-vindas motivadoras e orientação sobre cardápio/entrega/taxas/entregadores; confirmação persistente/idempotente por empresa, apenas após CTA. Não representa configuração concluída.
+- [x] Testes locais:13 cenários backend/nova aba PDV, teste parser/allowlist/UI,5 cenários interoperáveis dos helpers reais PDV→Delivery e170 testes Delivery em22 arquivos (incluindo10 cenários de guard/handler reais). Auth/profile/branding aprovados. Builds dos dois projetos e Delivery check aprovados; resultado da comparação TypeScript final registrado no PR (baseline52; lint legado não limpo).
+- [x] Duas falhas de testes antigos reproduzidas na main intacta: test-admin-http-client busca literal Bearer token enquanto o cliente usa effectiveToken; test-table-reset não inclui getDefaultPrinterFormat na fixture AST. Não são regressões Delivery; não alterados nesta entrega.
+- [x] PRD AUTH-03/08/10 e nova AUTH-13, mapa revisão1.17 e guia de implantação atualizados; PRD/env Delivery atualizados. Sem migração, novo segredo obrigatório, banco/operação financeira real ou limpeza. Dados preservados; reset desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar deploy automático e validação na sessão real. Nenhuma permissão real foi ativada; após publicação, responsável libera individualmente no ADM dev. Sem intervenção/monitoramento Easypanel/Vercel.

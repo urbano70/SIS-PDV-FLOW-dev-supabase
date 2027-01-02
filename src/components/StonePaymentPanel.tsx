@@ -403,21 +403,21 @@ export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerN
   const missingText = visibleOptions?.missing?.length ? visibleOptions.missing.map(missingMessage).join(' ') : null;
 
   return (
-    <section className="mt-3 rounded-2xl border-2 border-stone-300 bg-stone-50 p-3 shadow-sm" aria-label="Pagamento Stone">
+    <section className="mt-3 rounded-xl border border-stone-200 bg-stone-50/80 p-3" aria-label="Pagamento Stone">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-800 text-white">
-            <CreditCard size={17} />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-800 text-white">
+            <CreditCard size={16} />
           </div>
           <div className="min-w-0">
             <p className="text-sm font-bold leading-tight text-stone-800">Stone Connect</p>
-            <p className="text-[9px] leading-tight text-stone-500">Cobrança pelo valor selecionado e saldo pendente</p>
+            <p className="text-[10px] leading-snug text-stone-500">Cobrança pelo valor selecionado e saldo pendente</p>
           </div>
         </div>
-        {visibleOptions && <span className="rounded-full bg-stone-200 px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-stone-600">{visibleOptions.mode}</span>}
+        {visibleOptions && <span className="shrink-0 rounded-md bg-stone-200/70 px-2 py-1 text-[9px] font-semibold uppercase tracking-wide text-stone-600">{visibleOptions.mode}</span>}
       </div>
 
-      <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] leading-snug text-amber-900">
+      <p className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50 px-2.5 py-1.5 text-[10px] leading-snug text-amber-900">
         Não altere o valor no POS. O valor selecionado e o saldo pendente são calculados pelo sistema e validados no servidor.
       </p>
 
@@ -462,7 +462,7 @@ export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerN
       {terminalReady && (
         <>
           {visibleOptions?.mode === 'listed' ? (
-            <p className="mt-2 rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-2 text-[9px] leading-snug text-blue-900">
+            <p className="mt-2 rounded-lg border border-blue-200/70 bg-blue-50 px-2.5 py-1.5 text-[10px] leading-snug text-blue-900">
               Modo listado: depois do envio, selecione esta comanda na máquina Stone.
             </p>
           ) : (
@@ -507,42 +507,42 @@ export default function StonePaymentPanel({ isOpen, orderId, amountCents, payerN
             <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[9px] font-bold leading-snug text-amber-900">{canMutateMessage}</p>
           )}
 
-          <div className="mt-2 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2 sm:justify-end">
             {paymentPaid && (
-              <button type="button" onClick={() => setShowRefundHelp(true)} disabled={isLoading || isSubmitting || isCancelling} className="flex-1 rounded-xl border border-amber-300 bg-white px-2 py-2 text-[9px] font-bold text-amber-800 disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => setShowRefundHelp(true)} disabled={isLoading || isSubmitting || isCancelling} className="min-h-11 flex-1 sm:flex-none rounded-lg border border-amber-300 bg-white px-3 py-2 text-[11px] font-semibold text-amber-800 disabled:cursor-wait disabled:opacity-40">
                 <RotateCcw size={12} className="mr-1 inline" /> Como estornar
               </button>
             )}
             {(paymentPaid || paymentRefunded) && (
-              <button type="button" onClick={() => { void handleRefreshFinancialStatus(); }} disabled={isLoading || isSubmitting || isCancelling} className="flex-1 rounded-xl border border-stone-300 bg-white px-2 py-2 text-[9px] font-bold text-stone-700 disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleRefreshFinancialStatus(); }} disabled={isLoading || isSubmitting || isCancelling} className="min-h-11 flex-1 sm:flex-none rounded-lg border border-stone-300 bg-white px-3 py-2 text-[11px] font-semibold text-stone-700 disabled:cursor-wait disabled:opacity-40">
                 <RefreshCcw size={12} className="mr-1 inline" /> Atualizar status
               </button>
             )}
             {activeRequest && !requestSettled && !transportUncertain && !!visibleRequest?.externalOrderId && (
-              <button type="button" onClick={() => { void handleCancel(); }} disabled={isLoading || isSubmitting || isCancelling || !canMutateRef.current()} className="flex-1 rounded-xl border border-red-300 bg-white px-2 py-2 text-[9px] font-bold text-red-700 disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleCancel(); }} disabled={isLoading || isSubmitting || isCancelling || !canMutateRef.current()} className="min-h-11 flex-1 sm:flex-none rounded-lg border border-red-300 bg-white px-3 py-2 text-[11px] font-semibold text-red-700 disabled:cursor-wait disabled:opacity-40">
                 {isCancelling ? 'Cancelando…' : 'Cancelar cobrança'}
               </button>
             )}
             {(visibleRequest?.state === 'UNKNOWN' || transportUncertain || pollingExpired) && (
-              <button type="button" onClick={() => { void handleRefresh(); }} disabled={isLoading || isSubmitting} className="flex-1 rounded-xl border border-stone-300 bg-white px-2 py-2 text-[9px] font-bold text-stone-700 disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleRefresh(); }} disabled={isLoading || isSubmitting} className="min-h-11 flex-1 sm:flex-none rounded-lg border border-stone-300 bg-white px-3 py-2 text-[11px] font-semibold text-stone-700 disabled:cursor-wait disabled:opacity-40">
                 <RefreshCcw size={12} className="mr-1 inline" /> Consultar status
               </button>
             )}
             {!visibleRequest ? (
-              <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} aria-busy={isSubmitting} className="flex-1 rounded-xl bg-stone-800 px-2 py-2 text-[9px] font-bold text-white transition-opacity disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} aria-busy={isSubmitting} className="min-h-11 w-full sm:w-auto sm:min-w-44 rounded-lg bg-stone-800 px-4 py-2.5 text-xs font-semibold text-white transition-opacity disabled:cursor-wait disabled:opacity-40">
                 {isSubmitting ? 'Enviando…' : visibleOptions?.mode === 'listed' ? 'Enviar para a Stone' : 'Enviar crédito/débito'}
               </button>
             ) : visibleRequest.state === 'FAILED' ? (
-              <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} className="flex-1 rounded-xl border border-red-300 bg-white px-2 py-2 text-[9px] font-bold text-red-700 disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleSubmit(); }} disabled={submitDisabled} className="min-h-11 w-full sm:w-auto rounded-lg border border-red-300 bg-white px-4 py-2.5 text-xs font-semibold text-red-700 disabled:cursor-wait disabled:opacity-40">
                 Tentar nova cobrança
               </button>
             ) : visibleRequest.state === 'CANCELED' ? (
-              <button type="button" onClick={() => { void handleSubmit(true); }} disabled={isLoading || isSubmitting || isCancelling || !terminalReady || !canMutateRef.current()} className="flex-1 rounded-xl border border-stone-400 bg-stone-800 px-2 py-2 text-[9px] font-bold text-white disabled:cursor-wait disabled:opacity-40">
+              <button type="button" onClick={() => { void handleSubmit(true); }} disabled={isLoading || isSubmitting || isCancelling || !terminalReady || !canMutateRef.current()} className="min-h-11 w-full sm:w-auto rounded-lg border border-stone-400 bg-stone-800 px-4 py-2.5 text-xs font-semibold text-white disabled:cursor-wait disabled:opacity-40">
                 {isSubmitting ? 'Enviando novamente…' : 'Enviar novamente'}
               </button>
             ) : null}
           </div>
-          {!visibleRequest && !transportUncertain && <p className="mt-1.5 text-center text-[8px] text-stone-500">O envio só ocorre ao clicar no botão.</p>}
+          {!visibleRequest && !transportUncertain && <p className="mt-1.5 text-center sm:text-right text-[10px] text-stone-500">O envio só ocorre ao clicar no botão.</p>}
 
           {showRefundHelp && paymentPaid && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Orientações de estorno">
