@@ -4,6 +4,7 @@ import { nameToSlug, slugCandidates, isValidSlug } from "./src/lib/tenant-slug.t
 import { EventEmitter } from "node:events";
 import { createServer } from "http";
 import { Server } from "socket.io";
+import { registerDeliveryDevRoutes, registerDeliveryOwnerRoutes } from "./src/server/delivery-access.ts";
 import path from "path";
 import fs from "fs";
 import os from "os";
@@ -4570,6 +4571,10 @@ Enviado via FechaConta · fechaconta.app
     sendAdminAuthFailure(res, authorization as any);
     return null;
   };
+  registerDeliveryOwnerRoutes({
+    app, getDb: () => db, json: express.json({ limit: '4kb' }),
+    requireOwner: requireAdminHttp, appUrl: process.env.DELIVERY_APP_URL,
+  });
   const authorizeStonePosRequest = async (req: any, res: any) => {
     const adminAuthorization = await authorizeAdminRequest(req, {
       getUser: getSupabaseUser,
@@ -8521,6 +8526,10 @@ Enviado via FechaConta · fechaconta.app
       }
       return true;
     };
+
+    registerDeliveryDevRoutes({
+      app, getDb: () => db, json: express.json({ limit: '4kb' }), requireDev: requireDevToken,
+    });
 
     app.post('/api/dev/login', express.json(), (req, res) => {
       const { username, password } = req.body || {};

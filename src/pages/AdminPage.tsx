@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import './AdminPage.css';
 import { useNavigate } from 'react-router-dom';
+import { parseDeliveryModuleResponse } from '../lib/delivery-module';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface Tenant {
@@ -1105,6 +1106,136 @@ function FichaCliente({ tenantId }: { tenantId: string }) {
 }
 
 // ── Tenant Detail ─────────────────────────────────────────────────────────────
+function DeliveryPermissionsCard({ tenantId }: { tenantId: string }) {
+  const [deliveryEnabled, setDeliveryEnabled] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const requestVersionRef = React.useRef(0);
+  const mountedRef = React.useRef(false);
+  const savedTimerRef = React.useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      window.clearTimeout(savedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const requestVersion = ++requestVersionRef.current;
+    const controller = new AbortController();
+    let active = true;
+    setDeliveryEnabled(null);
+    setStatus('loading');
+    setError('');
+
+    void (async () => {
+      try {
+        const response = await devFetch(
+          '/api/dev/tenants/' + encodeURIComponent(tenantId) + '/modules',
+          { signal: controller.signal, cache: 'no-store' },
+        );
+        let payload: unknown = null;
+        try { payload = await response.json(); } catch { /* resposta inválida */ }
+        if (!response.ok) throw new Error('Não foi possível carregar as permissões.');
+        const parsed = parseDeliveryModuleResponse(payload);
+        if (!active || controller.signal.aborted || !mountedRef.current ||
+            requestVersionRef.current !== requestVersion) return;
+        setDeliveryEnabled(parsed.permissions.delivery);
+        setStatus('idle');
+      } catch {
+        if (!active || controller.signal.aborted || !mountedRef.current ||
+            requestVersionRef.current !== requestVersion) return;
+        setDeliveryEnabled(null);
+        setError('Não foi possível carregar as permissões desta conta.');
+        setStatus('error');
+      }
+    })();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [tenantId, reloadKey]);
+
+  const toggleDelivery = async () => {
+    if (deliveryEnabled === null || status === 'saving') return;
+    const requestVersion = ++requestVersionRef.current;
+    const nextValue = !deliveryEnabled;
+    setError('');
+    setStatus('saving');
+    try {
+      const response = await devFetch(
+        '/api/dev/tenants/' + encodeURIComponent(tenantId) + '/modules',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ delivery: nextValue }),
+        },
+      );
+      let payload: unknown = null;
+      try { payload = await response.json(); } catch { /* resposta inválida */ }
+      if (!response.ok) throw new Error('Não foi possível salvar as permissões.');
+      const parsed = parseDeliveryModuleResponse(payload);
+      if (!mountedRef.current || requestVersionRef.current !== requestVersion) return;
+      setDeliveryEnabled(parsed.permissions.delivery);
+      setStatus('saved');
+      window.clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current && requestVersionRef.current === requestVersion) setStatus('idle');
+      }, 2200);
+    } catch {
+      if (!mountedRef.current || requestVersionRef.current !== requestVersion) return;
+      setError('Não foi possível salvar as permissões. Tente novamente.');
+      setStatus('error');
+    }
+  };
+
+  return (
+    <section className="mx-5 mt-4 bg-[#111] border border-white/5 rounded-2xl p-5" aria-labelledby="delivery-permissions-title">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h4 id="delivery-permissions-title" className="text-white font-semibold text-sm">Permissões da conta</h4>
+          <p className="text-gray-500 text-xs mt-1">Defina os módulos disponíveis para esta empresa.</p>
+        </div>
+        {status === 'saved' && <span className="text-emerald-400 text-xs shrink-0" role="status">Salvo ✓</span>}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-[#1A1A1A] border border-white/5 px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-gray-100 text-sm font-medium">Módulo Delivery</p>
+          <p className="text-gray-500 text-xs mt-0.5">
+            {status === 'loading' ? 'Consultando permissão…' : deliveryEnabled ? 'Disponível para a conta' : 'Indisponível para a conta'}
+          </p>
+        </div>
+        {status === 'loading' ? (
+          <span className="text-gray-500 text-xs shrink-0" role="status">Carregando…</span>
+        ) : status === 'error' ? (
+          <button type="button" className="adm-link min-h-[44px] px-2" onClick={() => setReloadKey((key) => key + 1)}>
+            Tentar novamente
+          </button>
+        ) : (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={deliveryEnabled === true}
+            aria-label="Módulo Delivery"
+            disabled={status === 'saving'}
+            onClick={toggleDelivery}
+            className={`relative inline-flex min-h-[44px] min-w-[72px] shrink-0 items-center rounded-full p-1 transition-colors disabled:cursor-wait disabled:opacity-60 ${deliveryEnabled ? 'bg-emerald-600' : 'bg-gray-700'}`}
+          >
+            <span className={`h-8 w-8 rounded-full bg-white shadow transition-transform ${deliveryEnabled ? 'translate-x-7' : 'translate-x-0'}`} />
+            <span className="sr-only">{status === 'saving' ? 'Salvando…' : deliveryEnabled ? 'Ativado' : 'Desativado'}</span>
+          </button>
+        )}
+      </div>
+      {status === 'saving' && <p className="mt-2 text-gray-500 text-xs" role="status">Salvando… aguarde a confirmação.</p>}
+      {error && <p className="mt-2 text-red-400 text-xs" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function TenantDetail({ tenant }: { tenant: Tenant }) {
   const [tab, setTab] = useState<TenantTab>('orders');
   const base = '/api/dev/tenants/' + encodeURIComponent(tenant.id);
@@ -1218,6 +1349,7 @@ function TenantDetail({ tenant }: { tenant: Tenant }) {
           <Users size={15} /> {team.data ? waiters.length : '—'} {waiters.length === 1 ? 'garçom cadastrado' : 'garçons cadastrados'}
         </span>
       </div>
+      <div key={tenant.id}><DeliveryPermissionsCard tenantId={tenant.id} /></div>
       {tab === 'orders' && <p className="adm-detail-hint">Últimos 50 pedidos · atualização automática</p>}
       {(resource.error || team.error) && <Notice error />}
       {/* Tabs */}

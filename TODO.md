@@ -207,3 +207,14 @@ Evidências: 12 suítes focais passaram (uma chamada inicial usou caminho inexis
 - [x] Oito cenários novos e cinco suítes de regressão aprovados; texto/HTML/ESC-POS80/50mm e snapshots cobertos. Build aprovado; TypeScript52/52, zero novos, saída2 legado (lint não limpo). Prévia fictícia completa gerada e inspecionada.
 - [x] PRD/mapa atualizados; sem migração, variável nova, banco/operação real ou limpeza. Reset desabilitado e e-mail fiscal adiado.
 - [ ] Confirmar publicação automática/sessão real e impressão física; sem intervenção ou monitoramento do Easypanel.
+
+## Delivery por estabelecimento — 02/01/2027
+
+- [x] ADM dev → Estabelecimentos → Permissões da conta, toggle Módulo Delivery por empresa; GET/PUT privados, persistência antes de sucesso e estado isolado na troca de empresa. Owner não concede permissão; ausência=false.
+- [x] Portal autorizado → Acessar Modo Delivery abaixo de Abrir seu PDV, mesmo estilo; nova aba imediata, opener removido, ticket90s e URL permitida. Bloqueio de popup/falha/resposta antiga não navega incorretamente; revalidação foco/visibilidade/30s.
+- [x] Delivery valida sessão8h/módulo/versão em toda API de gerente, troca ticket em UPDATE atômico, recusa replay/expiração/tenant forjado e falha fechado. Público/checkout/rider separados, sem fallback demo no gestor autenticado.
+- [x] Primeiro acesso com boas-vindas motivadoras e orientação sobre cardápio/entrega/taxas/entregadores; confirmação persistente/idempotente por empresa, apenas após CTA. Não representa configuração concluída.
+- [x] Testes locais:13 cenários backend/nova aba PDV, teste parser/allowlist/UI,5 cenários interoperáveis dos helpers reais PDV→Delivery e170 testes Delivery em22 arquivos (incluindo10 cenários de guard/handler reais). Auth/profile/branding aprovados. Builds dos dois projetos e Delivery check aprovados; resultado da comparação TypeScript final registrado no PR (baseline52; lint legado não limpo).
+- [x] Duas falhas de testes antigos reproduzidas na main intacta: test-admin-http-client busca literal Bearer token enquanto o cliente usa effectiveToken; test-table-reset não inclui getDefaultPrinterFormat na fixture AST. Não são regressões Delivery; não alterados nesta entrega.
+- [x] PRD AUTH-03/08/10 e nova AUTH-13, mapa revisão1.17 e guia de implantação atualizados; PRD/env Delivery atualizados. Sem migração, novo segredo obrigatório, banco/operação financeira real ou limpeza. Dados preservados; reset desabilitado e e-mail fiscal adiado.
+- [ ] Confirmar deploy automático e validação na sessão real. Nenhuma permissão real foi ativada; após publicação, responsável libera individualmente no ADM dev. Sem intervenção/monitoramento Easypanel/Vercel.
