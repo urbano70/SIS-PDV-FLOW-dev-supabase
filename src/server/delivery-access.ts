@@ -70,7 +70,7 @@ export function createDeliveryAccessService(db: Db, options: { appUrl?: string; 
     const permissions = await getPermissions(tenant);
     if (!permissions.delivery) throw new DeliveryAccessError(403, 'DELIVERY_MODULE_DISABLED', 'O Módulo Delivery não está liberado para este estabelecimento.');
     const token = randomBytes(32).toString('base64url');
-    const id = DELIVERY_ACCESS_PREFIX + createHash('sha256').update(token).digest('hex');
+    const id = DELIVERY_ACCESS_PREFIX + createHash('sha256').update(token).digest('base64url');
     const data = {
       kind: 'delivery-ticket', user_id: tenant, access_version: permissions.access_version,
       created_at: new Date(now()).toISOString(), expires_at: new Date(now() + DELIVERY_TICKET_TTL_MS).toISOString(),
