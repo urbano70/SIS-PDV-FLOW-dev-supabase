@@ -80,7 +80,6 @@ export function createDeliveryAccessService(db: Db, options: { appUrl?: string; 
       console.error('[delivery/issueTicket] erro ao inserir ticket:', insertErr.message, insertErr.code);
       throw unavailable();
     }
-    console.log('[delivery/issueTicket] ticket inserido. id:', id, 'tenant:', tenant.slice(0, 8) + '...');
     // Apenas um ticket descartável no fragmento; nunca token Supabase ou segredo.
     target.hash = new URLSearchParams({ access: token }).toString();
     return { url: target.toString() };
@@ -115,7 +114,6 @@ export function registerDeliveryOwnerRoutes(deps: RouteDependencies & { requireO
   });
   app.post('/api/delivery/launch', json, async (req: any, res: any) => {
     noStore(res);
-    console.log('[delivery/launch] request recebido de', req.headers['x-forwarded-for'] || req.socket?.remoteAddress);
     const auth = await authorize(req, res);
     if (!auth) return;
     try {
