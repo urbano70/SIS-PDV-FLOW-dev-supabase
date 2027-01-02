@@ -197,7 +197,7 @@ async function startServer() {
         auth: { persistSession: false },
         realtime: { transport: ws as any },
       });
-      console.log('[supabase] Admin client inicializado');
+      console.log('[supabase] Admin client inicializado. url:', supabaseUrl.slice(0, 40));
       agendarBackupDiario(db);
     } catch (error) {
       console.error('[supabase] Falha ao inicializar:', error);
