@@ -115,6 +115,7 @@ export function registerDeliveryOwnerRoutes(deps: RouteDependencies & { requireO
   });
   app.post('/api/delivery/launch', json, async (req: any, res: any) => {
     noStore(res);
+    console.log('[delivery/launch] request recebido de', req.headers['x-forwarded-for'] || req.socket?.remoteAddress);
     const auth = await authorize(req, res);
     if (!auth) return;
     try {
