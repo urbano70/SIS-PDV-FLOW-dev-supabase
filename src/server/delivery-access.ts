@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 export const DELIVERY_MODULE_CONFIG_ID = 'fc:module-permissions';
 export const DELIVERY_ACCESS_PREFIX = 'fc:delivery-access:';
-export const DELIVERY_DEFAULT_URL = 'https://fechaconta-delivery.vercel.app';
+export const DELIVERY_DEFAULT_URL = 'https://delivery.fechaconta.app';
 export const DELIVERY_TICKET_TTL_MS = 90_000;
 
 export class DeliveryAccessError extends Error {

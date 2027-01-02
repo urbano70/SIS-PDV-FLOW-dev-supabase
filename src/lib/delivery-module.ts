@@ -1,6 +1,6 @@
 export const DELIVERY_MODULE_ENDPOINT = '/api/delivery/module';
 export const DELIVERY_LAUNCH_ENDPOINT = '/api/delivery/launch';
-export const DEFAULT_DELIVERY_APP_ORIGIN = 'https://fechaconta-delivery.vercel.app';
+export const DEFAULT_DELIVERY_APP_ORIGIN = 'https://delivery.fechaconta.app';
 export const DEFAULT_DELIVERY_APP_PATH = '/gestor';
 
 export interface DeliveryPermissions {
