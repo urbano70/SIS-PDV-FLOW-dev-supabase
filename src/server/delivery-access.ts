@@ -75,8 +75,12 @@ export function createDeliveryAccessService(db: Db, options: { appUrl?: string; 
       kind: 'delivery-ticket', user_id: tenant, access_version: permissions.access_version,
       created_at: new Date(now()).toISOString(), expires_at: new Date(now() + DELIVERY_TICKET_TTL_MS).toISOString(),
     };
-    const { error } = await db.from('config').insert({ tenant_id: tenant, id, data });
-    if (error) throw unavailable();
+    const { error: insertErr } = await db.from('config').insert({ tenant_id: tenant, id, data });
+    if (insertErr) {
+      console.error('[delivery/issueTicket] erro ao inserir ticket:', insertErr.message, insertErr.code);
+      throw unavailable();
+    }
+    console.log('[delivery/issueTicket] ticket inserido. id:', id, 'tenant:', tenant.slice(0, 8) + '...');
     // Apenas um ticket descartável no fragmento; nunca token Supabase ou segredo.
     target.hash = new URLSearchParams({ access: token }).toString();
     return { url: target.toString() };
