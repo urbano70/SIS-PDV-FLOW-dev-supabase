@@ -33,7 +33,7 @@
     "deploy_performed": false,
     "secrets_or_fixture_values_exposed": false,
     "module_count": 15,
-    "subsection_count": 174,
+    "subsection_count": 175,
     "status_legend": {
       "implementado_no_codigo": "caminho conectado observado no snapshot",
       "dependente_de_configuracao": "requer ambiente/migracao/servico/hardware não verificado",
@@ -83,7 +83,7 @@
     },
     "commit_verified": true,
     "commit_verification": "origin/main obtida por git fetch; SHA resolvido por git rev-parse; snapshot extraído por git archive na tarefa principal. A cópia analisada não contém .git por ser um archive.",
-    "documentation_revision": "1.16-stone-payment-totals",
+    "documentation_revision": "1.17-delivery-module-access",
     "maintenance": {
       "mode": "atualização focal pelo agente desenvolvedor em cada entrega, não monitor automático",
       "canonical_repository_paths": [
@@ -442,6 +442,25 @@
         "migrations": [],
         "pending_config": [
           "Confirmar deploy automático/sessão real e impressão física; sem intervenção no Easypanel. Dados preservados, reset desabilitado e e-mail fiscal adiado."
+        ]
+      },
+      {
+        "date": "2027-01-02",
+        "revision": "1.17-delivery-module-access",
+        "code_ref": "feat/delivery-module-access-20270102",
+        "base_commit": "6b46a162ea1032bf8e2351523732673e9a17a145",
+        "affected_ids": [
+          "AUTH-03",
+          "AUTH-08",
+          "AUTH-10",
+          "AUTH-13"
+        ],
+        "summary": "Evolução02/01/2027: permissões dev por estabelecimento e botão Delivery no portal; owner autenticado recebe ticket descartável90s, trocado atomicamente por sessão8h no Delivery. Config privada, defaultfalse, módulo/versão em toda operação administrativa e boas-vindas persistentes; sem migração, reset ou ativação real. Contrato em docs/DELIVERY-IMPLANTACAO.md e AUTH-13.",
+        "validation": "Testes locais e builds nos dois repositórios aprovados; PDV TypeScript52/52, zero novos, saída2 legado (lint não limpo); Delivery check aprovado. Detalhes finais nos PRs.",
+        "migrations": [],
+        "pending_config": [
+          "Nenhuma permissão real ativada; responsável libera no ADM dev após deploy automático",
+          "Deploy automático e sessão real não verificados; não houve intervenção no Easypanel/Vercel"
         ]
       }
     ]
@@ -999,7 +1018,7 @@
             "Não expor senha de waiter, secrets, token x-dev-token ou metadata Auth inteira.",
             "Alterações de logo devem preservar sessão, metadata textual e separação por tenant."
           ],
-          "technical_spec_markdown": "**Finalidade.** Mostrar identidade da empresa, plano, link do terminal de garçons, abertura do PDV, gestão empresarial, troca de senha e edição cadastral.\n\n**Entrada/símbolos.** `/portal` monta `UserPanel` quando há `ownerUser` e trial não expirado [src/App.tsx:L641-L648]. `UserPanel` inicia `currentPlan` de `ownerUser.user_metadata.plan` com fallback `premium`, calcula trial e usa `handleSelectPlan` [src/pages/UserPanel.tsx:L184-L238].\n\n**Plano efetivo no cliente.** `PLANS` renderiza `free`, `essencial`, `premium`; `canSelectAccountPlan` permite somente `premium`, desconhecidos permanecem bloqueados [src/pages/UserPanel.tsx:L177-L182; L614-L639; src/lib/accountPlanSelection.ts:L1-L17]. Se o usuário é `free`, `handleSelectPlan` retorna imediatamente; a UI mostra 30 dias e CTA para `/login?plan=pro` [src/pages/UserPanel.tsx:L213-L238; L572-L610]. A alteração de plano permitida chama diretamente `updateUserMetadata({ plan })`, que usa `supabase.auth.updateUser` [src/pages/UserPanel.tsx:L225-L237; src/lib/auth.ts:L230-L237].\n\n**Rastreabilidade/licenciamento.** Não foi encontrado neste domínio um endpoint de cobrança, tabela de assinatura, verificação de pagamento ou enforcement server-side do valor de `plan`. O servidor de signup aceita o valor recebido e grava metadata [server.ts:L4663-L4678]. Logo, a capacidade atual é **implementada como metadata + restrições de UI/rotas**, dependente do Auth; não deve ser descrita como assinatura/billing funcional. A nomenclatura é inconsistente entre Landing/Login (`free`/`pro`), UserPanel (`free`/`essencial`/`premium`) e textos de e-mail (`pro`/`free`) [src/pages/LoginPage.tsx:L14-L17; L230-L277; src/pages/UserPanel.tsx:L177-L182; server.ts:L7399-L7441]. Essa inconsistência é ponto de extensão prioritário antes de alterar entitlements.\n\n**Efeitos.** O `plan` lido pelo Dashboard vizinho influencia limites de mesas/garçons/módulos; alteração no metadata precisa manter `ownerUser`, UserPanel, `AppContent`, `Dashboard` e componentes de configuração coerentes [src/App.tsx:L270-L300]. Não há evidência de que mudar plano altere dados existentes; preservar cadastros, pedidos, pagamentos e histórico é invariante de alteração.\n\n**Testes.** `scripts/test-premium-only.ts` verifica a seleção exclusiva de Premium, bloqueio nativo/ARIA e mensagens da UI [scripts/test-premium-only.ts:L10-L29]. O teste é textual/puro e não foi executado.",
+          "technical_spec_markdown": "**Finalidade.** Mostrar identidade da empresa, plano, link do terminal de garçons, abertura do PDV, gestão empresarial, troca de senha e edição cadastral.\n\n**Entrada/símbolos.** `/portal` monta `UserPanel` quando há `ownerUser` e trial não expirado [src/App.tsx:L641-L648]. `UserPanel` inicia `currentPlan` de `ownerUser.user_metadata.plan` com fallback `premium`, calcula trial e usa `handleSelectPlan` [src/pages/UserPanel.tsx:L184-L238].\n\n**Plano efetivo no cliente.** `PLANS` renderiza `free`, `essencial`, `premium`; `canSelectAccountPlan` permite somente `premium`, desconhecidos permanecem bloqueados [src/pages/UserPanel.tsx:L177-L182; L614-L639; src/lib/accountPlanSelection.ts:L1-L17]. Se o usuário é `free`, `handleSelectPlan` retorna imediatamente; a UI mostra 30 dias e CTA para `/login?plan=pro` [src/pages/UserPanel.tsx:L213-L238; L572-L610]. A alteração de plano permitida chama diretamente `updateUserMetadata({ plan })`, que usa `supabase.auth.updateUser` [src/pages/UserPanel.tsx:L225-L237; src/lib/auth.ts:L230-L237].\n\n**Rastreabilidade/licenciamento.** Não foi encontrado neste domínio um endpoint de cobrança, tabela de assinatura, verificação de pagamento ou enforcement server-side do valor de `plan`. O servidor de signup aceita o valor recebido e grava metadata [server.ts:L4663-L4678]. Logo, a capacidade atual é **implementada como metadata + restrições de UI/rotas**, dependente do Auth; não deve ser descrita como assinatura/billing funcional. A nomenclatura é inconsistente entre Landing/Login (`free`/`pro`), UserPanel (`free`/`essencial`/`premium`) e textos de e-mail (`pro`/`free`) [src/pages/LoginPage.tsx:L14-L17; L230-L277; src/pages/UserPanel.tsx:L177-L182; server.ts:L7399-L7441]. Essa inconsistência é ponto de extensão prioritário antes de alterar entitlements.\n\n**Efeitos.** O `plan` lido pelo Dashboard vizinho influencia limites de mesas/garçons/módulos; alteração no metadata precisa manter `ownerUser`, UserPanel, `AppContent`, `Dashboard` e componentes de configuração coerentes [src/App.tsx:L270-L300]. Não há evidência de que mudar plano altere dados existentes; preservar cadastros, pedidos, pagamentos e histórico é invariante de alteração.\n\n**Testes.** `scripts/test-premium-only.ts` verifica a seleção exclusiva de Premium, bloqueio nativo/ARIA e mensagens da UI [scripts/test-premium-only.ts:L10-L29]. O teste é textual/puro e não foi executado.\n\nEvolução02/01/2027: permissões dev por estabelecimento e botão Delivery no portal; owner autenticado recebe ticket descartável90s, trocado atomicamente por sessão8h no Delivery. Config privada, defaultfalse, módulo/versão em toda operação administrativa e boas-vindas persistentes; sem migração, reset ou ativação real. Contrato em docs/DELIVERY-IMPLANTACAO.md e AUTH-13.",
           "local_evidence": [
             "src/App.tsx:L641-L648",
             "src/pages/UserPanel.tsx:L184-L238",
@@ -1756,7 +1775,7 @@
             "Não expor senha de waiter, secrets, token x-dev-token ou metadata Auth inteira.",
             "Alterações de logo devem preservar sessão, metadata textual e separação por tenant."
           ],
-          "technical_spec_markdown": "**Finalidade.** Proteger APIs privadas sem confiar em JWT decodificado, UUID fornecido pelo cliente, token de operador ou sessão Socket.IO.\n\n**Servidor.** `extractAdminAccessToken` prefere `Authorization: Bearer`; `body.token`, `query.token` e `params.token` permanecem compatibilidade legada, mas todos passam por `getUser`. `authorizeAdminRequest` falha com `TENANT_REQUIRED`, `AUTH_REQUIRED`, `AUTH_INVALID`, `TENANT_FORBIDDEN` ou `AUTH_UNAVAILABLE`; ausência do cliente Auth retorna 503 [src/server/admin-auth.ts:L62-L77; L93-L151]. `requireAdminHttp` injeta `db.auth.getUser.bind(db.auth)` e retorna JSON do helper [server.ts:L4364-L4387].\n\n**Cliente.** `isPrivateAdminRequest` aceita apenas same-origin e allowlist; `adminFetch` busca sessão, recupera token por proxy quando grande/legado/expirado e injeta Bearer em header [src/lib/admin-http.ts:L20-L59; L62-L85]. Links de download usam Blob/object URL, não token em query [src/lib/admin-http.ts:L87-L106].\n\n**Fluxo perfil.** `UserPanel` chama `getEstablishmentProfile`/`saveEstablishmentProfile`, que usam `adminFetch`; a resposta só é aceita se `ok`, `user` e `profile.logo_url` existirem [src/lib/establishment-profile.ts:L60-L134]. APIs fiscais, backup, seed, agente e criação de garçom também usam `requireAdminHttp` com tenant declarado, conforme a allowlist e chamadas no bloco de API [src/lib/admin-http.ts:L4-L24; server.ts:L4832-L4870].\n\n**Testes.** `server-tests/test-admin-http-auth.cjs` cobre token confirmado, JWT forjado, ausência, token opaco, tenant estrangeiro, Auth indisponível, transporte legado e presença do guard em rotas privadas [server-tests/test-admin-http-auth.cjs:L30-L82]. `scripts/test-admin-http-client.cjs` verifica allowlist/header/download sem URL com Bearer; não executado [scripts/test-admin-http-client.cjs:L14-L54].",
+          "technical_spec_markdown": "**Finalidade.** Proteger APIs privadas sem confiar em JWT decodificado, UUID fornecido pelo cliente, token de operador ou sessão Socket.IO.\n\n**Servidor.** `extractAdminAccessToken` prefere `Authorization: Bearer`; `body.token`, `query.token` e `params.token` permanecem compatibilidade legada, mas todos passam por `getUser`. `authorizeAdminRequest` falha com `TENANT_REQUIRED`, `AUTH_REQUIRED`, `AUTH_INVALID`, `TENANT_FORBIDDEN` ou `AUTH_UNAVAILABLE`; ausência do cliente Auth retorna 503 [src/server/admin-auth.ts:L62-L77; L93-L151]. `requireAdminHttp` injeta `db.auth.getUser.bind(db.auth)` e retorna JSON do helper [server.ts:L4364-L4387].\n\n**Cliente.** `isPrivateAdminRequest` aceita apenas same-origin e allowlist; `adminFetch` busca sessão, recupera token por proxy quando grande/legado/expirado e injeta Bearer em header [src/lib/admin-http.ts:L20-L59; L62-L85]. Links de download usam Blob/object URL, não token em query [src/lib/admin-http.ts:L87-L106].\n\n**Fluxo perfil.** `UserPanel` chama `getEstablishmentProfile`/`saveEstablishmentProfile`, que usam `adminFetch`; a resposta só é aceita se `ok`, `user` e `profile.logo_url` existirem [src/lib/establishment-profile.ts:L60-L134]. APIs fiscais, backup, seed, agente e criação de garçom também usam `requireAdminHttp` com tenant declarado, conforme a allowlist e chamadas no bloco de API [src/lib/admin-http.ts:L4-L24; server.ts:L4832-L4870].\n\n**Testes.** `server-tests/test-admin-http-auth.cjs` cobre token confirmado, JWT forjado, ausência, token opaco, tenant estrangeiro, Auth indisponível, transporte legado e presença do guard em rotas privadas [server-tests/test-admin-http-auth.cjs:L30-L82]. `scripts/test-admin-http-client.cjs` verifica allowlist/header/download sem URL com Bearer; não executado [scripts/test-admin-http-client.cjs:L14-L54].\n\nEvolução02/01/2027: permissões dev por estabelecimento e botão Delivery no portal; owner autenticado recebe ticket descartável90s, trocado atomicamente por sessão8h no Delivery. Config privada, defaultfalse, módulo/versão em toda operação administrativa e boas-vindas persistentes; sem migração, reset ou ativação real. Contrato em docs/DELIVERY-IMPLANTACAO.md e AUTH-13.",
           "local_evidence": [
             "src/server/admin-auth.ts:L62-L77; L93-L151",
             "server.ts:L4364-L4387",
@@ -2066,7 +2085,7 @@
             "Não expor senha de waiter, secrets, token x-dev-token ou metadata Auth inteira.",
             "Alterações de logo devem preservar sessão, metadata textual e separação por tenant."
           ],
-          "technical_spec_markdown": "**Finalidade.** Oferecer painel interno para consultar tenants, status online, pedidos, notas, caixas, garcons, ativacoes pendentes, metricas do servidor e enviar e-mail administrativo.\n\n**Entrada/autorizacao.** `/admin` monta login `LoginScreen`; `POST /api/dev/login` valida as variaveis `ADMIN_DEV_USER`/`ADMIN_DEV_PASS`, cria token UUID em `Set` de memoria e expira em 24 h. O browser guarda apenas o token na `sessionStorage` e envia `x-dev-token` [src/pages/AdminPage.tsx:L204-L234; L89-L99; server.ts:L7651-L7673]. Logout/401 remove o token e volta a tela [src/pages/AdminPage.tsx:L1231-L1252].\n\n**Fluxo de diretorio.** `Dashboard` consulta `/api/dev/tenants`; servidor pagina `db.auth.admin.listUsers`, mapeia metadata, `email_confirmed_at`, ultimo login e presenca por sockets admin prontos [src/pages/AdminPage.tsx:L1057-L1089; server.ts:L7675-L7705].\n\n**Ativacoes e criacao de usuarios (atualizado).** `ActivationsPanel` lista usuarios pendentes consultando `GET /api/dev/pending-activations`. Acima da lista, `CreateUserPanel` permite criar novo usuario com nome/e-mail/senha/plano via `POST /api/dev/create-user` (protegido por `x-dev-token`): servidor cria usuario no Supabase Auth com `email_confirm: false`, armazena codigo de quatro digitos em `user_metadata.activation_code` e retorna `{ ok, userId, code, email }`; o codigo aparece em destaque para copia e repasse manual. Para usuarios pendentes sem codigo, botao inline Gerar codigo chama `POST /api/dev/generate-code` -> novo codigo gerado e exibido inline. Planos gerenciados pela constante `PLANS` em `AdminPage.tsx`; adicionar plano exige apenas nova entrada no array [src/pages/AdminPage.tsx; server.ts].\n\n**E-mail.** `EmailPanel` envia manualmente `/api/dev/send-admin-email`; servidor valida e usa `sendEmailViaResend`, dependente de `RESEND_API_KEY`/`RESEND_FROM` [src/pages/AdminPage.tsx:L836-L940].\n\n**Dados/efeitos.** O painel dev tem poder de consulta transversal por tenant; sua autorizacao e separada da autorizacao owner e nao usa `authorizeAdminRequest`. Alteracoes nesse mecanismo precisam revisar exposicao de diretorio, e-mail e dados operacionais conjuntamente.",
+          "technical_spec_markdown": "**Finalidade.** Oferecer painel interno para consultar tenants, status online, pedidos, notas, caixas, garcons, ativacoes pendentes, metricas do servidor e enviar e-mail administrativo.\n\n**Entrada/autorizacao.** `/admin` monta login `LoginScreen`; `POST /api/dev/login` valida as variaveis `ADMIN_DEV_USER`/`ADMIN_DEV_PASS`, cria token UUID em `Set` de memoria e expira em 24 h. O browser guarda apenas o token na `sessionStorage` e envia `x-dev-token` [src/pages/AdminPage.tsx:L204-L234; L89-L99; server.ts:L7651-L7673]. Logout/401 remove o token e volta a tela [src/pages/AdminPage.tsx:L1231-L1252].\n\n**Fluxo de diretorio.** `Dashboard` consulta `/api/dev/tenants`; servidor pagina `db.auth.admin.listUsers`, mapeia metadata, `email_confirmed_at`, ultimo login e presenca por sockets admin prontos [src/pages/AdminPage.tsx:L1057-L1089; server.ts:L7675-L7705].\n\n**Ativacoes e criacao de usuarios (atualizado).** `ActivationsPanel` lista usuarios pendentes consultando `GET /api/dev/pending-activations`. Acima da lista, `CreateUserPanel` permite criar novo usuario com nome/e-mail/senha/plano via `POST /api/dev/create-user` (protegido por `x-dev-token`): servidor cria usuario no Supabase Auth com `email_confirm: false`, armazena codigo de quatro digitos em `user_metadata.activation_code` e retorna `{ ok, userId, code, email }`; o codigo aparece em destaque para copia e repasse manual. Para usuarios pendentes sem codigo, botao inline Gerar codigo chama `POST /api/dev/generate-code` -> novo codigo gerado e exibido inline. Planos gerenciados pela constante `PLANS` em `AdminPage.tsx`; adicionar plano exige apenas nova entrada no array [src/pages/AdminPage.tsx; server.ts].\n\n**E-mail.** `EmailPanel` envia manualmente `/api/dev/send-admin-email`; servidor valida e usa `sendEmailViaResend`, dependente de `RESEND_API_KEY`/`RESEND_FROM` [src/pages/AdminPage.tsx:L836-L940].\n\n**Dados/efeitos.** O painel dev tem poder de consulta transversal por tenant; sua autorizacao e separada da autorizacao owner e nao usa `authorizeAdminRequest`. Alteracoes nesse mecanismo precisam revisar exposicao de diretorio, e-mail e dados operacionais conjuntamente.\n\nEvolução02/01/2027: permissões dev por estabelecimento e botão Delivery no portal; owner autenticado recebe ticket descartável90s, trocado atomicamente por sessão8h no Delivery. Config privada, defaultfalse, módulo/versão em toda operação administrativa e boas-vindas persistentes; sem migração, reset ou ativação real. Contrato em docs/DELIVERY-IMPLANTACAO.md e AUTH-13.",
           "local_evidence": [
             "src/pages/AdminPage.tsx:L204-L234; L89-L99; server.ts:L7651-L7673",
             "src/pages/AdminPage.tsx:L1231-L1252",
@@ -2371,6 +2390,101 @@
             "server-tests/test-table-reset.cjs:L180-L192; L200-L212; L229-L249",
             "server.ts:L2372-L2407; L4092-L4142"
           ],
+          "domain_fields_inherited": true
+        },
+        {
+          "id": "AUTH-13",
+          "name": "Permissões da conta e acesso Delivery por estabelecimento",
+          "status": "implementado_no_codigo_validado_localmente_live_nao_verificado",
+          "scope_note": "Integra o gestor Delivery existente, sem implementar novos pagamentos/caixa/estoque.",
+          "ui_entrypoints": [
+            "src/pages/AdminPage.tsx",
+            "src/pages/UserPanel.tsx",
+            "src/lib/admin-http.ts",
+            "src/lib/delivery-module.ts",
+            "src/server/delivery-access.ts",
+            "server.ts"
+          ],
+          "code_locations": [
+            {
+              "path": "src/pages/AdminPage.tsx",
+              "symbol": "DeliveryPermissionsCard / handleOpenDelivery / registerDeliveryOwnerRoutes / registerDeliveryDevRoutes",
+              "lines": null,
+              "note": "Consultar código atual e guia Delivery",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/main/src/pages/AdminPage.tsx"
+            },
+            {
+              "path": "src/pages/UserPanel.tsx",
+              "symbol": "DeliveryPermissionsCard / handleOpenDelivery / registerDeliveryOwnerRoutes / registerDeliveryDevRoutes",
+              "lines": null,
+              "note": "Consultar código atual e guia Delivery",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/main/src/pages/UserPanel.tsx"
+            },
+            {
+              "path": "src/lib/admin-http.ts",
+              "symbol": "DeliveryPermissionsCard / handleOpenDelivery / registerDeliveryOwnerRoutes / registerDeliveryDevRoutes",
+              "lines": null,
+              "note": "Consultar código atual e guia Delivery",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/main/src/lib/admin-http.ts"
+            },
+            {
+              "path": "src/lib/delivery-module.ts",
+              "symbol": "DeliveryPermissionsCard / handleOpenDelivery / registerDeliveryOwnerRoutes / registerDeliveryDevRoutes",
+              "lines": null,
+              "note": "Consultar código atual e guia Delivery",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/main/src/lib/delivery-module.ts"
+            },
+            {
+              "path": "src/server/delivery-access.ts",
+              "symbol": "DeliveryPermissionsCard / handleOpenDelivery / registerDeliveryOwnerRoutes / registerDeliveryDevRoutes",
+              "lines": null,
+              "note": "Consultar código atual e guia Delivery",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/main/src/server/delivery-access.ts"
+            },
+            {
+              "path": "server.ts",
+              "symbol": "DeliveryPermissionsCard / handleOpenDelivery / registerDeliveryOwnerRoutes / registerDeliveryDevRoutes",
+              "lines": null,
+              "note": "Consultar código atual e guia Delivery",
+              "github_url": "https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/blob/main/server.ts"
+            }
+          ],
+          "data_entities": [
+            "public.config (tenant_id,id,data)",
+            "fc:module-permissions",
+            "fc:delivery-access:<sha256>",
+            "fc:delivery-onboarding"
+          ],
+          "api_or_events": [
+            "GET /api/dev/tenants/:id/modules",
+            "PUT /api/dev/tenants/:id/modules",
+            "GET /api/delivery/module",
+            "POST /api/delivery/launch",
+            "Delivery: GET/POST /api/delivery/access"
+          ],
+          "dependencies": [
+            "Supabase Auth getUser e Auth admin",
+            "config service-role privada e PK(tenant_id,id)",
+            "urbano70/fechaconta-delivery na Vercel",
+            "PDV no Easypanel"
+          ],
+          "tests": [
+            "server-tests/test-delivery-access.cjs",
+            "scripts/test-delivery-module-ui.cjs",
+            "scripts/test-delivery-launch-flow.cjs",
+            "Delivery: api/_lib/moduleAccess.test.ts e client/src/lib/managerAuth.test.ts"
+          ],
+          "test_status": "fixtures_locais_e_builds_aprovados; detalhes_e_limites_no_PR",
+          "change_guardrails": [
+            "Nunca enviar JWT owner/segredos ao domínio Delivery",
+            "Somente dev concede permissão; ausênciafalse",
+            "Não derivar tenant gerente de primeiro registro/default/slug",
+            "Não liberar demo por falha API",
+            "Preservar dados e resetdesabilitado",
+            "Boas-vindas apenas após CTA persistente"
+          ],
+          "technical_spec_markdown": "Evolução02/01/2027: permissões dev por estabelecimento e botão Delivery no portal; owner autenticado recebe ticket descartável90s, trocado atomicamente por sessão8h no Delivery. Config privada, defaultfalse, módulo/versão em toda operação administrativa e boas-vindas persistentes; sem migração, reset ou ativação real. Contrato em docs/DELIVERY-IMPLANTACAO.md e AUTH-13.\n\nPermissão versionada privada; alteração revoga tickets/sessões. SHA-256 no banco, troca em UPDATE atômico com filtros tenant/kind/version/expiração. Frontend same-origin/allowlist, sessionStorage por aba e guards de resposta antiga. Público/rider separados. Nenhuma conta real ativada. Sem novo segredo obrigatório; DELIVERY_APP_URL opcional validada e allowlist correspondente.",
+          "local_evidence": "Testes locais de duas empresas, replay/concorrência/expiração, revogação, onboarding, banco falho e nova aba. Builds aprovados; PDV TypeScript52/52, zero novos, saída2 legado; Delivery check aprovado. Deploy e sessão real não verificados.",
           "domain_fields_inherited": true
         }
       ],

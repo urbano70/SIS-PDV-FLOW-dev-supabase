@@ -2,6 +2,13 @@ import { useState, useEffect, useRef, ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { signOutOwner, updateUserMetadata, updateUserPassword } from '../lib/auth';
 import { canSelectAccountPlan } from '../lib/accountPlanSelection';
+import { adminFetch } from '../lib/admin-http';
+import {
+  DELIVERY_LAUNCH_ENDPOINT,
+  DELIVERY_MODULE_ENDPOINT,
+  parseDeliveryLaunchResponse,
+  parseDeliveryModuleResponse,
+} from '../lib/delivery-module';
 import {
   EstablishmentProfile,
   ProfileFields,
@@ -203,6 +210,13 @@ export default function UserPanel({ ownerUser }: UserPanelProps) {
     tenantGenerationRef.current += 1;
     logoSelectionVersionRef.current += 1;
   }
+  const [deliveryEnabled, setDeliveryEnabled] = useState(false);
+  const [deliveryLoading, setDeliveryLoading] = useState(true);
+  const [deliveryError, setDeliveryError] = useState(false);
+  const [deliveryLaunching, setDeliveryLaunching] = useState(false);
+  const [deliveryReloadKey, setDeliveryReloadKey] = useState(0);
+  const deliveryAccountRef = useRef(tenantId);
+  const deliveryRequestVersionRef = useRef(0);
   const ownerEmail = ownerUser?.email || '';
   const waiterLink = `${window.location.origin}/waiter?tenant=${tenantId}`;
 
@@ -321,6 +335,67 @@ export default function UserPanel({ ownerUser }: UserPanelProps) {
 
     return () => { active = false; };
   }, [tenantId, ownerUser?.user_metadata]);
+
+  useEffect(() => {
+    const requestTenantId = tenantId;
+    const generation = tenantGenerationRef.current;
+    const requestVersion = ++deliveryRequestVersionRef.current;
+    const controller = new AbortController();
+    let active = true;
+    let busy = false;
+    deliveryAccountRef.current = requestTenantId;
+    setDeliveryEnabled(false);
+    setDeliveryLaunching(false);
+    setDeliveryError(false);
+    setDeliveryLoading(Boolean(requestTenantId));
+
+    const isCurrent = () => active && mountedRef.current &&
+      currentTenantRef.current === requestTenantId &&
+      tenantGenerationRef.current === generation &&
+      deliveryRequestVersionRef.current === requestVersion;
+
+    const load = async () => {
+      if (!requestTenantId || busy || !active || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        const response = await adminFetch(DELIVERY_MODULE_ENDPOINT, {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        let payload: unknown = null;
+        try { payload = await response.json(); } catch { /* resposta inválida */ }
+        if (!response.ok) throw new Error('Não foi possível consultar o Delivery.');
+        const parsed = parseDeliveryModuleResponse(payload);
+        if (!isCurrent()) return;
+        setDeliveryEnabled(parsed.permissions.delivery);
+        setDeliveryError(false);
+      } catch (error) {
+        if (controller.signal.aborted || !isCurrent()) return;
+        setDeliveryEnabled(false);
+        setDeliveryError(true);
+      } finally {
+        busy = false;
+        if (isCurrent()) setDeliveryLoading(false);
+      }
+    };
+
+    void load();
+    const onFocus = () => { void load(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    const interval = window.setInterval(() => { void load(); }, 30_000);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [tenantId, deliveryReloadKey]);
 
   const handleLogoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -446,6 +521,51 @@ export default function UserPanel({ ownerUser }: UserPanelProps) {
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao alterar senha.');
     } finally { setSavingPwd(false); }
+  };
+
+  const handleOpenDelivery = async () => {
+    if (!deliveryEnabled || deliveryLoading || deliveryError || deliveryLaunching ||
+        deliveryAccountRef.current !== tenantId) return;
+
+    const requestTenantId = tenantId;
+    const generation = tenantGenerationRef.current;
+    const requestVersion = deliveryRequestVersionRef.current;
+    // `noopener` in windowFeatures returns null even when the tab opens.
+    // Keep the about:blank reference, then detach opener before navigation.
+    const popup = window.open('', '_blank');
+    if (!popup) {
+      toast.error('Não foi possível abrir a nova aba. Permita pop-ups para acessar o Delivery.');
+      return;
+    }
+    try { popup.opener = null; } catch { /* alguns navegadores já bloqueiam opener */ }
+
+    const isCurrent = () => mountedRef.current &&
+      currentTenantRef.current === requestTenantId &&
+      tenantGenerationRef.current === generation &&
+      deliveryRequestVersionRef.current === requestVersion &&
+      deliveryAccountRef.current === requestTenantId;
+
+    setDeliveryLaunching(true);
+    try {
+      const response = await adminFetch(DELIVERY_LAUNCH_ENDPOINT, {
+        method: 'POST',
+        cache: 'no-store',
+      });
+      let payload: unknown = null;
+      try { payload = await response.json(); } catch { /* resposta inválida */ }
+      if (!response.ok) throw new Error('Não foi possível abrir o Delivery.');
+      const url = parseDeliveryLaunchResponse(payload);
+      if (!isCurrent()) {
+        popup.close();
+        return;
+      }
+      popup.location.replace(url);
+    } catch {
+      popup.close();
+      if (isCurrent()) toast.error('Não foi possível abrir o Modo Delivery. Tente novamente.');
+    } finally {
+      if (isCurrent()) setDeliveryLaunching(false);
+    }
   };
 
   // ── Misc ──────────────────────────────────────────────────────────────────
@@ -660,6 +780,33 @@ export default function UserPanel({ ownerUser }: UserPanelProps) {
                     ? 'Mesas, pedidos, cardápio, estoque e relatórios.'
                     : 'Preencha os dados do estabelecimento para liberar o acesso.'}
                 </p>
+
+                {/* Acesso ao módulo Delivery — somente após confirmação da conta atual */}
+                {deliveryLoading ? (
+                  <p className="text-xs text-center text-[#141414]/40" role="status">Verificando acesso ao Delivery…</p>
+                ) : deliveryError ? (
+                  <div className="flex items-center justify-center gap-2 text-xs text-red-600" role="status">
+                    <span>Não foi possível verificar o Delivery.</span>
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryReloadKey((key) => key + 1)}
+                      className="font-bold underline underline-offset-2 min-h-[44px] px-2"
+                    >
+                      Tentar novamente
+                    </button>
+                  </div>
+                ) : deliveryEnabled && deliveryAccountRef.current === tenantId ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenDelivery}
+                    disabled={deliveryLaunching}
+                    className="w-full bg-[#141414] text-[#E4E3E0] hover:opacity-90 transition-opacity py-4 px-6 rounded-xl font-bold flex items-center justify-center gap-3 shadow-md group disabled:opacity-50 disabled:cursor-wait"
+                  >
+                    <Store size={20} className="group-hover:scale-110 transition-transform" />
+                    <span>{deliveryLaunching ? 'Abrindo Delivery…' : 'Acessar Modo Delivery'}</span>
+                    <ExternalLink size={16} className="opacity-60" />
+                  </button>
+                ) : null}
 
                 {/* Link garçom */}
                 <div className="border-t border-[#141414]/10 pt-4">

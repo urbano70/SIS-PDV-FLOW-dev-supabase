@@ -166,6 +166,7 @@ Base: [`src/lib/auth.ts`](https://github.com/urbano70/SIS-PDV-FLOW-dev-supabase/
 - `AUTH-10` Administração dev, diretório, ativações e e-mail administrativo. Ver ficha técnica `AUTH-10` na seção 17.
 - `AUTH-11` Persistência tenant-scoped e invariantes de preservação. Ver ficha técnica `AUTH-11` na seção 17.
 - `AUTH-12` Preservação em deploy e rotas destrutivas manuais. Ver ficha técnica `AUTH-12` na seção 17.
+- `AUTH-13` Permissões da conta e acesso Delivery por estabelecimento. Ver ficha técnica `AUTH-13` na seção 17.
 
 ### 5.2 `DASH` — Dashboard operacional e configurações
 
@@ -785,6 +786,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Testes.** `scripts/test-premium-only.ts` verifica a seleção exclusiva de Premium, bloqueio nativo/ARIA e mensagens da UI [scripts/test-premium-only.ts:L10-L29]. O teste é textual/puro e não foi executado.
 
+**Evolução 02/01/2027 — Delivery.** `UserPanel` consulta a permissão privada da conta atual, revalida ao ganhar foco/visibilidade e a cada30s, e mostra **Acessar Modo Delivery** logo abaixo de **Abrir seu PDV**, com o mesmo estilo, somente quando liberado. O clique abre uma aba vazia sincronamente e pede um ticket ao backend; valida origem HTTPS permitida antes de navegar. Troca de conta, desmontagem ou falha impede usar uma resposta antiga. Planos, perfil/logo e abertura do PDV não mudam. Contrato e arquivos em `AUTH-13` e `docs/DELIVERY-IMPLANTACAO.md`.
+
 <a id="ficha-auth-04"></a>
 
 #### AUTH-04 — Acesso à aplicação, trial e bloqueios
@@ -837,6 +840,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Testes.** `server-tests/test-admin-http-auth.cjs` cobre token confirmado, JWT forjado, ausência, token opaco, tenant estrangeiro, Auth indisponível, transporte legado e presença do guard em rotas privadas [server-tests/test-admin-http-auth.cjs:L30-L82]. `scripts/test-admin-http-client.cjs` verifica allowlist/header/download sem URL com Bearer; não executado [scripts/test-admin-http-client.cjs:L14-L54].
 
+**Evolução 02/01/2027.** A allowlist same-origin acrescenta somente `/api/delivery/module` e `/api/delivery/launch`. `registerDeliveryOwnerRoutes` usa `requireAdminHttp`/Supabase `getUser`, deriva o tenant do owner e rejeita tenant estrangeiro declarado. Nunca transmite o JWT owner ao domínio Delivery. Proprietário não altera permissões dev; respostas não expõem `access_version`.
+
 <a id="ficha-auth-09"></a>
 
 #### AUTH-09 — Perfil do estabelecimento, logo e branding por tenant
@@ -861,6 +866,8 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 
 **Dados/efeitos.** O painel dev tem poder de consulta transversal por tenant; sua autorização é separada da autorização owner e não usa `authorizeAdminRequest`. Alterações nesse mecanismo precisam revisar exposição de diretório, e-mail e dados operacionais conjuntamente.
 
+**Evolução 02/01/2027.** O detalhe em Estabelecimentos inclui **Permissões da conta → Módulo Delivery**, inicialmente desabilitado, por empresa. `GET/PUT /api/dev/tenants/:id/modules` usa o guard dev atual (token HMAC com expiração), verifica o usuário no Supabase Auth e aceita no PUT somente `{delivery:boolean}`. Salvar confirma persistência antes do sucesso; resposta atrasada de outra empresa não muda a seleção atual. Não reutiliza a ficha comercial nem metadata editável pelo owner como autorização.
+
 <a id="ficha-auth-11"></a>
 
 #### AUTH-11 — Persistência tenant-scoped e invariantes de preservação
@@ -876,6 +883,20 @@ Cada ficha abaixo conserva os campos técnicos do relatório de domínio. Para a
 **Evidência de teste não executado.** `server-tests/test-table-reset.cjs` exige ausência dos entrypoints antigos, defaults false, preservação de pedidos/itens/pagamentos/entregas, sessões e marcadores, inclusive quando uma variável antiga seria `true` [server-tests/test-table-reset.cjs:L180-L192; L200-L212; L229-L249].
 
 **Cuidado de alteração.** Ainda existem comandos manuais protegidos por admin, como `reset_system` e `cleanup_test_data`; `cleanup_test_data` remove garçons/pedidos de teste por prefixo e não é o caminho de deploy [server.ts:L2372-L2407; L4092-L4142]. Não reativar, ampliar ou ligar esses handlers a startup/deploy. Qualquer correção no carregamento deve preservar cadastros, pedidos, pagamentos, histórico e sessões, e não pode presumir que variável live do Easypanel esteja configurada como o exemplo.
+
+<a id="ficha-auth-13"></a>
+
+#### AUTH-13 — Permissões da conta e acesso Delivery por estabelecimento
+
+**Finalidade/entrada.** Dev libera o módulo individualmente no ADM; owner autorizado abre o gestor correto em outra aba pelo portal. Delivery continua no repositório `urbano70/fechaconta-delivery`, na Vercel, e PDV no Easypanel. Não integra novos pagamentos/caixa/estoque nesta entrega.
+
+**Código/contrato.** `src/server/delivery-access.ts` registra endpoints owner/dev e usa `config` privada com chave `(tenant_id,id)`. `fc:module-permissions` guarda flag e versão revogável; ausência éfalse e somente dev grava. `fc:delivery-access:<sha256>` guarda ticket90s e sessão8h, nunca token bruto. O Delivery troca o ticket em UPDATE atômico e valida sessão/módulo/versão em toda API administrativa; o tenant vem do contexto, não do primeiro registro, default ou slug arbitrário. O cliente só envia credenciais à allowlist privada same-origin. Ver contrato integral em `docs/DELIVERY-IMPLANTACAO.md` e PRD do Delivery.
+
+**Primeiro acesso.** Boas-vindas motivadoras orientam cardápio, entrega/taxas e entregadores. CTA **Começar configurações** grava `fc:delivery-onboarding` por empresa; GET não marca, confirmação éidempotente e falha mantém mensagem. Não representa configurações concluídas.
+
+**Falhas/segurança.** Permissão desativada ou versão alterada invalida acessos anteriores; replay/expiração não autorizam. Banco/Auth indisponível falha fechado, sem dados demo no gestor. Cardápio, checkout público e entregadores permanecem separados. Nenhuma permissão real éativada por build/deploy. Sem migração ou novo segredo obrigatório; `DELIVERY_APP_URL` server-only éopcional e validada, com allowlist correspondente no cliente.
+
+**Testes/limites.** Fixtures locais de duas empresas e HTTP owner/dev cobrem autorização, persistência, dados preservados, token hash e URL. Demais resultados da integração/build/check estão no registro da revisão e PRs. Sem escrita de teste em produção, pagamento, nota ou hardware. Publicação automática e sessão real não presumidas; reset desabilitado e e-mail fiscal adiado.
 
 ### 17.2 DASH — Dashboard operacional e configurações do estabelecimento
 
@@ -5348,3 +5369,13 @@ Referência: branch `fix/cash-report-payment-stone-totals-20261230`, base `626c8
 **Validação.** Seis suítes locais aprovadas: relatório base, detalhamento Stone (16 cenários), consolidação (8 cenários novos), estado do caixa, `stone-order` e estado de pagamento do terminal. Cobrem soma manual/Connect/terminal, crédito+débito, aliases, não duplicar pagamentos já canônicos, identidades de operação versus mesma cobrança, estados inválidos/estornos, modalidade desconhecida, valor digitado, total pago/dinheiro/Stone, snapshots e impressão 80/50mm. Build aprovado; TypeScript baseline52/atual52, zero novos, saída2 legado (lint não limpo). Prévia fictícia gerada pelo helper e inspecionada: CartãoR$350,00 (manualR$30,00 + StoneR$320,00), PIXR$50,00 (manualR$10,00 + StoneR$40,00), dinheiroR$40,00, recebidoR$440,00 e detalhamento StoneR$360,00.
 
 **Preservação/limites.** Sem migração, variável nova, banco, transação financeira/fiscal real ou hardware. Dados preservados e reset de deploy desabilitado; e-mail fiscal segue adiado. PR/merge pelo fluxo habitual. Publicação automática, sessão real e impressão física não verificadas; nenhuma ação no Easypanel.
+
+## Revisão 02/01/2027 — AUTH-03/08/10/13: acesso Delivery por estabelecimento
+
+Referência: branch `feat/delivery-module-access-20270102`, base `6b46a16` (PR #748 integrado); complemento no repositório `urbano70/fechaconta-delivery`, branch `feat/fechaconta-module-access-20270102`, base `95da2d5`.
+
+**Entrega.** ADM dev concede Módulo Delivery por empresa; portal mostra o botão de mesmo estilo abaixo do PDV e abre outra aba no gestor correto por ticket descartável. Permissão versionada privada revoga acessos anteriores. Delivery autentica toda operação administrativa, deriva tenant da sessão e não libera demo em falhas. Boas-vindas motivadoras persistem por empresa apenas após CTA confirmado. Não substitui ou implementa novos fluxos de pedidos, pagamentos, caixa, estoque ou fiscal.
+
+**Validação.**13 cenários locais backend/nova aba PDV, parser/allowlist/UI,5 cenários de interoperabilidade dos helpers reais (incluindo duas empresas, consumo concorrente, replay, revogação, expiração, onboarding e logout) e170 testes Delivery em22 arquivos aprovados. Estes incluem10 cenários de guard/handler reais,7 de cliente de sessão e8 de persistência. Auth/profile/branding do PDV aprovados. Builds aprovados; Delivery TypeScript aprovado; PDV baseline52/atual52, zero novos, saída2 legado, portanto lint não limpo. Os testes legados `test-admin-http-client` e `test-table-reset` falham também na main intacta, por expectativa textual antiga de Bearer e fixture AST sem `getDefaultPrinterFormat`, respectivamente; não são regressões desta entrega.
+
+**Persistência/limites.** Usa namespaces privados de `public.config` existentes, sem migração ou novo segredo obrigatório. Nenhuma permissão real foi ativada, nenhum dado de cliente usado em testes e nenhuma transação financeira/fiscal ou limpeza executada. Reset permanece desabilitado e e-mail fiscal adiado. PR/merge pelo fluxo habitual, Delivery protegido antes do PDV; deploy automático e sessão real não verificados, sem ação manual no Easypanel/Vercel. Detalhes em `docs/DELIVERY-IMPLANTACAO.md` e PRD do Delivery.
